@@ -291,7 +291,7 @@ impl Shared {
     }
 
     /// The same, serving the hooks from `hooks`, as agents built before these were built on.
-    #[cfg(feature = "testing")]
+    #[cfg(test)]
     pub(crate) fn with_hooks(mut self, hooks: Arc<crate::hooks::Hooks>) -> Self {
         self.hooks = hooks;
         self
@@ -1035,7 +1035,7 @@ mod tests {
     }
 
     /// The router over `store`, with the agents and the hooks they raise items through, or none.
-    fn state_router(store: Writer, agents: Option<&crate::agents::tests::Fixture>) -> Router {
+    fn state_router(store: Writer, agents: Option<&crate::testing::agents::Fixture>) -> Router {
         let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), store);
         socket_router(match agents {
             Some(f) => shared
@@ -1049,9 +1049,9 @@ mod tests {
     fn answers_unavailable_for_an_item_for_the_human_it_cant_describe() {
         use crate::testing::stub_harness::{StubHarness, pull};
         use bazhen_protocol::mail::AttentionKind;
-        let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
+        let f = crate::testing::agents::stubbed(&StubHarness::new(pull()));
         let launched = crate::testing::runtime()
-            .block_on(f.launch(crate::agents::tests::request("k-1")))
+            .block_on(f.launch(crate::testing::agents::request("k-1")))
             .unwrap();
         let agent = launched.agent_id.clone();
         let asked = crate::testing::runtime()
@@ -1168,10 +1168,10 @@ mod tests {
         use crate::testing::stub_harness::{StubHarness, pull};
         use bazhen_protocol::agent_events::{AgentReady, ReadySign};
         use bazhen_store::{Actor, AgentChange, NewEvent};
-        let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
+        let f = crate::testing::agents::stubbed(&StubHarness::new(pull()));
         let runtime = crate::testing::runtime();
         let launched = runtime
-            .block_on(f.launch(crate::agents::tests::request("k-1")))
+            .block_on(f.launch(crate::testing::agents::request("k-1")))
             .unwrap();
         let commands = || {
             let (status, body) = send(
@@ -1210,9 +1210,9 @@ mod tests {
     #[test]
     fn describes_the_agents_it_runs_in_the_state_as_their_harness_says() {
         use crate::testing::stub_harness::{StubHarness, pull};
-        let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
+        let f = crate::testing::agents::stubbed(&StubHarness::new(pull()));
         let launched = crate::testing::runtime()
-            .block_on(f.launch(crate::agents::tests::request("k-1")))
+            .block_on(f.launch(crate::testing::agents::request("k-1")))
             .unwrap();
         let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), f.store.clone())
             .with_hooks(Arc::clone(f.agents.hooks()))
@@ -1239,12 +1239,12 @@ mod tests {
     fn refuses_a_launch_naming_a_role_with_the_route_that_launches_one_starting_nothing() {
         use crate::testing::stub_harness::{StubHarness, pull};
         let stub = StubHarness::new(pull());
-        let f = crate::agents::tests::stubbed(&stub);
+        let f = crate::testing::agents::stubbed(&stub);
         let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), f.store.clone())
             .with_hooks(Arc::clone(f.agents.hooks()))
             .with_agents(Arc::clone(&f.agents));
         let router = socket_router(shared);
-        let ask = serde_json::to_string(&crate::agents::tests::request("k-1")).unwrap();
+        let ask = serde_json::to_string(&crate::testing::agents::request("k-1")).unwrap();
         let nested = format!(r#""worker","x":{}{}"#, "[".repeat(200), "]".repeat(200));
         let named = [
             r#""worker""#,
@@ -1271,11 +1271,11 @@ mod tests {
     #[test]
     fn signals_an_agent_named_by_its_id_or_live_name_reading_its_body_before_the_agent() {
         use crate::testing::stub_harness::{StubHarness, pull};
-        let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
+        let f = crate::testing::agents::stubbed(&StubHarness::new(pull()));
         let launched = crate::testing::runtime()
             .block_on(f.launch(bazhen_protocol::agents::LaunchAgentRequest {
                 name: Some(bazhen_protocol::names::AgentName::parse("lead").unwrap()),
-                ..crate::agents::tests::request("k-1")
+                ..crate::testing::agents::request("k-1")
             }))
             .unwrap();
         let agent = launched.agent_id.as_str();
@@ -1335,11 +1335,11 @@ mod tests {
         use crate::testing::shells::beside;
         use crate::testing::stub_harness::{StubHarness, pull};
         use bazhen_protocol::shells::TerminalState;
-        let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
+        let f = crate::testing::agents::stubbed(&StubHarness::new(pull()));
         let shells = f.shells();
         let (agent, generation, taken, kept) = crate::testing::runtime().block_on(async {
             let agent = f
-                .launch(crate::agents::tests::request("k-1"))
+                .launch(crate::testing::agents::request("k-1"))
                 .await
                 .unwrap()
                 .agent_id;
@@ -1408,10 +1408,10 @@ mod tests {
         Result<bazhen_protocol::mail::HookReply, tokio::time::error::Elapsed>,
     ) {
         use crate::testing::stub_harness::{StubHarness, pull};
-        let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
+        let f = crate::testing::agents::stubbed(&StubHarness::new(pull()));
         let (agent, generation) = crate::testing::runtime().block_on(async {
             let agent = f
-                .launch(crate::agents::tests::request("k-1"))
+                .launch(crate::testing::agents::request("k-1"))
                 .await
                 .unwrap()
                 .agent_id;
@@ -1465,7 +1465,7 @@ mod tests {
     /// Asks for `command` on `agent` over the socket, its body `extra` beside a key and the
     /// generation: as the agent `by`, or the human for none.
     fn commanded(
-        f: &crate::agents::tests::Fixture,
+        f: &crate::testing::agents::Fixture,
         by: Option<&AgentId>,
         agent: &AgentId,
         command: &str,
@@ -1496,7 +1496,7 @@ mod tests {
     #[test]
     fn answers_a_close_as_busy_naming_what_runs_in_the_agents_shells_until_it_is_confirmed() {
         use crate::testing::stub_harness::{StubHarness, pull};
-        let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
+        let f = crate::testing::agents::stubbed(&StubHarness::new(pull()));
         let agent = f.launched_by(None, "k-1");
         let shell = crate::testing::runtime()
             .block_on(
@@ -1527,7 +1527,7 @@ mod tests {
     }
 
     /// Who closed each agent closed, as its `kind` events record it, oldest first.
-    fn closers(f: &crate::agents::tests::Fixture, kind: &str) -> Vec<(String, String)> {
+    fn closers(f: &crate::testing::agents::Fixture, kind: &str) -> Vec<(String, String)> {
         let reader = f.store.reader().unwrap();
         let events = reader.reads().events(0, 1000).unwrap();
         events
@@ -1540,7 +1540,7 @@ mod tests {
     #[test]
     fn closes_any_agent_for_an_agent_itself_included_and_records_who_closed_it() {
         use crate::testing::stub_harness::{StubHarness, pull};
-        let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
+        let f = crate::testing::agents::stubbed(&StubHarness::new(pull()));
         let [own, humans, by_human] = ["k-1", "k-2", "k-3"].map(|key| f.launched_by(None, key));
         let anothers = f.launched_by(Some(&humans), "k-4");
         let caller = f.launched_by(Some(&own), "k-5");
@@ -1562,7 +1562,7 @@ mod tests {
     }
 
     /// The kinds of the events recorded as `by`'s, oldest first.
-    fn done_by(f: &crate::agents::tests::Fixture, by: &AgentId) -> Vec<String> {
+    fn done_by(f: &crate::testing::agents::Fixture, by: &AgentId) -> Vec<String> {
         let reader = f.store.reader().unwrap();
         let events = reader.reads().events(0, 1000).unwrap();
         let theirs = events.into_iter().filter(|e| e.actor == by.as_str());
@@ -1574,7 +1574,7 @@ mod tests {
         use crate::testing::stub_harness::{StubHarness, pull};
         let asked = |refused: Option<crate::terminals::TerminalError>| {
             let stub = StubHarness::new(pull()).resuming();
-            let (f, agent, generation) = crate::agents::restart::tests::lost(&stub);
+            let (f, agent, generation) = crate::testing::agents::lost(&stub);
             let by = f.launched_by(None, "k-9");
             f.fake().set(|state| state.creates_refused = refused);
             let at = json!({ "generation": generation });
@@ -1601,7 +1601,7 @@ mod tests {
         let stub =
             crate::testing::stub_harness::StubHarness::new(crate::testing::stub_harness::pull())
                 .resuming();
-        let (f, agent, generation) = crate::agents::restart::tests::exited(&stub);
+        let (f, agent, generation) = crate::testing::agents::exited(&stub);
         let by = f.launched_by(None, "k-9");
         let ask = |command, extra| commanded(&f, Some(&by), &agent, command, &extra).0;
         let answered = [
@@ -1629,7 +1629,7 @@ mod tests {
     #[test]
     fn refuses_an_agents_close_that_carries_any_option() {
         use crate::testing::stub_harness::{StubHarness, pull};
-        let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
+        let f = crate::testing::agents::stubbed(&StubHarness::new(pull()));
         let launcher = f.launched_by(None, "k-1");
         let agent = f.launched_by(Some(&launcher), "k-2");
         let options = [
@@ -1656,7 +1656,7 @@ mod tests {
     #[test]
     fn refuses_an_agents_close_while_a_program_runs_in_a_shell_beside_the_agent() {
         use crate::testing::stub_harness::{StubHarness, pull};
-        let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
+        let f = crate::testing::agents::stubbed(&StubHarness::new(pull()));
         let launcher = f.launched_by(None, "k-1");
         let agent = f.launched_by(Some(&launcher), "k-2");
         let shells = f.shells();
@@ -1684,7 +1684,7 @@ mod tests {
     fn sends_an_agent_to_the_human_where_nothing_shows_what_it_closes_has_ended() {
         use crate::terminals::TerminalError;
         use crate::testing::stub_harness::{StubHarness, pull};
-        let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
+        let f = crate::testing::agents::stubbed(&StubHarness::new(pull()));
         let launcher = f.launched_by(None, "k-1");
         let agents = ["k-2", "k-3", "k-4"].map(|key| f.launched_by(Some(&launcher), key));
         let close = |agent| commanded(&f, Some(&launcher), agent, "close", &json!({}));
@@ -1743,7 +1743,7 @@ mod tests {
     #[test]
     fn says_an_agents_close_it_couldnt_finish_stands_and_the_watch_finishes_it() {
         use crate::testing::stub_harness::{StubHarness, pull};
-        let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
+        let f = crate::testing::agents::stubbed(&StubHarness::new(pull()));
         let agent = f.launched_by(None, "k-1");
         f.fake().set(|state| state.fail_closes = true);
         let answered = commanded(&f, None, &agent, "close", &json!({}));
@@ -1826,7 +1826,7 @@ mod tests {
      {
         use crate::testing::stub_harness::{StubHarness, pull};
         let (f, agent, generation) =
-            crate::agents::restart::tests::exited(&StubHarness::new(pull()).resuming());
+            crate::testing::agents::exited(&StubHarness::new(pull()).resuming());
         let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), f.store.clone())
             .with_hooks(Arc::clone(f.agents.hooks()))
             .with_agents(Arc::clone(&f.agents));
@@ -1860,7 +1860,7 @@ mod tests {
     fn relaunches_a_lost_agent_fresh_answering_a_repeat_as_the_first_and_refusing_it_while_it_starts()
      {
         use crate::testing::stub_harness::{StubHarness, pull};
-        let (f, agent, generation) = crate::agents::restart::tests::lost(&StubHarness::new(pull()));
+        let (f, agent, generation) = crate::testing::agents::lost(&StubHarness::new(pull()));
         let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), f.store.clone())
             .with_hooks(Arc::clone(f.agents.hooks()))
             .with_agents(Arc::clone(&f.agents));
@@ -1884,8 +1884,7 @@ mod tests {
     #[test]
     fn refuses_to_start_again_an_agent_whose_harness_has_no_conversation_to_resume() {
         use crate::testing::stub_harness::{StubHarness, pull};
-        let (f, agent, generation) =
-            crate::agents::restart::tests::exited(&StubHarness::new(pull()));
+        let (f, agent, generation) = crate::testing::agents::exited(&StubHarness::new(pull()));
         let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), f.store.clone())
             .with_hooks(Arc::clone(f.agents.hooks()))
             .with_agents(Arc::clone(&f.agents));
@@ -1909,7 +1908,7 @@ mod tests {
     fn sharing_a_session(
         alone: bool,
     ) -> (
-        crate::agents::tests::Fixture,
+        crate::testing::agents::Fixture,
         bazhen_protocol::ids::AgentId,
         bazhen_protocol::ids::AgentId,
         u64,
@@ -1917,9 +1916,9 @@ mod tests {
         use crate::testing::stub_harness::{StubHarness, pull};
         let stub = StubHarness::new(pull()).resuming();
         let stub = if alone { stub.held_alone() } else { stub };
-        let (f, agent, generation) = crate::agents::restart::tests::exited(&stub);
+        let (f, agent, generation) = crate::testing::agents::exited(&stub);
         let other = crate::testing::runtime()
-            .block_on(f.launch(crate::agents::tests::request("k-2")))
+            .block_on(f.launch(crate::testing::agents::request("k-2")))
             .unwrap()
             .agent_id;
         let bound = [agent.as_str().to_owned(), other.as_str().to_owned()];
@@ -2807,7 +2806,7 @@ mod tests {
     #[test]
     fn answers_a_pin_with_the_protocols_error_for_each_way_it_fails() {
         use crate::testing::stub_harness::{StubHarness, pull};
-        let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
+        let f = crate::testing::agents::stubbed(&StubHarness::new(pull()));
         let [one, other] = ["k-1", "k-2"].map(|key| f.launched_by(None, key));
         let pin = |by: Option<&AgentId>, agent: &AgentId, extra: Value| {
             let (status, body) = commanded(&f, by, agent, "pin", &extra);
@@ -2991,5 +2990,151 @@ mod tests {
             );
         }
         thread.finish();
+    }
+    /// A Claude Code agent on the session `session-1`, and the daemon that serves it.
+    struct Claude {
+        f: crate::testing::agents::Fixture,
+        shared: Shared,
+        agent: AgentId,
+    }
+
+    impl Claude {
+        fn launched() -> Self {
+            use crate::testing::agents::{Setup, request, setup_with};
+            let f = setup_with(Setup {
+                harnesses: crate::testing::stub_harness::production_with_cli_for_test(),
+                ..Setup::default()
+            });
+            let agent = crate::testing::runtime()
+                .block_on(f.launch(request("k-1")))
+                .unwrap();
+            let shared = Shared::new(&"f".repeat(64), Stop::default(), f.store.clone())
+                .with_hooks(Arc::clone(f.agents.hooks()))
+                .with_agents(Arc::clone(&f.agents));
+            Self {
+                f,
+                shared,
+                agent: agent.agent_id,
+            }
+        }
+
+        /// `body` posted to `path` over the socket, the agent's token beside it.
+        async fn post(&self, path: &str, body: &Value) -> Response {
+            let request = Request::post(path)
+                .header("content-type", "application/json")
+                .header("bazhen-agent-token", self.f.token_of(&self.agent))
+                .body(Body::from(body.to_string()))
+                .unwrap();
+            let router = socket_router(self.shared.clone());
+            router.oneshot(request).await.unwrap()
+        }
+
+        /// The body of the hook `event` with `payload`, from the agent's TUI.
+        fn hook(&self, event: &str, payload: &Value) -> Value {
+            json!({
+                "protocolVersion": bazhen_protocol::mail::HOOK_PROTOCOL_VERSION,
+                "agentId": self.agent.as_str(), "event": event, "pid": 77,
+                "ppid": crate::terminals::fake::FIRST_CHILD_PID, "payload": payload,
+            })
+        }
+    }
+
+    async fn text_of(response: Response) -> String {
+        let body = axum::body::to_bytes(response.into_body(), 1 << 20).await;
+        String::from_utf8(body.unwrap().to_vec()).unwrap()
+    }
+
+    /// A hook past axum's default body limit, as the agent's token alone presents it: the hook
+    /// routes have no limit, and what the agent did is recorded.
+    #[test]
+    fn ingests_a_hook_past_axums_default_body_limit_as_the_typescript_daemon_does() {
+        let claude = Claude::launched();
+        // A `PostToolUse` for an edit carries the whole file it wrote.
+        let file = "x".repeat(3 << 20);
+        let hook = claude.hook(
+            "PostToolUse",
+            &json!({
+                "hook_event_name": "PostToolUse", "session_id": "session-1",
+                "tool_use_id": "toolu_1", "prompt_id": "prompt-1", "tool_name": "Write",
+                "tool_input": { "content": file }, "tool_response": { "type": "create" },
+            }),
+        );
+        let hooked = crate::testing::runtime().block_on(claude.post("/v1/hooks", &hook));
+        let doing = claude.f.last_of("agent.activity");
+        let doing = doing.map(|doing| json!([doing["value"], doing["source"]]));
+        assert_eq!(
+            (hooked.status().as_u16(), doing),
+            (200, Some(json!(["working", "native"])))
+        );
+    }
+
+    /// An ack of no offers changes nothing a test can read, so this proves only that its body is
+    /// taken and answered, not that it is acted on.
+    #[test]
+    fn answers_an_ack_past_axums_default_body_limit() {
+        let claude = Claude::launched();
+        let pad = "x".repeat(3 << 20);
+        let ack = json!({ "agentId": claude.agent.as_str(), "offered": [], "pad": pad });
+        let answer = crate::testing::runtime().block_on(async {
+            let acked = claude.post("/v1/hooks/ack", &ack).await;
+            (acked.status().as_u16(), text_of(acked).await)
+        });
+        assert_eq!(answer, (200, "{}".to_owned()));
+    }
+
+    #[test]
+    fn refuses_an_agents_answer_over_http_and_keeps_its_hook_held_for_the_humans() {
+        let claude = Claude::launched();
+        let hook = claude.hook(
+            "PermissionRequest",
+            &json!({
+                "hook_event_name": "PermissionRequest", "session_id": "session-1",
+                "tool_name": "Bash", "tool_input": { "command": "ls" },
+            }),
+        );
+        let held = || {
+            let reader = claude.shared.store.reader().unwrap();
+            let open = reader
+                .reads()
+                .open_attention(claude.agent.as_str())
+                .unwrap();
+            let approvals = &claude.shared.hooks.approvals;
+            let held = open.into_iter().map(|item| item.id);
+            held.filter(|id| approvals.held(id)).collect::<Vec<_>>()
+        };
+        let answers = async {
+            while held().is_empty() {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+            let asked = held();
+            let path = format!("/v1/attention/{}/answer", asked[0]);
+            let allow = |key: &str| {
+                let body = json!({ "idempotencyKey": key, "decision": "allow" }).to_string();
+                Request::post(path.as_str())
+                    .header("host", "127.0.0.1:7900")
+                    .header("content-type", "application/json")
+                    .body(Body::from(body))
+                    .unwrap()
+            };
+            let http = http_router(&claude.shared, crate::guard::allowlists(7900, &[], &[]));
+            let by_agent = http.oneshot(allow("k")).await.unwrap().status().as_u16();
+            let kept = held() == asked;
+            let socket = socket_router(claude.shared.clone());
+            let by_human = socket.oneshot(allow("k2")).await.unwrap().status().as_u16();
+            (by_agent, kept, by_human)
+        };
+        let (answered, hooked) =
+            crate::testing::runtime().block_on(crate::testing::bounded(async {
+                let (hooked, answered) = tokio::join!(claude.post("/v1/hooks", &hook), answers);
+                (answered, text_of(hooked).await)
+            }));
+        let told: Value = serde_json::from_str(&hooked).unwrap();
+        assert_eq!(
+            (
+                answered,
+                &told["hookSpecificOutput"]["decision"]["behavior"]
+            ),
+            ((401, true, 200), &json!("allow"))
+        );
     }
 }

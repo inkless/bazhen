@@ -1216,80 +1216,56 @@ pub(crate) mod tests {
         PermissionMode, RemoteStart,
     };
     use bazhen_protocol::names::{Effort, ModelName};
-    use bazhen_store::NewEvent;
 
     use super::*;
     use crate::agents::elsewhere::tests::{beside_devbox, finding, found_there, through_devbox};
+    use crate::agents::testing::{
+        try_ended, try_exited, try_exited_on, try_launched_on, try_lost, try_lost_on, try_told,
+    };
     use crate::agents::tests::{
-        ASK_THEM, Fixture, MISSING, RESTART_IT, START_IT, UNFOUND, behind_gateway, gateway,
+        ASK_THEM, Fixture, MISSING, RESTART_IT, START_IT, UNFOUND, WORK, behind_gateway, gateway,
         gateway_digest, no_claude, request, stubbed, through_gateway,
     };
+    use crate::agents_testing::fake::Acts as _;
+    use crate::agents_testing::runtime;
+    use crate::agents_testing::stub_harness::{STUB_RESUME_ARGV, STUB_SESSION, StubHarness, pull};
     use crate::launchers::Launchers;
-    use crate::testing::fake::Acts as _;
-    use crate::testing::runtime;
-    use crate::testing::stub_harness::{STUB_RESUME_ARGV, STUB_SESSION, StubHarness, pull};
+    use crate::promised::{AlsoTold, AlsoToldOf};
+    use crate::writer::Writer;
 
     /// An agent launched on `stub` as terminals look light, which it draws dark, whose process
     /// has since exited; and its generation.
     pub(crate) fn exited(stub: &StubHarness) -> (Fixture, AgentId, u64) {
-        exited_on(stubbed(stub))
+        try_exited(stub).unwrap()
     }
 
     /// An agent launched on `f` whose process has since exited, as `exited`; and its generation.
     pub(crate) fn exited_on(f: Fixture) -> (Fixture, AgentId, u64) {
-        let (f, agent) = launched_on(f);
-        f.fake_exit_unseen(&f.terminal_of(agent.as_str()));
-        ended(
-            f,
-            agent,
-            AgentChange::Exited(AgentExited {
-                exit: ExitStatus::Unknown,
-            }),
-        )
+        try_exited_on(f).unwrap()
     }
 
     /// The same as `exited`, but its terminal has since been lost.
     pub(crate) fn lost(stub: &StubHarness) -> (Fixture, AgentId, u64) {
-        lost_on(stubbed(stub))
+        try_lost(stub).unwrap()
     }
 
     /// The same, on `f`.
     fn lost_on(f: Fixture) -> (Fixture, AgentId, u64) {
-        let (f, agent) = launched_on(f);
-        f.fake().gone(&f.terminal_of(agent.as_str()));
-        ended(f, agent, AgentChange::Lost)
-    }
-
-    fn launched_on(f: Fixture) -> (Fixture, AgentId) {
-        f.looks(TuiTheme::Light);
-        let agent = runtime().block_on(f.launch(request("k-1"))).unwrap();
-        let agent = agent.agent_id;
-        (f, agent)
+        try_lost_on(f).unwrap()
     }
 
     /// `agent` recorded as `change` says its terminal ended; with its generation.
     fn ended(f: Fixture, agent: AgentId, change: AgentChange) -> (Fixture, AgentId, u64) {
-        runtime().block_on(told(&f, &agent, change));
-        let generation = found(&f, &agent).generation.unwrap();
-        (f, agent, generation)
+        try_ended(f, agent, change).unwrap()
     }
 
     /// Records `change` of `agent`, as the daemon hears it.
     async fn told(f: &Fixture, agent: &AgentId, change: AgentChange) {
-        let agent = agent.clone();
-        f.store
-            .run(move |store| {
-                store.write(|w| {
-                    w.append(&NewEvent::Agent {
-                        agent,
-                        actor: bazhen_store::Actor::System.as_str().to_owned(),
-                        change,
-                    })
-                })
-            })
-            .await
-            .unwrap()
-            .unwrap();
+        try_told(f, agent, change).await.unwrap();
+    }
+
+    fn launched_on(f: Fixture) -> (Fixture, AgentId) {
+        try_launched_on(f).unwrap()
     }
 
     fn found(f: &Fixture, agent: &AgentId) -> bazhen_store::AgentTerminal {
@@ -1707,7 +1683,7 @@ pub(crate) mod tests {
         let stub = StubHarness::new(pull()).resuming();
         let (f, agent, generation) = running_on(stubbed(&stub), Some(ActivityValue::Idle));
         let calls = Calls::default();
-        let kept = crate::testing::try_paused()
+        let kept = crate::agents_testing::try_paused()
             .unwrap()
             .block_on(f.agents.restart(
                 agent.as_str(),
@@ -1822,23 +1798,25 @@ pub(crate) mod tests {
         unloads: Duration,
         then: &Result<LaunchSpec, LaunchError>,
     ) -> (Result<LaunchSpec, LaunchError>, Duration) {
-        crate::testing::try_paused().unwrap().block_on(async {
-            let since = tokio::time::Instant::now();
-            let ended = once_unloaded(|| {
-                let answer = if since.elapsed() < unloads {
-                    Err(LaunchError::Unloading("still closing".to_owned()))
-                } else {
-                    then.clone()
-                };
-                Ok(std::future::ready(answer))
+        crate::agents_testing::try_paused()
+            .unwrap()
+            .block_on(async {
+                let since = tokio::time::Instant::now();
+                let ended = once_unloaded(|| {
+                    let answer = if since.elapsed() < unloads {
+                        Err(LaunchError::Unloading("still closing".to_owned()))
+                    } else {
+                        then.clone()
+                    };
+                    Ok(std::future::ready(answer))
+                })
+                .await
+                .map_err(|failed| match failed {
+                    Failed::Harness(err) => err,
+                    other => LaunchError::Unavailable(other.detail()),
+                });
+                (ended, since.elapsed())
             })
-            .await
-            .map_err(|failed| match failed {
-                Failed::Harness(err) => err,
-                other => LaunchError::Unavailable(other.detail()),
-            });
-            (ended, since.elapsed())
-        })
     }
 
     #[test]
@@ -2119,24 +2097,21 @@ pub(crate) mod tests {
         let (f, agent, generation) = exited(&stub);
         let terminal = f.terminal_of(agent.as_str());
         f.fake().gone(&terminal);
-        let at = crate::testing::fake::recorded_at(&terminal, generation);
+        let at = crate::agents_testing::fake::recorded_at(&terminal, generation);
         runtime()
             .block_on(f.agents.observed(crate::terminals::Event::Lost(at)))
             .unwrap();
         let id = agent.as_str();
-        let status = |answer: Result<AgentCommandResponse, AgentError>| {
-            answer.map_or_else(
-                |err| crate::agent_routes::refusal(&err).status().as_u16(),
-                |_| 200,
-            )
+        let conflicts = |answer: Result<AgentCommandResponse, AgentError>| {
+            matches!(answer, Err(AgentError::Conflict(_)))
         };
-        let respawned = status(runtime().block_on(f.agents.respawn(
+        let respawned = conflicts(runtime().block_on(f.agents.respawn(
             id,
             &respawning("r-1", generation),
             None,
             recording(&f, &Calls::default()),
         )));
-        let relaunched = status(runtime().block_on(f.agents.relaunch(
+        let relaunched = conflicts(runtime().block_on(f.agents.relaunch(
             id,
             &relaunching("l-1", generation, None),
             None,
@@ -2146,7 +2121,7 @@ pub(crate) mod tests {
         runtime().block_on(f.agents.tick());
         assert_eq!(
             (respawned, relaunched, then, found(&f, &agent).state),
-            (409, 409, AgentState::Exited, AgentState::Lost)
+            (true, true, AgentState::Exited, AgentState::Lost)
         );
     }
 
@@ -3101,11 +3076,11 @@ pub(crate) mod tests {
         );
     }
 
-    /// A layer that tells each agent started again more.
-    const TELLING: crate::layer::Layer = crate::layer::Layer {
-        also_told: Some(|_, _, agent| Ok(Some(format!("More for {agent}.")))),
-        ..crate::layer::Layer::named("work")
-    };
+    /// Tells each agent started again more, as a layer does.
+    fn telling(store: &Writer) -> AlsoTold {
+        const MORE: AlsoToldOf = |_, _, agent| Ok(Some(format!("More for {agent}.")));
+        AlsoTold::new(Some((MORE, store.owner(WORK.name).unwrap())))
+    }
 
     #[test]
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
@@ -3115,8 +3090,8 @@ pub(crate) mod tests {
         let f = crate::agents::tests::setup_with(crate::agents::tests::Setup {
             harnesses: stub.served_as(bazhen_protocol::agents::HarnessId::ClaudeCode),
             told: crate::promised::Told::new(|_| "fleet".to_owned()),
-            layers: const { &[TELLING.segment()] },
-            telling: &[TELLING],
+            layers: &[WORK],
+            also_told: telling,
             ..crate::agents::tests::Setup::default()
         });
         let (f, agent, generation) = running_on(f, Some(ActivityValue::Idle));
@@ -3142,8 +3117,8 @@ pub(crate) mod tests {
         let f = crate::agents::tests::setup_with(crate::agents::tests::Setup {
             harnesses: stub.served_as(bazhen_protocol::agents::HarnessId::ClaudeCode),
             told: crate::promised::Told::new(|_| "fleet".to_owned()),
-            layers: const { &[TELLING.segment()] },
-            telling: &[TELLING],
+            layers: &[WORK],
+            also_told: telling,
             ..crate::agents::tests::Setup::default()
         });
         let asked = LaunchAgentRequest {
@@ -3278,7 +3253,7 @@ pub(crate) mod tests {
     fn relaunches_an_agent_with_its_project_s_folder_again() {
         let (stub, served) = (
             StubHarness::new(pull()),
-            crate::testing::TempDir::new("served"),
+            crate::agents_testing::TempDir::new("served"),
         );
         let f = crate::agents::tests::given_folders(&stub, served.path());
         let agent = runtime()
@@ -3310,7 +3285,7 @@ pub(crate) mod tests {
     fn relaunches_an_agent_whose_prompt_wasn_t_kept_told_its_project_s_folder() {
         let (stub, served) = (
             StubHarness::new(pull()),
-            crate::testing::TempDir::new("served"),
+            crate::agents_testing::TempDir::new("served"),
         );
         let f = crate::agents::tests::given_folders(&stub, served.path());
         let agent = runtime()
@@ -3392,7 +3367,11 @@ pub(crate) mod tests {
         });
         let word = |text: &str| bazhen_protocol::names::LabelWord::parse(text).unwrap();
         let labels = BTreeMap::from([(word("role"), word("worker"))]);
-        let words = crate::testing::told().now(&labels).prompt.text().to_owned();
+        let words = crate::agents_testing::told()
+            .now(&labels)
+            .prompt
+            .text()
+            .to_owned();
         let nothing = |_: &bazhen_store::Writer<'_>, _: &AgentId| Ok::<(), Infallible>(());
         let agent = runtime()
             .block_on(f.agents.launch_given(
@@ -3457,7 +3436,7 @@ pub(crate) mod tests {
         .unwrap();
         for (agent, preset) in [(KEPT, "worker"), (UNKEPT, "lead")] {
             let terminal = agent.replace("agent_", "term_");
-            let locator = crate::testing::fake::recorded_at(&terminal, 0).locator;
+            let locator = crate::agents_testing::fake::recorded_at(&terminal, 0).locator;
             db.execute(
                 "INSERT INTO terminals (id, host_id, state, generation, locator, kind,
                    created_event_id, updated_event_id)

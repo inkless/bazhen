@@ -409,7 +409,7 @@ fn records_of_the_status_lines_given_while_one_is_handled_only_the_newest() {
 #[test]
 fn records_of_two_status_lines_read_out_of_order_the_one_that_came_last() {
     let f = fixture();
-    let said = crate::testing::Said::default();
+    let said = crate::agents_testing::Said::default();
     let _logging = said.logging_everything();
     runtime().block_on(async {
         let (read, slow) = tokio::sync::oneshot::channel::<()>();
@@ -436,7 +436,7 @@ fn records_of_two_status_lines_read_out_of_order_the_one_that_came_last() {
 #[test]
 fn says_at_debug_why_it_dropped_a_status_line() {
     let f = fixture();
-    let said = crate::testing::Said::default();
+    let said = crate::agents_testing::Said::default();
     let _logging = said.logging_everything();
     runtime().block_on(async {
         f.reported("session-9", "Opus").await;

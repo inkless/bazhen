@@ -303,7 +303,7 @@ mod tests {
     #[test]
     fn shows_an_agent_another_agents_screen_and_no_shells_reading_none() {
         use crate::testing::stub_harness::{StubHarness, pull};
-        let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
+        let f = crate::testing::agents::stubbed(&StubHarness::new(pull()));
         let [by, other] = ["k-1", "k-2"].map(|key| f.launched_by(None, key));
         let shells = f.shells();
         let runtime = crate::testing::runtime();

@@ -9,8 +9,8 @@ use bazhen_harness::{ChannelError, HarnessDeps, Harnesses, compiled};
 use serde_json::{Value, json};
 
 use super::*;
-use crate::agents::tests::{Fixture, Setup, request, setup_with};
 use crate::routes::Stop;
+use crate::testing::agents::{Fixture, Setup, request, setup_with};
 use crate::testing::{TempDir, runtime};
 
 const LONG: Duration = Duration::from_secs(30);

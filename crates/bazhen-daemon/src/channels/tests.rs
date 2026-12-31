@@ -30,19 +30,22 @@ use tokio_util::task::TaskTracker;
 
 use super::*;
 use crate::agents::{AgentError, Agents, AgentsDeps, NO_CHANNEL, prompts};
+use crate::agents_shared::AgentsShared;
+use crate::agents_testing::fake::Acts as _;
+use crate::agents_testing::stub_harness::{STUB_SESSION, StubHarness, pull};
+use crate::agents_testing::{
+    Server, TempDir, accepted, bounded, left_nothing, runtime, say, within,
+};
 use crate::budget::Budget;
 use crate::budget::{Machine, roomy};
 use crate::channel::rpc::{REQUEST_TIMEOUT, RequestId};
 use crate::config::RemindAt;
 use crate::hooks::Hooks;
 use crate::hooks::approvals::Responder;
-use crate::routes::{PathId, Shared, Stop};
 use crate::terminals::fake::Fake;
-use crate::testing::fake::Acts as _;
-use crate::testing::stub_harness::{STUB_SESSION, StubHarness, pull};
-use crate::testing::{Server, TempDir, accepted, bounded, left_nothing, runtime, say, within};
 use crate::tokens::AgentTokens;
 use crate::writer::Thread;
+use bazhen_answers::PathId;
 
 mod denials;
 mod servers;
@@ -58,7 +61,7 @@ const NEVER: Duration = Duration::from_secs(600);
 /// A Codex agent, running on the session `STUB_SESSION`, whose launch named it `rev` and set its
 /// compaction window; the daemon serving it with the Codex adapter, on a Codex home of the test's.
 struct Fixture {
-    shared: Shared,
+    shared: AgentsShared,
     agent: AgentId,
     /// The terminals the Codex agents start in.
     fake: Arc<Fake>,
@@ -102,7 +105,7 @@ fn agents_over(
         home: dir.path().join("home").to_string_lossy().into_owned(),
         socket: "/run/b.sock".to_owned(),
         tracker: TaskTracker::new(),
-        told: crate::testing::told(),
+        told: crate::agents_testing::told(),
         folders: bazhen_folders::Folders::default(),
         also_told: crate::promised::AlsoTold::default(),
         places: crate::promised::Places::default(),
@@ -225,9 +228,7 @@ fn fixture_serving(
     };
     let fake = Arc::new(Fake::default());
     let agents = Arc::new(agents_over(&store, &dir, served, &hooks, Arc::clone(&fake)));
-    let shared = Shared::new(&"f".repeat(64), Stop::default(), store)
-        .with_hooks(hooks)
-        .with_agents(agents);
+    let shared = crate::agents_testing::serving(store, agents);
     let f = Fixture {
         shared,
         agent,
@@ -619,7 +620,7 @@ impl Fixture {
 /// has an agent leave one expects it, and hears it with [`told`].
 async fn heard(server: &mut Server) -> Value {
     loop {
-        let heard = crate::testing::heard(server).await;
+        let heard = crate::agents_testing::heard(server).await;
         assert_ne!(heard["method"], "thread/unsubscribe", "{heard}");
         if heard["method"] != "config/read" {
             return heard;
@@ -663,10 +664,10 @@ async fn connection(f: &Fixture) -> (Rpc, crate::channel::rpc::Inbox, Server, Te
 /// the test if they never do.
 async fn offering(f: &Fixture, offered: &[Value]) {
     let deadline = tokio::time::Instant::now() + LIMIT;
-    let mut now = actions(f).await;
+    let mut now = actions(f);
     while now != offered && tokio::time::Instant::now() < deadline {
         tokio::time::sleep(Duration::from_millis(10)).await;
-        now = actions(f).await;
+        now = actions(f);
     }
     assert_eq!(now, offered);
 }
@@ -691,9 +692,9 @@ fn decided(id: u64, decision: &str) -> Value {
 async fn decide(f: &Fixture, id: &str, key: &str, decision: &str) -> u16 {
     let body = json!({ "idempotencyKey": key, "decision": decision }).to_string();
     let response = crate::attention::answer(
-        State(f.shared.for_agents.clone()),
+        State(f.shared.clone()),
         PathId(id.to_owned()),
-        axum::Extension(crate::testing::caller(None)),
+        axum::Extension(crate::agents_testing::caller(None)),
         Bytes::from(body),
     )
     .await;
@@ -702,10 +703,10 @@ async fn decide(f: &Fixture, id: &str, key: &str, decision: &str) -> u16 {
 
 /// The status and body of the reply `text` to the item `id`, from `caller`, or the human.
 async fn reply(f: &Fixture, id: &str, caller: Option<&AgentId>, text: &str) -> (u16, Value) {
-    let caller = axum::Extension(crate::testing::caller(caller.cloned()));
+    let caller = axum::Extension(crate::agents_testing::caller(caller.cloned()));
     let body = json!({ "idempotencyKey": "reply-1", "body": text }).to_string();
     let response = crate::attention::reply(
-        State(f.shared.for_agents.clone()),
+        State(f.shared.clone()),
         PathId(id.to_owned()),
         caller,
         Bytes::from(body),
@@ -804,7 +805,7 @@ fn tells_what_its_server_runs_in_the_background_as_so_now_until_it_ends() {
 #[test]
 fn logs_whose_tools_its_server_couldnt_start_and_goes_on_with_what_comes_after() {
     let f = fixture();
-    let said = crate::testing::Said::default();
+    let said = crate::agents_testing::Said::default();
     let _logging = said.logging();
     runtime().block_on(async {
         let (mut server, _) = f.picked_up().await;
@@ -865,7 +866,7 @@ fn answers_an_approval_its_server_asks_on_the_connection_it_came_on() {
         let (mut server, _) = f.picked_up().await;
         say(&mut server, approval(7, "call-1")).await;
         offering(&f, &[json!(["allow", "deny"])]).await;
-        let offered = actions(&f).await;
+        let offered = actions(&f);
         let answered = decide(&f, &f.items()[0], "answer-1", "allow").await;
         let sent = frame(&mut server).await;
         let resolved = json!({ "threadId": STUB_SESSION, "requestId": 7 });
@@ -907,9 +908,10 @@ async fn asked_on(f: &Fixture, id: u64, call: &str, on: Rpc) -> Vec<AttentionId>
     let task = TaskTracker::new()
         .spawn(async move { super::inbound(&shared, &clocks, message, on).await });
     let approvals = &f.shared.hooks.approvals;
-    let unheld =
-        crate::testing::seen_unheld(&f.shared.store, approvals, &f.agent, || task.is_finished())
-            .await;
+    let unheld = crate::agents_testing::seen_unheld(&f.shared.store, approvals, &f.agent, || {
+        task.is_finished()
+    })
+    .await;
     task.await.unwrap().unwrap();
     unheld
 }
@@ -923,7 +925,7 @@ fn holds_the_request_an_approval_opens_on_as_it_opens() {
         let (_first, _) = f.picked_up().await;
         let (on, _inbox, mut server, _dir) = connection(&f).await;
         let unheld = asked_on(&f, 7, "call-1", on).await;
-        let offered = actions(&f).await;
+        let offered = actions(&f);
         let answered = decide(&f, &f.items()[0], "answer-1", "allow").await;
         (unheld, offered, answered, frame(&mut server).await)
     });
@@ -1041,7 +1043,7 @@ fn answers_a_request_on_the_connection_its_server_asked_it_on_last() {
         let gone = decide(&f, &items[0], "answer-1", "allow").await;
         let (mut server, _) = f.pickup(&listener, &[approval(12, "call-1")]).await;
         offering(&f, &[json!(["allow", "deny"])]).await;
-        let again = (f.items() == items[..1], actions(&f).await);
+        let again = (f.items() == items[..1], actions(&f));
         let answered = decide(&f, &items[0], "answer-2", "allow").await;
         (gone, again, answered, frame(&mut server).await)
     });
@@ -1215,7 +1217,7 @@ fn answers_a_question_its_server_asks_with_the_humans_text() {
         let (mut server, _) = f.picked_up().await;
         say(&mut server, user_input(11)).await;
         offering(&f, &[json!(["reply"])]).await;
-        let offered = actions(&f).await;
+        let offered = actions(&f);
         let replied = reply(&f, &f.items()[0], None, "main").await;
         (offered, replied, frame(&mut server).await)
     });
@@ -1344,25 +1346,13 @@ fn closes_an_approval_its_server_settled_for_the_reason_it_gives() {
 }
 
 /// What `/v1/state` offers for each open item, oldest first.
-async fn actions(f: &Fixture) -> Vec<Value> {
-    let response = crate::routes::state(
-        State(f.shared.clone()),
-        axum::Extension(crate::testing::caller(None)),
-    )
-    .await;
-    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
-        .await
-        .unwrap();
-    let state: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-    state["attention"]
-        .as_array()
-        .map_or_else(Vec::new, |items| {
-            items
-                .iter()
-                .filter(|item| item["state"] == "open")
-                .map(|item| item["actions"].clone())
-                .collect()
-        })
+fn actions(f: &Fixture) -> Vec<Value> {
+    let items = crate::agents_testing::items(&f.shared);
+    items
+        .iter()
+        .filter(|item| item.state == bazhen_protocol::mail::AttentionState::Open)
+        .map(|item| json!(item.actions))
+        .collect()
 }
 
 #[test]
@@ -2269,7 +2259,7 @@ async fn set_now(f: &Fixture, assignment: &str) {
 /// the thread it names, idle, and the letting go of the one it left or was refused.
 async fn following_through(server: &mut Server, threads: &[&str]) {
     loop {
-        let asked = crate::testing::heard(server).await;
+        let asked = crate::agents_testing::heard(server).await;
         let thread = &asked["params"]["threadId"];
         let result = match asked["method"].as_str() {
             Some("config/read") => json!({ "config": {}, "origins": {} }),
@@ -2539,22 +2529,19 @@ fn shows_an_agent_moved_to_another_thread_on_the_model_that_thread_resumed_on() 
 
 /// The fixture's agent reminded of its memory, nearly full at 100 tokens.
 fn reminded_fixture() -> Fixture {
-    reminded_by(crate::testing::reminding(RemindAt::Tokens(100)))
+    reminded_by(crate::agents_testing::reminding(RemindAt::Tokens(100)))
 }
 
 /// The fixture's agent reminded of its memory, nearly full as `live` says.
 fn reminded_by(live: crate::in_force::Live) -> Fixture {
     let mut f = fixture();
-    f.shared = f
-        .shared
-        .clone()
-        .with_reminders(crate::testing::reminders(live));
+    f.shared.reminders = Arc::new(crate::agents_testing::reminders(live));
     f
 }
 
 #[test]
 fn reminds_an_agent_at_a_share_of_the_size_its_launch_has_it_shortened_at() {
-    let f = reminded_by(crate::testing::reminding(RemindAt::Percent(70)));
+    let f = reminded_by(crate::agents_testing::reminding(RemindAt::Percent(70)));
     f.set("compact_window = 200");
     let nearly = runtime().block_on(async {
         let (mut server, _) = f.picked_up().await;
@@ -2570,9 +2557,9 @@ fn reminds_an_agent_at_a_share_of_the_size_its_launch_has_it_shortened_at() {
 
 #[test]
 fn reminds_an_agent_at_a_share_set_since_of_the_size_its_launch_has_it_shortened_at() {
-    let live = crate::testing::reminding(RemindAt::Tokens(2000));
+    let live = crate::agents_testing::reminding(RemindAt::Tokens(2000));
     let f = reminded_by(live.clone());
-    let said = crate::testing::Said::default();
+    let said = crate::agents_testing::Said::default();
     let _logging = said.logging();
     f.set("compact_window = 200");
     let (early, nearly) = runtime().block_on(async {
@@ -2580,7 +2567,7 @@ fn reminds_an_agent_at_a_share_set_since_of_the_size_its_launch_has_it_shortened
         filled(&mut server, STUB_SESSION, 1, 1000).await;
         let measured = || said.text().contains("ends before memory.remind_at, 2000");
         until("it was never measured in tokens", measured).await;
-        live.replace(crate::testing::in_force(RemindAt::Percent(70)));
+        live.replace(crate::agents_testing::in_force(RemindAt::Percent(70)));
         for tokens in [1, 139] {
             filled(&mut server, STUB_SESSION, tokens, 1000).await;
         }
@@ -2596,7 +2583,7 @@ fn reminds_an_agent_at_a_share_set_since_of_the_size_its_launch_has_it_shortened
 #[test]
 fn reminds_the_agent_on_its_thread_as_it_fills_up_and_after_its_instructions_once_compacted() {
     let f = reminded_fixture();
-    let said = crate::testing::Said::default();
+    let said = crate::agents_testing::Said::default();
     let logging = said.logging();
     let on = |words: &str| (json!(STUB_SESSION), words.to_owned());
     let (given, quiet) = runtime().block_on(async {
@@ -2665,7 +2652,7 @@ fn reminds_no_agent_on_a_thread_it_left_while_it_was_given_its_instructions_ther
 #[test]
 fn logs_that_an_agent_wasnt_reminded_and_never_the_words_or_the_servers() {
     let f = reminded_fixture();
-    let said = crate::testing::Said::default();
+    let said = crate::agents_testing::Said::default();
     let logging = said.logging();
     runtime().block_on(async {
         let (mut server, _) = f.picked_up().await;
@@ -2696,7 +2683,7 @@ fn logs_that_an_agent_wasnt_reminded_and_never_the_words_or_the_servers() {
 #[test]
 fn logs_once_that_an_agents_window_ends_before_the_size_it_would_be_reminded_at() {
     let f = reminded_fixture();
-    let said = crate::testing::Said::default();
+    let said = crate::agents_testing::Said::default();
     let logging = said.logging();
     let quiet = runtime().block_on(async {
         let (mut server, _) = f.picked_up().await;
@@ -2744,7 +2731,7 @@ fn gives_an_agent_launched_with_no_instructions_none_when_its_thread_is_compacte
 #[test]
 fn logs_that_an_agent_was_not_given_its_instructions_and_never_the_servers_words() {
     let f = fixture();
-    let said = crate::testing::Said::default();
+    let said = crate::agents_testing::Said::default();
     let logging = said.logging();
     runtime().block_on(async {
         let (mut server, _) = f.picked_up().await;
@@ -2782,7 +2769,7 @@ async fn instructed_while(
     loop {
         let asked = tokio::select! {
             () = &mut done => return given,
-            asked = crate::testing::heard(server) => asked,
+            asked = crate::agents_testing::heard(server) => asked,
         };
         let thread = &asked["params"]["threadId"];
         let of = copies.iter().find(|(copy, _)| thread == copy).map(|c| c.1);
@@ -3467,10 +3454,8 @@ fn reads_at_start_the_title_of_each_running_agent_whose_tui_titles_its_terminal(
     let f = fixture();
     let asked = runtime().block_on(async {
         let (mut server, terminal, _generation) = up_on_thread(&f).await;
-        f.tracker.spawn(crate::titles::follow(
-            f.shared.for_agents.clone(),
-            f.stop.clone(),
-        ));
+        f.tracker
+            .spawn(crate::titles::follow(f.shared.clone(), f.stop.clone()));
         // Moved while the daemon was down: told to no one.
         f.fake.title_unseen(terminal.as_str(), OTHER);
         let agents = f.shared.agents.as_ref().unwrap();
@@ -3497,15 +3482,13 @@ async fn starting_titled(f: &Fixture, title: &str) -> (Server, TerminalId) {
     f.fake.title_unseen(terminal.as_str(), title);
     let source = crate::readiness::StoreSource::new(f.shared.store.clone());
     f.tracker.spawn(crate::readiness::follow(
-        f.shared.for_agents.clone(),
+        f.shared.clone(),
         source,
         NEVER,
         f.stop.clone(),
     ));
-    f.tracker.spawn(crate::titles::follow(
-        f.shared.for_agents.clone(),
-        f.stop.clone(),
-    ));
+    f.tracker
+        .spawn(crate::titles::follow(f.shared.clone(), f.stop.clone()));
     (server, terminal)
 }
 
@@ -3647,7 +3630,7 @@ fn waits_with_a_move_told_before_the_channels_start_holding_its_mail_and_moves_o
         // Its follow clock runs before the channels are handed to the agents, as at the daemon's
         // start.
         f.tracker.spawn(super::follow::drive(
-            f.shared.for_agents.clone(),
+            f.shared.clone(),
             ServerId::own(HarnessId::Codex),
             f.stop.clone(),
         ));
@@ -3679,7 +3662,7 @@ fn waits_with_a_move_told_before_the_channels_start_holding_its_mail_and_moves_o
 
 #[test]
 fn says_once_in_its_log_what_a_move_still_waits_on_once_it_has_waited_a_while() {
-    let said = crate::testing::Said::default();
+    let said = crate::agents_testing::Said::default();
     let _logging = said.logging();
     let follows = super::follow::Follows::timed(Duration::from_millis(100), NEVER)
         .still(Duration::from_millis(250));
@@ -3916,19 +3899,22 @@ fn shows_a_start_installing_in_the_views_while_its_command_runs_nudging_them_at_
 /// The start's phase as the fleet's row and the agent's page say it.
 fn start_phases(f: &Fixture) -> [Value; 2] {
     let reader = f.shared.store.reader().unwrap();
-    let inputs = crate::views::Inputs::of(&f.shared);
-    let id = json!({ "id": f.agent.as_str() });
+    let agents = f.shared.agents.as_ref().unwrap().view();
+    let all = serde_json::from_value(json!({})).unwrap();
+    let list = reader.reads().agent_list(all, Some(&agents)).unwrap();
+    let one = serde_json::from_value(json!({ "id": f.agent.as_str() })).unwrap();
+    let sources = bazhen_store::AgentSources {
+        snapshot: &crate::agents_testing::no_shells(),
+        agents: &agents,
+        kinds: &f.shared.store.kinds(),
+        attention: &crate::agents_testing::inbox(&f.shared),
+    };
+    let page = reader.reads().agent(&one, sources).unwrap().unwrap();
     [
-        ("agents", json!({}), "agents", "/startPhase"),
-        ("agent", id, "agent", "/starting/phase"),
+        (json!(list), "/lists/agents/0/startPhase"),
+        (json!(page), "/lists/agent/0/starting/phase"),
     ]
-    .map(|(view, args, list, at)| {
-        let body = crate::views::built(&reader, view, &inputs, &args).unwrap();
-        json!(body)["lists"][list][0]
-            .pointer(at)
-            .cloned()
-            .unwrap_or_default()
-    })
+    .map(|(view, at)| view.pointer(at).cloned().unwrap_or_default())
 }
 
 /// How soon a session not let go yet is tried again in these tests.
@@ -3958,7 +3944,7 @@ async fn releasing_up(f: &Fixture) -> Server {
 fn events_followed(f: &Fixture) {
     let source = crate::readiness::StoreSource::new(f.shared.store.clone());
     f.tracker.spawn(crate::readiness::follow(
-        f.shared.for_agents.clone(),
+        f.shared.clone(),
         source,
         NEVER,
         f.stop.clone(),
@@ -3991,7 +3977,7 @@ async fn records(f: &Fixture, agent: &AgentId, change: AgentChange) {
 /// The next message the daemon sends the server, an unsubscribe too; null when none comes, for the
 /// test's own assertion to fail on.
 async fn told(server: &mut Server) -> Value {
-    tokio::time::timeout(SETTLES, crate::testing::heard(server))
+    tokio::time::timeout(SETTLES, crate::agents_testing::heard(server))
         .await
         .unwrap_or_default()
 }
@@ -4005,7 +3991,7 @@ async fn due(server: &mut Server, method: &str) -> Value {
 
 /// Whether the daemon lets go of nothing, and asks nothing else, for as long as [`KEPT`].
 async fn quiet(server: &mut Server) -> bool {
-    tokio::time::timeout(KEPT, crate::testing::heard(server))
+    tokio::time::timeout(KEPT, crate::agents_testing::heard(server))
         .await
         .is_err()
 }
@@ -4055,7 +4041,7 @@ async fn all_asked(server: &mut Server, subagents: &[&str]) -> Vec<String> {
             all.push(format!("{method} {}", thread.unwrap_or_default()));
         }
         replied(server, &asked, subagents).await;
-        let next = tokio::time::timeout(KEPT, crate::testing::heard(server)).await;
+        let next = tokio::time::timeout(KEPT, crate::agents_testing::heard(server)).await;
         asked = next.unwrap_or_default();
     }
     all
@@ -4133,7 +4119,7 @@ fn keeps_the_thread_an_agent_moved_off_until_the_mail_its_server_holds_there_is_
 
 #[test]
 fn logs_what_its_server_answered_as_it_let_go_of_a_thread() {
-    let said = crate::testing::Said::default();
+    let said = crate::agents_testing::Said::default();
     let _logging = said.logging();
     let f = releasing();
     runtime().block_on(async {
@@ -4149,7 +4135,7 @@ fn logs_what_its_server_answered_as_it_let_go_of_a_thread() {
 
 #[test]
 fn logs_which_agent_a_thread_is_kept_for() {
-    let said = crate::testing::Said::default();
+    let said = crate::agents_testing::Said::default();
     let _logging = said.logging();
     let f = releasing();
     let bob = f.launched("k-2", "bob");
@@ -4164,7 +4150,7 @@ fn logs_which_agent_a_thread_is_kept_for() {
 
 #[test]
 fn logs_that_a_thread_is_kept_while_no_connection_to_its_server_is_up() {
-    let said = crate::testing::Said::default();
+    let said = crate::agents_testing::Said::default();
     let _logging = said.logging();
     let f = releasing();
     let line = format!(
@@ -4187,7 +4173,7 @@ fn logs_that_a_thread_is_kept_while_no_connection_to_its_server_is_up() {
 /// It is looked at again every little while, for as long as the mail waits.
 #[test]
 fn logs_once_that_a_thread_is_kept_for_the_mail_that_may_wait_there() {
-    let said = crate::testing::Said::default();
+    let said = crate::agents_testing::Said::default();
     let _logging = said.logging();
     let f = releasing();
     f.queued(&f.agent, false);
@@ -4666,7 +4652,7 @@ async fn answering(server: &mut Server, asked: &Value, result: Value) -> Value {
 /// The methods the daemon asks until it asks nothing for [`KEPT`], each answered with nothing in it.
 async fn asked_until_quiet(server: &mut Server) -> Vec<Value> {
     let mut asked = Vec::new();
-    while let Ok(next) = tokio::time::timeout(KEPT, crate::testing::heard(server)).await {
+    while let Ok(next) = tokio::time::timeout(KEPT, crate::agents_testing::heard(server)).await {
         asked.push(answering(server, &next, json!({})).await);
     }
     asked

@@ -383,7 +383,7 @@ pub(crate) mod held {
     use tokio::sync::Semaphore;
 
     use super::*;
-    use crate::testing::TempDir;
+    use crate::agents_testing::TempDir;
 
     /// Git whose checkouts each wait to be let go on.
     pub(crate) struct Held {
@@ -539,7 +539,7 @@ pub(crate) mod held {
             .collect();
         let ran = tokio::runtime::Builder::new_current_thread()
             .build()
-            .map(crate::testing::Runtime::from)
+            .map(crate::agents_testing::Runtime::from)
             .unwrap()
             .block_on(plain(&at).run(&words, Duration::MAX))
             .unwrap();

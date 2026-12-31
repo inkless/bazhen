@@ -1574,7 +1574,7 @@ mod tests {
         #[test]
         fn refuses_each_view_to_every_way_an_agent_is_identified() {
             use crate::testing::stub_harness::{StubHarness, pull};
-            let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
+            let f = crate::testing::agents::stubbed(&StubHarness::new(pull()));
             let store = f.store.clone();
             let shell = stock_with_a_shell(&store);
             let shared = |caller: &Peer| {

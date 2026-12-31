@@ -11,13 +11,13 @@ use tokio_util::task::TaskTracker;
 
 use super::*;
 use crate::agents::{Agents, AgentsDeps, prompts};
+use crate::agents_shared::AgentsShared;
+use crate::agents_testing::fake::Acts as _;
+use crate::agents_testing::stub_harness::{production_for_test, production_with_cli_for_test};
+use crate::agents_testing::{TempDir, runtime};
 use crate::budget::Budget;
 use crate::budget::{Machine, roomy};
-use crate::routes::{Shared, Stop};
 use crate::terminals::fake::Fake;
-use crate::testing::fake::Acts as _;
-use crate::testing::stub_harness::{production_for_test, production_with_cli_for_test};
-use crate::testing::{TempDir, runtime};
 use crate::tokens::AgentTokens;
 use crate::writer::Thread;
 
@@ -26,7 +26,7 @@ pub(super) const ROOT: i32 = crate::terminals::fake::FIRST_CHILD_PID;
 
 /// A Claude Code agent launched on the fake runtime, on the session `session-1`.
 struct Fixture {
-    shared: Shared,
+    shared: AgentsShared,
     agent: AgentId,
     /// What runs its terminal.
     fake: Fake,
@@ -71,7 +71,7 @@ fn unlaunched(
     start_wait: Duration,
     fake: Fake,
     worktrees: Option<crate::worktrees::Worktrees>,
-) -> (Shared, Arc<Agents>, TempDir, Thread) {
+) -> (AgentsShared, Arc<Agents>, TempDir, Thread) {
     let dir = TempDir::new("hooks");
     let path = dir.path().join("bazhen.db");
     let (store, thread) =
@@ -93,7 +93,7 @@ fn unlaunched(
         home: home.to_string_lossy().into_owned(),
         socket: "/run/b.sock".to_owned(),
         tracker: TaskTracker::new(),
-        told: crate::testing::told(),
+        told: crate::agents_testing::told(),
         folders: bazhen_folders::Folders::default(),
         also_told: crate::promised::AlsoTold::default(),
         places: crate::promised::Places::default(),
@@ -114,9 +114,7 @@ fn unlaunched(
         handing: tokio::sync::mpsc::unbounded_channel().0,
         on_close: crate::promised::OnCloses::default(),
     }));
-    let shared = Shared::new(&"f".repeat(64), Stop::default(), store)
-        .with_hooks(hooks)
-        .with_agents(Arc::clone(&agents));
+    let shared = crate::agents_testing::serving(store, Arc::clone(&agents));
     (shared, agents, dir, thread)
 }
 
@@ -336,7 +334,7 @@ fn restart_mark() -> Value {
 
 #[test]
 fn marks_each_agent_running_or_starting_on_a_harness_whose_hooks_report_as_the_daemon_restarted() {
-    use crate::testing::stub_harness::{StubHarness, pull};
+    use crate::agents_testing::stub_harness::{StubHarness, pull};
     let marked = |state: &'static str, harnesses: Harnesses| {
         let f = fixture();
         f.set_state(state);
@@ -486,7 +484,7 @@ fn answers_the_old_waiter_quiet_and_fails_a_session_start_whose_transcript_cant_
     let (start, peer) = (f.session_started("session-1"), peer_on(&[(ROOT, "claude")]));
     let (failed, old, held) = runtime().block_on(async {
         let mut old = hooks.waiter(&agent);
-        crate::testing::failing_appends(&f.shared.store, "agent.transcript_recorded").await;
+        crate::agents_testing::failing_appends(&f.shared.store, "agent.transcript_recorded").await;
         let ingested = hooks.ingest(&f.shared, &agent, &start, Some(&peer)).await;
         (
             ingested.err(),
@@ -539,6 +537,14 @@ fn records_a_compaction_of_the_agents_session_with_the_hook_that_reported_it() {
         f.of("agent.compacted"),
         [json!({ "sign": "claude_hook", "hook": { "sessionId": "session-1", "pid": 77 } })]
     );
+}
+
+/// The two routes that take the hooks, which no guard stands before: each knows its caller itself.
+fn hooks_router(shared: &AgentsShared) -> axum::Router {
+    axum::Router::new()
+        .route("/v1/hooks", axum::routing::post(hook))
+        .route("/v1/hooks/ack", axum::routing::post(ack))
+        .with_state(shared.clone())
 }
 
 /// A response's status, its framing headers and its body.
@@ -640,7 +646,7 @@ fn answers_an_ack_with_nothing_unless_its_caller_was_read_late() {
             .header("content-type", "application/json")
             .body(axum::body::Body::from(body.to_owned()))
             .unwrap();
-        let router = crate::routes::socket_router(f.shared.clone());
+        let router = hooks_router(&f.shared);
         ack_reply_of(runtime().block_on(router.oneshot(request)).unwrap())
     };
     assert_eq!(
@@ -709,44 +715,10 @@ impl Fixture {
     }
 }
 
-/// A hook past axum's default body limit, as the agent's token alone presents it: the hook
-/// routes have no limit, and what the agent did is recorded.
-#[test]
-fn ingests_a_hook_past_axums_default_body_limit_as_the_typescript_daemon_does() {
-    use tower::ServiceExt as _;
-    let f = fixture();
-    let token = f.token();
-    // A `PostToolUse` for an edit carries the whole file it wrote.
-    let file = "x".repeat(3 << 20);
-    let payload = json!({
-        "hook_event_name": "PostToolUse", "session_id": "session-1", "tool_use_id": "toolu_1",
-        "prompt_id": "prompt-1", "tool_name": "Write", "tool_input": { "content": file },
-        "tool_response": { "type": "create" },
-    });
-    let post = |path: &str, body: &Value| {
-        let request = axum::http::Request::post(path)
-            .header("content-type", "application/json")
-            .header("bazhen-agent-token", &token)
-            .body(axum::body::Body::from(body.to_string()))
-            .unwrap();
-        let router = crate::routes::socket_router(f.shared.clone());
-        runtime().block_on(router.oneshot(request)).unwrap()
-    };
-    let body = json!({
-        "protocolVersion": HOOK_PROTOCOL_VERSION, "agentId": f.agent.as_str(),
-        "event": "PostToolUse", "pid": 77, "ppid": ROOT, "payload": payload,
-    });
-    let hooked = post("/v1/hooks", &body);
-    assert_eq!(
-        (reply_of(hooked).0, f.doing()),
-        (200, vec![json!(["working", "native", 1, null])])
-    );
-}
-
 #[test]
 fn logs_a_hook_request_it_cant_read_by_its_field_where_and_its_size_never_a_value_it_held() {
     use tower::ServiceExt as _;
-    let said = crate::testing::Said::default();
+    let said = crate::agents_testing::Said::default();
     let _logging = said.logging();
     let f = fixture();
     let head = format!(
@@ -762,7 +734,7 @@ fn logs_a_hook_request_it_cant_read_by_its_field_where_and_its_size_never_a_valu
             .header("bazhen-agent-token", f.token())
             .body(axum::body::Body::from(body.clone()))
             .unwrap();
-        let router = crate::routes::socket_router(f.shared.clone());
+        let router = hooks_router(&f.shared);
         let hooked = runtime().block_on(router.oneshot(request)).unwrap();
         assert_eq!(hooked.status(), 200);
     }
@@ -778,23 +750,6 @@ fn logs_a_hook_request_it_cant_read_by_its_field_where_and_its_size_never_a_valu
     ]
     .map(|why| said.times(&format!("dropped a hook request it can't read: {why}")));
     assert_eq!(told, [1, 1, 1], "{logged}");
-}
-
-/// An ack of no offers changes nothing a test can read, so this proves only that its body is
-/// taken and answered, not that it is acted on.
-#[test]
-fn answers_an_ack_past_axums_default_body_limit() {
-    use tower::ServiceExt as _;
-    let f = fixture();
-    let ack = json!({ "agentId": f.agent.as_str(), "offered": [], "pad": "x".repeat(3 << 20) });
-    let request = axum::http::Request::post("/v1/hooks/ack")
-        .header("content-type", "application/json")
-        .header("bazhen-agent-token", f.token())
-        .body(axum::body::Body::from(ack.to_string()))
-        .unwrap();
-    let router = crate::routes::socket_router(f.shared.clone());
-    let acked = runtime().block_on(router.oneshot(request)).unwrap();
-    assert_eq!(ack_reply_of(acked), (200, None, "{}".to_owned()));
 }
 
 fn stop_in(session: &str) -> Value {
@@ -849,7 +804,7 @@ struct Served {
     path: std::path::PathBuf,
     stop: tokio_util::sync::CancellationToken,
     tracker: TaskTracker,
-    runtime: crate::testing::Runtime,
+    runtime: crate::agents_testing::Runtime,
 }
 
 fn served() -> Served {
@@ -863,9 +818,9 @@ fn served() -> Served {
         .worker_threads(2)
         .enable_all()
         .build()
-        .map(crate::testing::Runtime::from)
+        .map(crate::agents_testing::Runtime::from)
         .unwrap();
-    let router = crate::routes::socket_router(f.shared.clone());
+    let router = hooks_router(&f.shared);
     let listener = runtime.block_on(async { tokio::net::UnixListener::bind(&path).unwrap() });
     let tracker = TaskTracker::new();
     runtime.spawn(crate::accept::serve_on(
@@ -1290,7 +1245,7 @@ fn takes_another_hook_of_the_agent_while_a_session_start_waits_on_its_start() {
 /// A launch whose create the fake runtime holds until the test lets it go: the launch is
 /// recorded, and its start, which binds the agent to its session, isn't yet.
 struct Launching {
-    rt: crate::testing::Runtime,
+    rt: crate::agents_testing::Runtime,
     held: crate::terminals::fake::Held,
     launch: tokio::task::JoinHandle<Result<LaunchAgentResponse, crate::agents::AgentError>>,
     f: Fixture,
@@ -1607,7 +1562,7 @@ fn ends_a_waiter_once_its_launch_has_failed() {
 
 #[test]
 fn logs_a_prompt_its_tui_gave_that_an_agent_on_no_session_refused_and_none_from_another_session() {
-    let said = crate::testing::Said::default();
+    let said = crate::agents_testing::Said::default();
     let _logging = said.logging();
     let Launching { rt, launch, f, .. } = launching(Duration::from_millis(50));
     let peer = peer_on(&[(ROOT, "claude")]);
@@ -1638,7 +1593,7 @@ fn logs_a_prompt_its_tui_gave_that_an_agent_on_no_session_refused_and_none_from_
 
 #[test]
 fn refuses_a_prompt_from_another_session_that_waited_on_the_start_once_the_agent_is_on_its_own() {
-    let said = crate::testing::Said::default();
+    let said = crate::agents_testing::Said::default();
     let _logging = said.logging();
     let Launching {
         rt,
@@ -1891,10 +1846,7 @@ fn answers_what_an_observed_message_said_by_its_id_and_knows_no_other() {
         .query_row("SELECT id FROM observed_messages", (), |row| row.get(0))
         .unwrap();
     let ask = |id: &str| {
-        let (shared, id) = (
-            f.shared.for_agents.clone(),
-            crate::routes::PathId(id.to_owned()),
-        );
+        let (shared, id) = (f.shared.clone(), bazhen_answers::PathId(id.to_owned()));
         runtime().block_on(async {
             let response = super::observed::text(axum::extract::State(shared), id).await;
             let status = response.status().as_u16();

@@ -154,7 +154,7 @@ fn gives_a_server_that_was_long_in_starting_its_whole_time_to_list_its_models() 
         let launched = launched_at(&f, &held, "high").await;
         passes(Duration::from_secs(8)).await;
         let mut server = f.handshaken(&up(&f, &held)).await;
-        let asked = crate::testing::heard(&mut server).await;
+        let asked = crate::agents_testing::heard(&mut server).await;
         passes(Duration::from_secs(8)).await;
         let unlisted = f.of("agent.launched").len();
         let listed = json!({ "data": [], "nextCursor": null });
@@ -274,7 +274,7 @@ fn leaves_nothing_running_of_an_agent_closed_while_its_effort_waits_to_be_checke
             loop {
                 tokio::select! {
                     closed = &mut closing => return closed.unwrap().map(|_| ()),
-                    asked = crate::testing::heard(&mut server) => {
+                    asked = crate::agents_testing::heard(&mut server) => {
                         replied(&mut server, &asked, &[]).await;
                     }
                 }

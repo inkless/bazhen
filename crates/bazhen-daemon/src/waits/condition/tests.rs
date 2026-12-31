@@ -4,7 +4,8 @@ use bazhen_store::AppendError;
 use serde_json::{Value, json};
 
 use super::*;
-use crate::mail::tests::{Fixture, fixture, pull};
+use crate::testing::mail::fixture;
+use crate::testing::{Daemon as Fixture, pull};
 
 /// How long a test waits for what it waits on before it fails.
 const DEADLINE: Duration = Duration::from_secs(10);
@@ -419,7 +420,7 @@ fn free_the_stuck() {
 
 /// The fixture, its store opened with the notes layer and its waits judged.
 fn notes_fixture() -> Fixture {
-    let mut f = crate::mail::tests::fixture_on(pull(), &[NOTES.segment()]);
+    let mut f = crate::testing::mail::fixture_on(pull(), &[NOTES.segment()]);
     let kinds = crate::layer::wait_kinds(&f.shared.store, &[NOTES]).unwrap();
     f.shared = f.shared.clone().with_layer_waits(kinds);
     f

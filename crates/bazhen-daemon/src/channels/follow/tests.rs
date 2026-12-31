@@ -71,7 +71,7 @@ fn hands_a_servers_clock_its_own_agents_and_what_it_announced_and_leaves_the_oth
         follows.changed(server, agent, terminal.clone(), 0);
         follows.announced(server, SessionKey(session.to_owned()));
     }
-    let due = crate::testing::runtime().block_on(async {
+    let due = crate::agents_testing::runtime().block_on(async {
         let mut due = Vec::new();
         for server in servers.iter().rev() {
             let next = follows.next(server).await;

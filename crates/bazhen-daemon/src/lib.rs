@@ -5,6 +5,8 @@ mod agent_cli;
 mod agent_routes;
 mod agents;
 mod agents_shared;
+#[cfg(feature = "testing")]
+mod agents_testing;
 mod approver;
 mod approver_routes;
 mod attention;

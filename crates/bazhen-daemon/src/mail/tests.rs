@@ -1,17 +1,17 @@
 use serde_json::{Value, json};
 
 use super::*;
-use crate::mail_routes::send;
-use crate::testing::stub_harness::{STUB_SESSION, StubHarness};
+use crate::agents_testing::send;
+use crate::agents_testing::stub_harness::{STUB_SESSION, StubHarness};
 use axum::body::Bytes;
 
 /// How long a test waits for what it waits on before it fails.
 const DEADLINE: Duration = Duration::from_secs(10);
 
-pub(crate) use crate::testing::{pull, taking};
+pub(crate) use crate::agents_testing::{pull, taking};
 
 /// Two agents launched on the fake runtime, the stub serving their harness, running.
-pub(crate) type Fixture = crate::testing::Daemon;
+pub(crate) type Fixture = crate::agents_testing::Daemon;
 
 pub(crate) fn fixture(stub: StubHarness) -> Fixture {
     fixture_with(stub, 100)
@@ -127,7 +127,7 @@ fn hands_over_human_and_agent_mail_even_if_the_sender_leaves_before_commit() {
         let route = send(
             State(f.shared.clone()),
             PathId(f.to.to_string()),
-            axum::Extension(crate::testing::caller(caller)),
+            axum::Extension(crate::agents_testing::caller(caller)),
             Bytes::from(body.to_string()),
         );
         let answered = left_before_it_committed(&f, route);
@@ -145,7 +145,7 @@ fn hands_human_and_agent_mail_over_only_once_its_write_commits() {
         let status = f.status(send(
             State(f.shared.clone()),
             PathId(f.to.to_string()),
-            axum::Extension(crate::testing::caller(caller)),
+            axum::Extension(crate::agents_testing::caller(caller)),
             Bytes::from(body.to_string()),
         ));
         (status, f.hand_over().len())
@@ -491,7 +491,7 @@ fn leaves_pushed_mail_queued_when_the_harness_says_not_now_or_the_agent_still_st
 fn messages_of(f: &Fixture, of: &str, query: &str) -> (u16, Value) {
     let uri = format!("/v1/agents/{of}/messages?{query}").parse().unwrap();
     let response = f.runtime.block_on(super::messages(
-        State(f.shared.for_agents.clone()),
+        State(f.shared.clone()),
         PathId(of.to_owned()),
         axum::extract::Query::try_from_uri(&uri),
     ));
@@ -747,7 +747,7 @@ fn delivers_each_message_a_write_hands_over_until_the_daemon_stops() {
     let f = fixture(push([accepted.clone(), accepted]));
     let (handing, handed) = mpsc::unbounded_channel();
     let stop = CancellationToken::new();
-    let mut drain = Box::pin(hand_over(f.shared.for_agents.clone(), handed, stop.clone()));
+    let mut drain = Box::pin(hand_over(f.shared.clone(), handed, stop.clone()));
     // Commit each message after the previous push finishes so only its own handover can deliver it.
     for body in ["one", "two"] {
         handing.send(f.queue_only(&f.to, body)).unwrap();
@@ -777,7 +777,7 @@ fn delivers_what_was_handed_over_before_the_daemon_stopped() {
     let stop = CancellationToken::new();
     stop.cancel();
     f.runtime
-        .block_on(hand_over(f.shared.for_agents.clone(), handed, stop));
+        .block_on(hand_over(f.shared.clone(), handed, stop));
     f.settle();
     assert_eq!(f.pushed(), ["one", "two"]);
 }

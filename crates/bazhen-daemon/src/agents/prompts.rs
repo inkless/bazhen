@@ -188,8 +188,8 @@ mod tests {
     use bazhen_access::testing::{CLOSED, LIVE, UNKNOWN, try_store};
 
     use super::*;
+    use crate::agents_testing::TempDir;
     use crate::redaction::hides_the_secret;
-    use crate::testing::TempDir;
 
     fn store(dir: &Path) -> bazhen_store::Store {
         try_store(dir).unwrap()

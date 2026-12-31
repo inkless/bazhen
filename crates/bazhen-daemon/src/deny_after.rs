@@ -116,7 +116,7 @@ mod tests {
 
     #[test]
     fn a_clock_runs_out_later_by_as_long_as_the_machine_slept_and_says_one_time_till_then() {
-        crate::testing::paused().block_on(async {
+        crate::agents_testing::paused().block_on(async {
             let (clock, _running) = Clock::start(Duration::from_mins(30));
             let opened = Timestamp::UNIX_EPOCH;
             let after = |ms| opened + SignedDuration::from_millis(ms);

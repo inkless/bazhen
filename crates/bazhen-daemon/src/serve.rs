@@ -1362,15 +1362,15 @@ mod tests {
     #[test]
     fn hands_an_agents_exit_no_view_heard_to_the_agents() {
         use crate::terminals::Terminals as _;
-        let f = crate::agents::tests::setup_with(crate::agents::tests::Setup::default());
+        let f = crate::testing::agents::setup_with(crate::testing::agents::Setup::default());
         let agent = runtime()
-            .block_on(f.launch(crate::agents::tests::request("k-1")))
+            .block_on(f.launch(crate::testing::agents::request("k-1")))
             .unwrap()
             .agent_id;
         let terminal = f.terminal_of(agent.as_str());
         let tracker = TaskTracker::new();
         let stop = CancellationToken::new();
-        let state = |f: &crate::agents::tests::Fixture| {
+        let state = |f: &crate::testing::agents::Fixture| {
             f.store
                 .reader()
                 .unwrap()
@@ -2179,7 +2179,7 @@ mod tests {
         writer.finish();
     }
 
-    fn boot_mail(f: &crate::mail::tests::Fixture) {
+    fn boot_mail(f: &crate::testing::Daemon) {
         let home = TempDir::new("push-at-boot");
         let tracker = TaskTracker::new();
         f.runtime
@@ -2192,7 +2192,7 @@ mod tests {
 
     #[test]
     fn pushes_queued_mail_in_order_at_boot_without_a_readiness_signal() {
-        use crate::mail::tests::{fixture, push};
+        use crate::testing::mail::{fixture, push};
         let f = fixture(push(std::iter::repeat_n(
             bazhen_harness::Pushed::Accepted { offline: false },
             2,
@@ -2205,7 +2205,7 @@ mod tests {
 
     #[test]
     fn keeps_mail_queued_at_boot_while_its_agent_is_starting() {
-        use crate::mail::tests::{fixture, push};
+        use crate::testing::mail::{fixture, push};
         let f = fixture(push(std::iter::repeat_n(
             bazhen_harness::Pushed::Accepted { offline: false },
             2,
@@ -2674,7 +2674,7 @@ mod tests {
             &startup.settings.config.env_rules,
             jiff::Timestamp::UNIX_EPOCH,
         );
-        let gateway = crate::agents::tests::gateway(&["bazhen", "claude"]).on_path();
+        let gateway = crate::testing::agents::gateway(&["bazhen", "claude"]).on_path();
         shared.doctor = Some(Arc::new(Settled::of(crate::doctor::Settings {
             exe: Path::new("/nowhere/target/release/bazhen-daemon"),
             config: &startup.settings,
@@ -2716,7 +2716,7 @@ mod tests {
                     "models": [],
                     "remote": false,
                     "started": "no",
-                    "digest": crate::agents::tests::gateway_digest(&["bazhen", "claude"]),
+                    "digest": crate::testing::agents::gateway_digest(&["bazhen", "claude"]),
                     "problem": problem,
                 }],
                 "harnesses": [],
@@ -3325,7 +3325,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
     fn gives_an_agents_doctor_the_codex_run_one_gave_and_runs_one_for_each_the_human_asks() {
         let home = TempDir::new("doctor-callers");
         let startup = startup(home.path());
-        let f = crate::agents::tests::setup_with(crate::agents::tests::Setup {
+        let f = crate::testing::agents::setup_with(crate::testing::agents::Setup {
             harnesses: bazhen_harness::compiled(bazhen_harness::HarnessDeps {
                 new_session_id: Box::new(|| "session-1".to_owned()),
                 hook_command: "exec '/state/hook/bazhen-hook'".to_owned(),
@@ -3341,7 +3341,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
                 real_path: Arc::new(|path| Some(path.to_owned())),
                 agent_cli: None,
             }),
-            ..crate::agents::tests::Setup::default()
+            ..crate::testing::agents::Setup::default()
         });
         let runner = Runner {
             terminals: Arc::new(crate::terminals::fake::Fake::default()),

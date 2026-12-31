@@ -219,8 +219,8 @@ pub(crate) mod tests {
     use bazhen_worktrees::real;
 
     use super::*;
-    use crate::agents::tests::{Fixture, Setup, launched_in_worktree, request, setup_with};
     use crate::layer::Layer;
+    use crate::testing::agents::{Fixture, Setup, launched_in_worktree, request, setup_with};
     use crate::testing::runtime;
     use crate::worktrees::go_with;
     use crate::worktrees::held::{Slow, git, repository};
@@ -236,7 +236,7 @@ pub(crate) mod tests {
 
     impl There {
         pub(crate) fn new() -> Self {
-            Self::with(Setup::default())
+            Self::with(Setup::default(), &[])
         }
 
         /// One whose layer says that LK-1 is finished.
@@ -245,15 +245,17 @@ pub(crate) mod tests {
                 finished: Some(|_, name| Ok(name == "LK-1")),
                 ..Layer::named("work")
             };
-            Self::with(Setup {
-                layers: const { &[WORK.segment()] },
-                closing: &[WORK],
-                ..Setup::default()
-            })
+            Self::with(
+                Setup {
+                    layers: const { &[WORK.segment()] },
+                    on_close: |store| crate::layer::on_closes(store, &[WORK]).unwrap(),
+                    ..Setup::default()
+                },
+                &[WORK],
+            )
         }
 
-        fn with(setup: Setup) -> Self {
-            let closing = setup.closing;
+        fn with(setup: Setup, closing: &'static [Layer]) -> Self {
             let f = setup_with(setup);
             repository(&Path::new(&f.home).join("repo"));
             let launched = runtime()

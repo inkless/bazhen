@@ -10,8 +10,8 @@ mod faked {
     use bazhen_protocol::ids::TerminalId;
     use bazhen_protocol::shells::TuiTheme::Light;
 
-    use crate::agents::tests::{request, stubbed};
     use crate::stream::holder::recorded;
+    use crate::testing::agents::{request, stubbed};
     use crate::testing::runtime;
     use crate::testing::shells::{choosing, integration, lost_shell, setup, setup_with};
     use crate::testing::stub_harness::{StubHarness, pull};

@@ -16,7 +16,7 @@ fn call<F: Future<Output = Response>>(
     body: &Value,
 ) -> (u16, Value) {
     let response = f.runtime.block_on(route(
-        State(f.shared.for_agents.clone()),
+        State(f.shared.clone()),
         PathId(id.to_owned()),
         Bytes::from(body.to_string()),
     ));
@@ -37,7 +37,7 @@ async fn by_human(state: State<AgentsShared>, id: PathId, body: Bytes) -> Respon
     answer(
         state,
         id,
-        axum::Extension(crate::testing::caller(None)),
+        axum::Extension(crate::agents_testing::caller(None)),
         body,
     )
     .await
@@ -48,7 +48,7 @@ async fn reply_by_human(state: State<AgentsShared>, id: PathId, body: Bytes) -> 
     reply(
         state,
         id,
-        axum::Extension(crate::testing::caller(None)),
+        axum::Extension(crate::agents_testing::caller(None)),
         body,
     )
     .await
@@ -110,23 +110,9 @@ fn answered(f: &Fixture, id: &str, summary: &str, words: &str) -> (String, Value
 }
 
 /// What `/v1/state` says the human can do about each item.
-fn offered(f: &Fixture) -> (u16, Vec<Value>) {
-    let response = f.runtime.block_on(crate::routes::state(
-        State(f.shared.clone()),
-        axum::Extension(crate::testing::caller(None)),
-    ));
-    let status = response.status().as_u16();
-    let bytes = f
-        .runtime
-        .block_on(axum::body::to_bytes(response.into_body(), 1 << 20))
-        .unwrap();
-    let state: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-    let actions = state["attention"]
-        .as_array()
-        .map_or_else(Vec::new, |items| {
-            items.iter().map(|item| item["actions"].clone()).collect()
-        });
-    (status, actions)
+fn offered(f: &Fixture) -> Vec<Value> {
+    let items = crate::agents_testing::items(&f.shared);
+    items.iter().map(|item| json!(item.actions)).collect()
 }
 
 #[test]
@@ -309,12 +295,12 @@ fn resends_mail_given_up_on_as_a_new_message_and_closes_its_item() {
         ),
         (
             vec![AttentionKind::Undeliverable],
-            (200, vec![json!(["reply", "resend", "dismiss"])]),
+            vec![json!(["reply", "resend", "dismiss"])],
             200,
             Some((resent_id, "hello".to_owned())),
             4,
             vec![(id, json!({ "reason": "resent" }))],
-            (200, vec![json!([])]),
+            vec![json!([])],
         )
     );
 }
@@ -324,7 +310,7 @@ fn hands_over_a_reply_even_if_the_caller_leaves_before_commit() {
     let f = fixture(pull());
     let id = failed(&f, &f.to);
     let route = reply_by_human(
-        State(f.shared.for_agents.clone()),
+        State(f.shared.clone()),
         PathId(id),
         Bytes::from_static(br#"{"idempotencyKey":"k","body":"go on"}"#),
     );
@@ -343,7 +329,7 @@ fn hands_over_a_resend_even_if_the_caller_leaves_before_commit() {
     f.send(None, &f.to, "k", "hello");
     let (id, _) = open(&f, &f.to).pop().unwrap();
     let route = resend(
-        State(f.shared.for_agents.clone()),
+        State(f.shared.clone()),
         PathId(id),
         Bytes::from_static(br#"{"idempotencyKey":"r"}"#),
     );
@@ -357,7 +343,7 @@ fn hands_a_reply_over_only_once_its_write_commits() {
     let id = failed(&f, &f.to);
     f.fail_the_last_step();
     let status = f.status(reply_by_human(
-        State(f.shared.for_agents.clone()),
+        State(f.shared.clone()),
         PathId(id),
         Bytes::from_static(br#"{"idempotencyKey":"k","body":"go on"}"#),
     ));
@@ -376,7 +362,7 @@ fn hands_a_resend_over_only_once_its_write_commits() {
     let (id, _) = open(&f, &f.to).pop().unwrap();
     f.fail_the_last_step();
     let status = f.status(resend(
-        State(f.shared.for_agents.clone()),
+        State(f.shared.clone()),
         PathId(id),
         Bytes::from_static(br#"{"idempotencyKey":"r"}"#),
     ));
@@ -564,7 +550,7 @@ fn answers_a_layer_s_item_with_only_the_actions_its_kind_offers() {
             closes(&f)
         ),
         (
-            (200, vec![json!(["reply", "dismiss"]), json!(["dismiss"])]),
+            vec![json!(["reply", "dismiss"]), json!(["dismiss"])],
             (
                 409,
                 "attention item A can't be answered with reply".to_owned()
@@ -585,5 +571,5 @@ fn offers_a_layer_s_kind_no_reply_once_its_agent_is_gone() {
     let f = fixture_on(pull(), &[NOTES]);
     raised_by_notes(&f, "note.stale");
     f.set_state(&f.to.clone(), "closed");
-    assert_eq!(offered(&f), (200, vec![json!(["dismiss"])]));
+    assert_eq!(offered(&f), vec![json!(["dismiss"])]);
 }
