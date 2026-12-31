@@ -35,10 +35,28 @@ jobs:
           persist-credentials: false
       - name: Mark the Mac disposable
         run: sudo touch /etc/bazhen-disposable-host
+      # Whether this kind of Mac asks Apple about what it opens, which the other job goes by.
+      - run: spctl --status || true
       - run: tests/signed/try.sh
+
+  # The script beside the certificate is the tag's own, so it has to be one that was merged.
+  merged:
+    name: the tag is on main
+    if: github.event_name == 'workflow_dispatch' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main ||
+            { echo "The tag's commit isn't on main. Nothing is signed."; exit 1; }
 
   real:
     name: signed (the real certificate)
+    needs: merged
     if: github.event_name == 'workflow_dispatch' && github.ref_type == 'tag'
     runs-on: macos-26
     # Apple is asked twice, and waited for up to an hour each time.
