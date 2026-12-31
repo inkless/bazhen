@@ -1,0 +1,32 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "pressed": true
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "pressed": true,
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 2",
+    "wire": {
+      "pressed": false
+    }
+  },
+  {
+    "name": "example 2, with a field no version defines in each of its objects",
+    "wire": {
+      "pressed": false,
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

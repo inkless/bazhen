@@ -118,6 +118,13 @@ function Plugin({ plugin, heading }: PluginProps) {
       {parts.map((part) => (
         <Part key={part.name} part={part} runs={confirmation !== null && plugin.wontRun === null} />
       ))}
+      {pages.length === 0 && parts.some((part) => part.name === "page") && (
+        <p>
+          It makes no page yet. Say where in config.toml, as{" "}
+          <code>pages = [&quot;website/status.html&quot;]</code> under <code>[plugins.{name}]</code>
+          , then press Reload.
+        </p>
+      )}
       {pages.length > 0 && (
         <p>
           {pages.length === 1 ? "Its page" : "Its pages"}:{" "}
@@ -167,7 +174,7 @@ function Part({ part, runs }: PartProps) {
   );
 }
 
-/** Who gets what this part wants too: one plugin alone sends the alerts, and each link goes to one. */
+/** Who gets what this part wants too: one plugin alone sends the alerts, and each link and page goes to one. */
 function Behind({ part: { name, behind } }: Pick<PartProps, "part">) {
   const [first] = behind;
   if (first === undefined) return null;
@@ -178,16 +185,31 @@ function Behind({ part: { name, behind } }: Pick<PartProps, "part">) {
       </p>
     );
   }
+  const others = behind.map((other, at) => (
+    <span key={other}>
+      {at > 0 && (at === behind.length - 1 ? " or " : ", ")}
+      <code>{other}</code>
+    </span>
+  ));
+  if (name === "page") {
+    return (
+      <p>
+        A page that {others} makes too is made{" "}
+        {behind.length === 1 ? (
+          <>
+            by <code>{first}</code>, as it is
+          </>
+        ) : (
+          "there, as they are"
+        )}{" "}
+        first by name.
+      </p>
+    );
+  }
   return (
     <p>
-      A link that{" "}
-      {behind.map((other, at) => (
-        <span key={other}>
-          {at > 0 && (at === behind.length - 1 ? " or " : ", ")}
-          <code>{other}</code>
-        </span>
-      ))}{" "}
-      wants too goes there, as {behind.length === 1 ? "it is" : "they are"} first by name.
+      A link that {others} wants too goes there, as {behind.length === 1 ? "it is" : "they are"}{" "}
+      first by name.
     </p>
   );
 }

@@ -233,6 +233,41 @@ export const FolderProblems = () => (
   />
 );
 
+/** One with no page yet, and one of whose pages another makes. */
+export const Pages = () => (
+  <Served
+    body={pluginsBody([
+      confirmedPlugin({
+        ...STATUS,
+        id: "board",
+        title: "Board",
+        folder: `${FOLDER}/board`,
+        parts: [pluginPart({ name: "page", run: "board.py", timeLimitSeconds: 60, lastRun: RAN })],
+      }),
+      confirmedPlugin({
+        ...STATUS,
+        id: "notes",
+        title: "Notes",
+        folder: `${FOLDER}/notes`,
+        pages: [],
+      }),
+      confirmedPlugin({
+        ...STATUS,
+        pages: ["website/status.html", "website/week.html"],
+        parts: [
+          pluginPart({
+            name: "page",
+            run: "status.py",
+            timeLimitSeconds: 120,
+            lastRun: RAN,
+            behind: ["board"],
+          }),
+        ],
+      }),
+    ])}
+  />
+);
+
 /** What config.toml has for programs, which do nothing now: under Plugins, which took their place. */
 export const ProgramsInConfig = () => (
   <Served

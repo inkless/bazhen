@@ -198,6 +198,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-work/src/fuzzed.rs::linking" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::opening" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::pinning" = "tasks"
+"crates/bazhen-work/src/fuzzed.rs::asking_for_a_page" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::answering" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::keeping_notes" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::checked" = "tasks"
@@ -660,6 +661,15 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-work/src/notebook_pins.rs::pin" = """\
   hands its body to edge::edge for PinNotebookRequest, which the work layer's tasks target fuzzes, \
   and the address in it to files::below, which files_path fuzzes; decodes nothing itself"""
+"crates/bazhen-plugins/src/lib.rs::Plugins::with_part" = """\
+  answers the parts of the plugins a person confirmed, whose plugin.toml was read by toml::parse, \
+  which plugin_toml fuzzes; decodes nothing itself"""
+"crates/bazhen-work/src/made_page.rs::made_now" = """\
+  reads the projects from the store and the pages of the plugins a person confirmed; decodes nothing \
+  itself"""
+"crates/bazhen-work/src/made_page/asking.rs::found" = """\
+  reads the projects from the store and the pages of the plugins a person confirmed, and compares \
+  them with a path that files::below, which files_path fuzzes, has taken; decodes nothing itself"""
 "crates/bazhen-work/src/made_page/asking.rs::ask" = """\
   hands its body to edge::edge for AskMadePageRequest, which the work layer's tasks target fuzzes, and \
   its path to files::below, which files_path fuzzes; decodes nothing itself"""

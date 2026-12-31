@@ -55,7 +55,8 @@ fuzz_target!(|bytes: &[u8]| {
         assert!((1..=NOTEBOOK_ADDRESS_MAX_CHARS).contains(&address.chars().count()));
     }
     if let Some(pressed) = asking_for_a_page(bytes) {
-        assert!(text_of(bytes).contains(if pressed { "true" } else { "false" }));
+        let written: &[u8] = if pressed { b"true" } else { b"false" };
+        assert!(bytes.windows(written.len()).any(|part| part == written));
     }
     if let Some(asked) = answering(bytes) {
         assert!((1..=200).contains(&asked.idempotency_key.chars().count()));

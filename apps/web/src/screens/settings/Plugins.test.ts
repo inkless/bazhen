@@ -86,6 +86,36 @@ describe("the plugins in Settings", () => {
     ]);
   });
 
+  it("says where to write a page for one that has none, and nothing of it for another", async () => {
+    const page = [pluginPart({ name: "page", run: "page.sh" })];
+    await open(
+      pluginsBody([
+        pluginRow({ id: "status", parts: page }),
+        pluginRow({ id: "made", parts: page, pages: ["a/x.html"] }),
+        pluginRow({ id: "links" }),
+      ]),
+    );
+    const said = words("li p").filter((text) => text?.includes("no page"));
+    expect(said).toEqual([
+      'It makes no page yet. Say where in config.toml, as pages = ["website/status.html"] under [plugins.status], then press Reload.',
+    ]);
+  });
+
+  it("names the plugin that makes a page this one makes too", async () => {
+    const rows = [["board"], ["board", "status"]].map((behind, at) =>
+      pluginRow({
+        id: `p${at}`,
+        pages: ["a/x.html"],
+        parts: [pluginPart({ name: "page", behind })],
+      }),
+    );
+    await open(pluginsBody(rows));
+    expect(words("li p").filter((text) => text?.includes("makes too"))).toEqual([
+      "A page that board makes too is made by board, as it is first by name.",
+      "A page that board or status makes too is made there, as they are first by name.",
+    ]);
+  });
+
   it("shows one with no title by its name", async () => {
     await open(pluginsBody([confirmedPlugin({ title: null, wontRun: "it is old", parts: [] })]));
     expect([words("li h3"), words(".settings-said")]).toEqual([
@@ -121,6 +151,7 @@ describe("the plugins in Settings", () => {
     await open(
       pluginsBody([
         confirmedPlugin({
+          pages: ["a/x.html"],
           parts: [
             pluginPart(),
             pluginPart({ name: "alerts", lastRun: { at: AT, problem: null } }),
@@ -134,6 +165,7 @@ describe("the plugins in Settings", () => {
         "Labels links: runs links.sh, for up to 60 seconds. It hasn't run since Bazhen started.",
         `Sends alerts: runs links.sh, for up to 60 seconds. Last ran ${when(AT)}.`,
         `Makes a page: runs links.sh, for up to 60 seconds. Failed ${when(AT)}:`,
+        "Its page: a/x.html",
       ],
       [problem],
     ]);

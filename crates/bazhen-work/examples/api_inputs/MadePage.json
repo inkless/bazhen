@@ -1,0 +1,119 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "plugin": "status",
+      "madeAt": "2026-07-01T04:25:00.000Z",
+      "making": false,
+      "lastRun": {
+        "how": "made",
+        "at": "2026-07-01T04:25:00.000Z",
+        "why": null
+      }
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "plugin": "status",
+      "madeAt": "2026-07-01T04:25:00.000Z",
+      "making": false,
+      "lastRun": {
+        "how": "made",
+        "at": "2026-07-01T04:25:00.000Z",
+        "why": null,
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 2",
+    "wire": {
+      "plugin": "status",
+      "madeAt": "2026-07-01T04:25:00.000Z",
+      "making": true,
+      "lastRun": {
+        "how": "failed",
+        "at": "2026-07-01T04:25:00.000Z",
+        "why": "it exited with 1\nno answer"
+      }
+    }
+  },
+  {
+    "name": "example 2, with a field no version defines in each of its objects",
+    "wire": {
+      "plugin": "status",
+      "madeAt": "2026-07-01T04:25:00.000Z",
+      "making": true,
+      "lastRun": {
+        "how": "failed",
+        "at": "2026-07-01T04:25:00.000Z",
+        "why": "it exited with 1\nno answer",
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 3",
+    "wire": {
+      "plugin": "status",
+      "madeAt": null,
+      "making": false,
+      "lastRun": {
+        "how": "none_since_start",
+        "at": null,
+        "why": null
+      }
+    }
+  },
+  {
+    "name": "example 3, with a field no version defines in each of its objects",
+    "wire": {
+      "plugin": "status",
+      "madeAt": null,
+      "making": false,
+      "lastRun": {
+        "how": "none_since_start",
+        "at": null,
+        "why": null,
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 4",
+    "wire": {
+      "plugin": null,
+      "madeAt": null,
+      "making": false,
+      "lastRun": null
+    }
+  },
+  {
+    "name": "example 4, with a field no version defines in each of its objects",
+    "wire": {
+      "plugin": null,
+      "madeAt": null,
+      "making": false,
+      "lastRun": null,
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

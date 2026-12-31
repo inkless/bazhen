@@ -1,0 +1,48 @@
+[
+  {
+    "name": "example 1",
+    "parsed": {
+      "pressed": true
+    },
+    "wire": {
+      "pressed": true
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "parsed": {
+      "pressed": true
+    },
+    "wire": {
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "pressed": true
+    }
+  },
+  {
+    "name": "example 2",
+    "parsed": {
+      "pressed": false
+    },
+    "wire": {
+      "pressed": false
+    }
+  },
+  {
+    "name": "example 2, with a field no version defines in each of its objects",
+    "parsed": {
+      "pressed": false
+    },
+    "wire": {
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "pressed": false
+    }
+  }
+]
