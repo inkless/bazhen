@@ -539,6 +539,18 @@ impl Daemon {
         Ok(())
     }
 
+    /// Writes a skill of the person's named `name`, which an agent started from now on is given.
+    pub(crate) fn write_skill(&self, name: &str) -> Res<()> {
+        let folder = self.home.join("config/skills").join(name);
+        fs::create_dir_all(&folder)?;
+        let front = format!("name: {name}\ndescription: Use when a version goes out.");
+        fs::write(
+            folder.join("SKILL.md"),
+            format!("---\n{front}\n---\nAsk what changed.\n"),
+        )?;
+        Ok(())
+    }
+
     /// A directory of the home's own for terminals to start in.
     pub(crate) fn work(&self) -> String {
         work_dir(&self.home).display().to_string()

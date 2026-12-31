@@ -376,6 +376,47 @@ fn answers_the_roles_in_force_with_a_role_the_config_folder_adds() {
 }
 
 #[test]
+fn lists_the_persons_skills_and_shows_one_whole_to_an_agent_too() {
+    let f = fixture();
+    let folder = f.config().join("skills");
+    let none = send(&f, &router(&f, true), "GET", "/v1/skills", None);
+    let empty = json!({
+        "skills": [],
+        "problems": [],
+        "refused": [],
+        "folder": folder.display().to_string(),
+    });
+    assert_eq!(none, (200, empty));
+    let text = "---\nname: release-note\ndescription: Writes one.\n---\nAsk what changed.\n";
+    super::texts::write(&folder.join("release-note/SKILL.md"), text);
+    super::texts::write(&folder.join("ask/SKILL.md"), "Ask.");
+    let mut skill = json!({
+        "name": "release-note",
+        "description": "Writes one.",
+        "folder": folder.join("release-note").display().to_string(),
+    });
+    let wrong = "it must start with front matter between --- lines, with its name and description";
+    for human in [true, false] {
+        let get = |path: &str| send(&f, &router(&f, human), "GET", path, None);
+        let (status, body) = get("/v1/skills");
+        assert_eq!((status, &body["skills"]), (200, &json!([skill])));
+        let problem = json!([{ "file": "skills/ask/SKILL.md", "problem": wrong }]);
+        assert_eq!(body["problems"], problem);
+        skill["text"] = json!(text);
+        assert_eq!(get("/v1/skills/release-note"), (200, skill.clone()));
+        skill.as_object_mut().unwrap().remove("text");
+        let refused = |name: &str| {
+            let (status, body) = get(&format!("/v1/skills/{name}"));
+            (status, body["message"].clone())
+        };
+        let broken = format!("skills/ask/SKILL.md is no skill: {wrong}");
+        assert_eq!(refused("ask"), (404, json!(broken)));
+        let nowhere = "there is no skill of that name: bazhen skills lists them";
+        assert_eq!(refused("plan"), (404, json!(nowhere)));
+    }
+}
+
+#[test]
 fn names_the_config_folder_and_the_user_s_files_in_it_that_change_what_agents_are_told() {
     let f = fixture();
     let answered = || {

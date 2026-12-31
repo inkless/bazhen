@@ -19,6 +19,7 @@ mod past;
 #[cfg(test)]
 mod redaction;
 mod report;
+mod skills;
 mod text;
 mod title;
 
@@ -48,6 +49,8 @@ pub use report::{
     Gate, HarnessActivity, Held, IngestContext, Ingested, Key, Keyed, LimitStop, Observed, Origin,
     Reply, Report, SentMessage, SessionKey, Settled, ThroughLauncher, ToolKey,
 };
+
+pub use skills::{SKILLS_OF, SkillFolders, skill_links, skills_manifest};
 
 use bazhen_protocol::agents::{ActivityValue, ExternalRef, StartPhase};
 use bazhen_protocol::daemon::{CommandSocket, ServerDown};
@@ -128,6 +131,21 @@ pub trait Harness: Send + Sync {
         Box::pin(std::future::ready(Err(LaunchError::Refused(
             "it has no sessions on another computer".to_owned(),
         ))))
+    }
+    /// Whether a start may name the `folders` the person's skills are in: one whose settings refuse
+    /// them wouldn't start. It is asked before each start that would.
+    fn takes_skills<'a>(
+        &'a self,
+        _folders: &'a SkillFolders,
+        _through_launcher: bool,
+        _run: &'a dyn RunPort,
+    ) -> BoxFuture<'a, bool> {
+        Box::pin(std::future::ready(true))
+    }
+    /// Why it last didn't take the person's skills, for a person; none where it did, or wasn't given
+    /// any.
+    fn skills_refused(&self) -> Option<&'static str> {
+        None
     }
     /// Whether it takes an effort where the launch names no model, or why it doesn't.
     ///

@@ -13,7 +13,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::api::Api;
-use crate::{StartError, children, version};
+use crate::{StartError, children, skills, version};
 
 /// How long the parts of one start may take, each from the start's own beginning but `silent`.
 #[derive(Clone, Copy)]
@@ -71,19 +71,22 @@ pub(crate) struct Server {
 
 impl Server {
     /// Starts `program`'s server under the lock at `lock`, which is held until the server says where
-    /// it listens. `tell` is given a line for the person when that takes a while.
+    /// it listens. `settings`, where there are some, are what it is given in [`skills::SETTINGS`].
+    /// `tell` is given a line for the person when that takes a while.
     pub(crate) fn start(
         program: &str,
         lock: &str,
+        settings: Option<&str>,
         tell: &mut dyn FnMut(&str),
     ) -> Result<Self, StartError> {
-        Self::within(WAITS, program, lock, tell)
+        Self::within(WAITS, program, lock, settings, tell)
     }
 
     fn within(
         waits: Waits,
         program: &str,
         lock: &str,
+        settings: Option<&str>,
         tell: &mut dyn FnMut(&str),
     ) -> Result<Self, StartError> {
         let began = Instant::now();
@@ -94,6 +97,9 @@ impl Server {
             source,
         };
         let mut server = given(Command::new(program), &password);
+        if let Some(settings) = settings {
+            server.env(skills::SETTINGS, settings);
+        }
         server
             .args(["serve", "--stdio", "--port", "0"])
             .stdin(Stdio::piped())
@@ -345,7 +351,7 @@ mod tests {
         /// Why its server didn't start.
         fn why(&self, waits: Waits) -> String {
             let program = self.0.join("opencode").display().to_string();
-            match Server::within(waits, &program, &self.lock(), &mut |_| {}) {
+            match Server::within(waits, &program, &self.lock(), None, &mut |_| {}) {
                 Ok(_) => "it started".to_owned(),
                 Err(error) => error.to_string(),
             }

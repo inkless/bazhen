@@ -128,10 +128,10 @@ Claude Code agents are told to message each other with Claude Code's own SendMes
 it shows as "delivery not tracked". It finds the other agent by the name that one was last started with,
 and keeps the first 20,000 characters.
 
-A Claude Code agent runs these without asking you: every `bazhen tasks` command, `bazhen presets`,
-`bazhen inbox escalate` and `withdraw`, `bazhen terminals screen`, and of `bazhen agents` the commands
-`list`, `whoami`, `rename`, `send`, `wait` and `close`. So it can send any file it can read, up to 1 MiB,
-with `--file` or `--brief-file`. Other `bazhen` commands ask.
+A Claude Code agent runs these without asking you: every `bazhen tasks` and `bazhen skills` command,
+`bazhen presets`, `bazhen inbox escalate` and `withdraw`, `bazhen terminals screen`, and of `bazhen agents`
+the commands `list`, `whoami`, `rename`, `send`, `wait` and `close`. So it can send any file it can read, up
+to 1 MiB, with `--file` or `--brief-file`. Other `bazhen` commands ask.
 
 What comes in the first 2.5 seconds after an agent's start, or after its turn, reaches it together. If an
 `asyncRewake` hook of your own wakes Claude Code at once 8 times in a row, Claude Code stops waking for a
@@ -146,7 +146,8 @@ Bazhen wasn't connected shows as delivered once it is again, unless 100 turns or
 
 **It uses tools, not commands.** Codex's `workspace-write` sandbox keeps a command from the daemon, so
 Bazhen gives each agent the same commands as tools, `agents_list`, `tasks_start` and so on, from an MCP
-server named `bazhen`. Codex runs them without asking.
+server named `bazhen`. Codex runs them without asking. There is none for `bazhen skills`: Codex reads
+[your skills](skills.md) itself.
 
 - The agent's permission mode picks the tools: `ask`, `auto` and no mode get all; `readOnly` gets those that
   only read, and those that ask you a question or take it back.

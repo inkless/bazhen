@@ -48,6 +48,7 @@ use crate::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
     ShellCommandResponse, ShellDecline, ShellPrompt, ShellReport, UnlinkShellRequest,
 };
+use crate::skills::{SkillResponse, SkillsResponse};
 use crate::stream::{StreamClientFrame, StreamServerFrame};
 use crate::tasks::{
     AddTaskNoteRequest, CreateTaskRequest, CreateTaskResponse, EscalateRequest, EscalateResponse,
@@ -174,6 +175,8 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<RestartAgentRequest>(),
         generator.subschema_for::<PresetsResponse>(),
         generator.subschema_for::<StartTextsResponse>(),
+        generator.subschema_for::<SkillsResponse>(),
+        generator.subschema_for::<SkillResponse>(),
         generator.subschema_for::<SendMessageRequest>(),
         generator.subschema_for::<SendMessageResponse>(),
         generator.subschema_for::<ShellCommandResponse>(),

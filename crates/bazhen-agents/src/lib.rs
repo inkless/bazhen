@@ -31,7 +31,7 @@ use crate::testing as agents_testing;
 
 pub(crate) use bazhen_access::{accept, peer, tokens};
 pub(crate) use bazhen_channel as channel;
-pub(crate) use bazhen_config::{commands, config, env, in_force, launchers, private_dir};
+pub(crate) use bazhen_config::{commands, config, env, in_force, launchers, private_dir, skills};
 pub(crate) use bazhen_store::{nudge, writer};
 // How a task that ended without an answer is told, for the crate of the messages above too.
 pub use bazhen_terminals::joined;

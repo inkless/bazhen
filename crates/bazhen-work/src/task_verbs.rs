@@ -103,6 +103,11 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
             "/presets/{id}/agents",
             post(crate::presets::launch).with_state(core.clone()),
         )
+        .both("/skills", get(crate::skills::list).with_state(core.clone()))
+        .both(
+            "/skills/{name}",
+            get(crate::skills::show).with_state(core.clone()),
+        )
         .both(
             "/projects",
             post(crate::projects::create).with_state(core.clone()),
@@ -191,6 +196,8 @@ pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     ("POST", "/escalations/{id}/withdraw"),
     ("GET", "/presets"),
     ("POST", "/presets/{id}/agents"),
+    ("GET", "/skills"),
+    ("GET", "/skills/{name}"),
     ("POST", "/projects"),
     ("POST", "/projects/{id}/folder"),
     ("POST", "/projects/{id}/prefix"),

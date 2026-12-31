@@ -62,7 +62,8 @@ pub(crate) use bazhen_agents::{
 pub(crate) use bazhen_away as away;
 pub use bazhen_client::layout::version;
 pub(crate) use bazhen_config::{
-    commands, config, env, in_force, keep, keys, launchers, port, private_dir, search, starting,
+    commands, config, env, in_force, keep, keys, launchers, port, private_dir, search, skills,
+    starting,
 };
 pub(crate) use bazhen_plugins as plugins;
 pub(crate) use bazhen_store::{nudge, writer};

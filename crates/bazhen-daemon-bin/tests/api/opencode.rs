@@ -993,3 +993,23 @@ fn runs_on_the_model_and_effort_config_names_for_opencode() {
     assert_eq!(on, (Some("fake/one".to_owned()), Some("high".to_owned())));
     assert_eq!(effort.as_deref(), Some("high"));
 }
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn tells_its_model_of_the_persons_skills_once_there_is_one() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeChat::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<_> {
+        let hears = |key: &str| -> Res<bool> {
+            let it = launch(&daemon, key, json!({}))?;
+            let text = format!("Say {key}.");
+            say(&daemon, &model, &it, &text)?;
+            Ok(!asked(&model, &[&text, "bazhen:release-note"]).is_empty())
+        };
+        let before = hears("one")?;
+        daemon.write_skill("release-note")?;
+        Ok([before, hears("two")?])
+    };
+    assert_eq!(shown(&daemon, run()).unwrap(), [false, true]);
+}

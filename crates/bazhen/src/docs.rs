@@ -4,6 +4,7 @@
 use crate::Exit;
 use crate::args::Parsed;
 use crate::out::Out;
+use crate::skills::QUESTION_PLAN;
 
 pub(crate) const DOCS_USAGE: &str = "usage: bazhen docs [<name>]
 docs lists what there is to read on Bazhen, of this program's own version: how to use it, every setting,
@@ -48,6 +49,11 @@ const GROUPS: [(&str, &[Page]); 5] = [
                 "presets",
                 "what agents are told, presets of your own, reminders",
                 Here(include_str!("../../../docs/presets.md")),
+            ),
+            page(
+                "skills",
+                "texts of yours that agents read when a task calls for them",
+                Here(include_str!("../../../docs/skills.md")),
             ),
             page(
                 "keys",
@@ -256,6 +262,10 @@ pub(crate) fn run(p: &Parsed, out: &mut Out) -> Exit {
         return Exit::Done;
     }
     let name = wanted.strip_suffix(".md").unwrap_or(wanted);
+    if name == "skills/question-plan" {
+        out.line(QUESTION_PLAN.trim_end());
+        return Exit::Done;
+    }
     let found = GROUPS
         .iter()
         .flat_map(|(_, pages)| pages.iter())

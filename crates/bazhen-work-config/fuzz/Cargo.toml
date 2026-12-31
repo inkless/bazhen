@@ -29,4 +29,11 @@ test = false
 doc = false
 bench = false
 
+[[bin]]
+name = "parse_skill"
+path = "fuzz_targets/parse_skill.rs"
+test = false
+doc = false
+bench = false
+
 [workspace]

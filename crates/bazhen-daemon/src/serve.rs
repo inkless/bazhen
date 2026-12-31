@@ -40,6 +40,7 @@ use crate::routes::{self, Reason, Shared, Stop};
 use crate::runner::{self, Runner};
 use crate::shells::integration::{Integration, install_shell_integration};
 use crate::shells::{ShellError, Shells, ShellsDeps};
+use crate::skills::GivenSkills;
 use crate::starting::Step;
 use crate::stopping::{self, Deadline};
 use crate::terminals::{Event, Events};
@@ -556,6 +557,16 @@ async fn shell_integration(
     }
 }
 
+/// The person's skills, as the layer that reads them gives them, linked in the daemon's own folder.
+fn given_skills(startup: &Startup) -> Result<GivenSkills, Refused> {
+    let now = layer::skills(startup.layers, Path::new(&startup.paths.config));
+    let now = now.map_err(Refused::Said)?;
+    let folder = Path::new(&startup.paths.state).join("skills");
+    Ok(now.map_or_else(GivenSkills::default, |now| {
+        GivenSkills::new(now, folder, startup.uid)
+    }))
+}
+
 /// The shells over `runner`'s terminals, with this machine's environment registered, the shells
 /// kept from before reconciled with what runs, what the budget says of those still open, and the
 /// events told from before any of it. A wait on a restarted shell's prompt ends at `stop`. The
@@ -593,6 +604,7 @@ async fn shells(
         tracker: tracker.clone(),
         told: shared.told.clone(),
         also_told: layer::also_told(store, startup.layers).map_err(Refused::Said)?,
+        skills: given_skills(startup)?,
         folders: shared.folders.clone(),
         places: layer::places(store, startup.layers).map_err(Refused::Said)?,
         harnesses: Arc::new(runner.harnesses),
@@ -940,6 +952,7 @@ pub(crate) fn brought(
     layer::places(store, layers).map_err(refused)?;
     layer::plugin_parts(layers).map_err(refused)?;
     layer::also_told(store, layers).map_err(refused)?;
+    layer::skills(layers, config).map_err(refused)?;
     let folders = layer::folders(
         layers,
         served,

@@ -27,6 +27,7 @@ use bazhen_protocol::names::{
 };
 use bazhen_protocol::presets::PresetsResponse;
 use bazhen_protocol::short_ids::{Named, ShortId, called};
+use bazhen_protocol::skills::{SkillResponse, SkillsResponse};
 use bazhen_protocol::tasks::{
     AddTaskNoteRequest, CreateTaskRequest, CreateTaskResponse, EscalateRequest, EscalateResponse,
     FinishTaskRequest, Launch, LinkLabel, TaskCommandResponse, TaskDetail, TaskOutcome,
@@ -44,6 +45,7 @@ use crate::printers::{
     active_for, found_tasks, list_agents, list_agents_on, list_presets, list_tasks,
     other_computers, show_task, task_shown, whoami,
 };
+use crate::skills;
 use crate::target::without_at;
 use crate::waits;
 use crate::{Exit, answers};
@@ -665,7 +667,10 @@ impl Verb<'_> {
             }
         }
         let (verb, words) = match (name, sub) {
-            ("agents" | "presets" | "tasks", Some("list")) => (format!("{name} list"), 2),
+            ("agents" | "presets" | "skills" | "tasks", Some("list")) => {
+                (format!("{name} list"), 2)
+            }
+            ("skills", Some(_)) => ("skills with a name".to_owned(), 2),
             ("agents" | "presets", _) => (name.to_owned(), 1),
             ("whoami", _) => ("agents whoami".to_owned(), 1),
             ("notes", _) => ("agents notes".to_owned(), 3),
@@ -680,6 +685,7 @@ impl Verb<'_> {
                 let r: PresetsResponse = self.daemon.get("/v1/presets", CALL)?;
                 Ok(list_presets(&r).into())
             }
+            "skills" => self.skills(sub),
             "whoami" => {
                 let Some(me) = self.me()? else {
                     return Err(Stop::NotHere(
@@ -716,6 +722,17 @@ impl Verb<'_> {
             text = format!("{text}\n{others}");
         }
         Ok(text.into())
+    }
+
+    /// The person's skills, or the one named.
+    fn skills(&self, named: Option<&str>) -> Step<Answer> {
+        let Some(name) = named.filter(|name| *name != "list") else {
+            let r: SkillsResponse = self.daemon.get("/v1/skills", CALL)?;
+            return Ok(skills::listed(&r).into());
+        };
+        let route = format!("/v1/skills/{}", encode_uri_component(name));
+        let skill: SkillResponse = self.daemon.get(&route, CALL)?;
+        Ok(skills::shown(&skill).into())
     }
 
     fn rename(&self) -> Step<Answer> {

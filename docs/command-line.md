@@ -108,6 +108,14 @@ one. Run it again to mend an install whose files are missing or were changed.
 that `--home` or `BAZHEN_HOME` names: `github-links` for GitHub's pull requests, or `jira-links` for Jira's
 tickets. It needs no running daemon, and exits 1 if something of that name is there.
 
+## Your skills
+
+`bazhen skills` lists your [skills](skills.md), what is wrong with one that can't be used, and any harness
+that doesn't take them. `bazhen skills <name>` prints one, and exits 1 if there is none of that name.
+`bazhen skills example question-plan` writes one to begin from into your skills, or into those of the
+Bazhen that `--home` or `BAZHEN_HOME` names. It needs no running daemon, and exits 1 if something of that
+name is there.
+
 ## Waiting
 
 A wait blocks until what it waits for happens, then exits once. Run one in the background rather than ask

@@ -245,6 +245,7 @@ impl Daemon {
             tracker: tracker.clone(),
             told,
             also_told,
+            skills: crate::skills::GivenSkills::default(),
             folders,
             places,
             harnesses: Arc::new(stub.served_as(harness)),

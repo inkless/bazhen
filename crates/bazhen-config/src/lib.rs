@@ -17,6 +17,7 @@ pub mod launchers;
 pub mod port;
 pub mod private_dir;
 pub mod search;
+pub mod skills;
 pub mod starting;
 #[cfg(feature = "testing")]
 pub mod testing;

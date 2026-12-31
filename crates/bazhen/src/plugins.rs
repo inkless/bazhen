@@ -19,12 +19,12 @@ name, never over one that is there. It needs no running daemon. The names there 
 labels links to GitHub's pull requests with how they stand, and jira-links, which labels links to Jira
 tickets with their status.";
 
-struct Example {
-    name: &'static str,
+pub(crate) struct Example {
+    pub(crate) name: &'static str,
     /// Each file's name, its text and its mode.
-    files: &'static [(&'static str, &'static str, u32)],
+    pub(crate) files: &'static [(&'static str, &'static str, u32)],
     /// What to do once it is there.
-    next: &'static str,
+    pub(crate) next: &'static str,
 }
 
 const EXAMPLES: [Example; 2] = [
@@ -64,28 +64,39 @@ const EXAMPLES: [Example; 2] = [
     },
 ];
 
-/// Writes the example named into the plugins of the home the command is for, and says where it is and
-/// what comes next.
+/// Writes the plugin named into the home the command is for.
 pub(crate) fn example(p: &Parsed, out: &mut Out) -> Exit {
+    example_of("plugins", &EXAMPLES, PLUGINS_USAGE, p, out)
+}
+
+/// Writes the one of `examples` that is named into the folder `kind` of the home the command is for,
+/// and says where it is and what comes next.
+pub(crate) fn example_of(
+    kind: &str,
+    examples: &[Example],
+    usage: &str,
+    p: &Parsed,
+    out: &mut Out,
+) -> Exit {
     let wanted = p.word(2).unwrap_or_default();
-    let Some(example) = EXAMPLES.iter().find(|example| example.name == wanted) else {
-        let names: Vec<_> = EXAMPLES.iter().map(|example| example.name).collect();
+    let Some(example) = examples.iter().find(|example| example.name == wanted) else {
+        let names: Vec<_> = examples.iter().map(|example| example.name).collect();
         let names = names.join(", ");
         out.err(&if wanted.is_empty() {
-            format!("plugins example needs a name: {names}\n{PLUGINS_USAGE}")
+            format!("{kind} example needs a name: {names}\n{usage}")
         } else {
             format!("there is no example {wanted}, only: {names}")
         });
         return Exit::Usage;
     };
     let Some(config) = config_dir(p) else {
-        out.err("no home names a folder for plugins");
+        out.err(&format!("no home names a folder for {kind}"));
         return Exit::Failed;
     };
-    let plugins = config.join("plugins");
-    match written(&plugins, example) {
+    let folder = config.join(kind);
+    match written(&folder, example) {
         Ok(()) => {
-            let at = plugins.join(example.name);
+            let at = folder.join(example.name);
             out.line(&format!("{} is in {}", example.name, at.display()));
             out.line(example.next);
             Exit::Done
@@ -97,14 +108,14 @@ pub(crate) fn example(p: &Parsed, out: &mut Out) -> Exit {
     }
 }
 
-/// Writes `example` into the folder `plugins`, whole or not at all: beside its place under a name
+/// Writes `example` into the folder `parent`, whole or not at all: beside its place under a name
 /// that Bazhen passes over, then renamed, which replaces nothing.
-fn written(plugins: &Path, example: &Example) -> Result<(), String> {
-    let at = plugins.join(example.name);
+fn written(parent: &Path, example: &Example) -> Result<(), String> {
+    let at = parent.join(example.name);
     let unwritten = |err: io::Error| format!("can't write {}: {err}", at.display());
-    fs::create_dir_all(plugins).map_err(unwritten)?;
-    let plugins = plugins.canonicalize().map_err(unwritten)?;
-    let (Some(root), Some(folder)) = (plugins.parent(), plugins.file_name()) else {
+    fs::create_dir_all(parent).map_err(unwritten)?;
+    let parent = parent.canonicalize().map_err(unwritten)?;
+    let (Some(root), Some(folder)) = (parent.parent(), parent.file_name()) else {
         return Err(unwritten(io::ErrorKind::InvalidInput.into()));
     };
     let folder = Path::new(folder);

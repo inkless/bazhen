@@ -34,6 +34,10 @@ pub struct Plan {
     /// The hook client as a shell command, which gets the event appended; none, and nothing is
     /// reported.
     pub hook: Option<String>,
+    /// A folder of the person's skills, each in one of the name it goes by; none, and the plan doesn't
+    /// speak of any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skills: Option<String>,
 }
 
 /// A model as opencode names it, `<provider>/<id>`.
@@ -91,6 +95,7 @@ impl fmt::Debug for Plan {
             .field("agent", &self.agent)
             .field("instructions", &self.instructions.as_ref().map(String::len))
             .field("hook", &self.hook)
+            .field("skills", &self.skills)
             .finish()
     }
 }

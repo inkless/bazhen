@@ -75,6 +75,7 @@ mod send_message;
 mod server_death;
 mod shell_integration;
 mod shells;
+mod skills;
 mod snapshot;
 mod socket_stream_agents;
 mod streams;

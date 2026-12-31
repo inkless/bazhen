@@ -1,6 +1,6 @@
 //! What starting a harness's TUI takes and gives.
 
-use crate::{ChannelError, ChannelErrorKind};
+use crate::{ChannelError, ChannelErrorKind, SkillFolders};
 use bazhen_protocol::agents::{
     ExternalRef, ExternalRefKind, HarnessId, PermissionMode, RemoteWork,
 };
@@ -45,6 +45,9 @@ pub struct LaunchRequest {
     /// Where its work is, for one whose session is on a server elsewhere, which `launcher`'s command
     /// finds; none, and the harness runs here.
     pub remote: Option<RemoteWork>,
+    /// Where the person's skills are; none where there is no skill, or for an agent given none, and
+    /// the harness is told of no folder.
+    pub skills: Option<SkillFolders>,
 }
 
 /// A command of the user's that ends as the harness, given the harness's arguments after its own;
@@ -110,6 +113,7 @@ impl std::fmt::Debug for LaunchRequest {
             .field("launcher", &self.launcher)
             .field("folder", &self.folder)
             .field("remote", &self.remote)
+            .field("skills", &self.skills)
             .finish()
     }
 }

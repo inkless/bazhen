@@ -33,6 +33,7 @@ mod presets;
 mod projects;
 mod reminders;
 mod search;
+mod skills;
 mod spending;
 mod starts_in;
 mod state;
@@ -153,6 +154,7 @@ pub const fn layer() -> Layer {
         agent_open: task_verbs::AGENT_OPEN,
         told: Some(presets::told),
         also_told: Some(notes_folder::also_told),
+        skills: Some(skills::given),
         mail: Some(mail::word),
         reminds: Some(reminders::reminds),
         folder: Some(notebook::folder),

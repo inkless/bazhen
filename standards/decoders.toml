@@ -137,6 +137,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-client/src/framing.rs::body" = "framing"
 "crates/bazhen-work-config/src/preset_file.rs::parse_preset" = "parse_preset"
 "crates/bazhen-channel/src/rpc.rs::decode" = "rpc_frame"
+"crates/bazhen-work-config/src/skills.rs::described" = "parse_skill"
 "crates/bazhen-work-config/src/template.rs::Template::parse" = "parse_template"
 "crates/bazhen-harness/src/claude_code/mod.rs::ClaudeCode::ingest" = "ingest"
 "crates/bazhen-harness/src/claude_code/mod.rs::ClaudeCode::past_sessions" = "past_sessions"
@@ -256,6 +257,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 
 # The functions that take or read bytes and aren't decoders, each with why (FUZZED_DECODERS above).
 [NOT_DECODERS]
+"crates/bazhen-config/src/skills.rs::Links::make" = """\
+  compares the file it wrote with the one it would write, whole, and reads nothing in it"""
 "crates/bazhen-daemon/src/agent_cli.rs::same_bytes" = """\
   compares the bytes of two programs with each other and reads nothing in them"""
 "crates/bazhen-agents/src/agents/elsewhere.rs::Agents::held" = """\

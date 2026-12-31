@@ -70,6 +70,7 @@ use bazhen_protocol::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
     ShellCommandResponse, ShellDecline, ShellPrompt, ShellReport, UnlinkShellRequest,
 };
+use bazhen_protocol::skills::{SkillResponse, SkillsResponse};
 use bazhen_protocol::stream::{STREAM_FRAME_MAX_BYTES, StreamClientFrame, StreamServerFrame};
 use bazhen_protocol::tasks::{
     AddTaskNoteRequest, CreateTaskRequest, CreateTaskResponse, EscalateRequest, EscalateResponse,
@@ -212,6 +213,8 @@ const MESSAGES: &[Message] = &[
     message("RevokeDeviceResponse", read::<RevokeDeviceResponse>),
     message("PresetsResponse", read::<PresetsResponse>),
     message("StartTextsResponse", read::<StartTextsResponse>),
+    message("SkillsResponse", read::<SkillsResponse>),
+    message("SkillResponse", read::<SkillResponse>),
     message("SendMessageRequest", read::<SendMessageRequest>),
     message("SendMessageResponse", read::<SendMessageResponse>),
     message("ShellCommandResponse", read::<ShellCommandResponse>),

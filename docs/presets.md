@@ -70,6 +70,12 @@ A changed file counts for agents launched from then on. A running agent keeps it
 started again, and is then told the folder set on it too, unless it is a Plain one. A file that can't be
 read is reported and skipped, and the last good text, or Bazhen's, stands.
 
+## A text for some tasks only
+
+A preset is told whole to each agent started from it. What an agent needs only now and then, such as how
+you write a release note, is better one of your [skills](skills.md): the agent sees its name and what it
+is for, and reads the rest when a task calls for it.
+
 ## What every agent is told
 
 Before the preset's text comes Bazhen's own: how to use `bazhen`, whom to ask, how to hand over.

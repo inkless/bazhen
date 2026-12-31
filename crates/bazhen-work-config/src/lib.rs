@@ -8,6 +8,7 @@ pub mod preset_file;
 pub mod presets;
 mod reader;
 pub mod reminders;
+pub mod skills;
 mod snapshot;
 mod template;
 mod yaml;

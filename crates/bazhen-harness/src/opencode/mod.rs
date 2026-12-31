@@ -129,6 +129,7 @@ impl Opencode {
                 .as_ref()
                 .map(|given| format!("{given}\n\n{ON_OPENCODE}")),
             hook: Some(self.hook.clone()),
+            skills: request.skills.as_ref().map(|skills| skills.named.clone()),
         };
         let plan = serde_json::to_string(&plan).map_err(|err| refused(err.to_string()))?;
         Ok(LaunchSpec {

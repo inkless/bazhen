@@ -1,0 +1,25 @@
+{
+  "$id": "SkillResponse",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "description": {
+      "type": "string"
+    },
+    "folder": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "text": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "name",
+    "description",
+    "folder",
+    "text"
+  ],
+  "type": "object"
+}

@@ -15,9 +15,11 @@ use super::threads::{
 use super::wire::{field, string};
 use crate::ModelInUse;
 use crate::js::Js;
+use crate::skills::Refusal;
 use crate::{
     ChannelError, ChannelErrorKind, ChannelPort, Handed, Install, LaunchError, LaunchRequest,
-    LaunchSpec, Outgoing, PAST_SESSIONS_MAX, PastSession, PushPort, Pushed, SessionRef, StillWaits,
+    LaunchSpec, Outgoing, PAST_SESSIONS_MAX, PastSession, PushPort, Pushed, SKILLS_OF, SessionRef,
+    SkillFolders, StillWaits,
 };
 use bazhen_protocol::agents::{ExternalRefKind, PermissionMode, StartPhase};
 use bazhen_protocol::ids::AgentId;
@@ -285,6 +287,52 @@ fn config_flags(config: &[(&'static str, Setting)]) -> impl Iterator<Item = Stri
         };
         ["-c".to_owned(), format!("{key}={value}")]
     })
+}
+
+/// The thread request's field that names folders of skills, which the thread keeps. Codex takes it on
+/// `thread/start` alone.
+const SKILLS_FIELD: &str = "selectedCapabilityRoots";
+
+/// Why the person's skills weren't given, as `bazhen skills` says it.
+const NO_SUCH_FIELD: &str = "this version of it doesn't take them";
+
+/// Starts the thread `params` ask for with the person's `skills`, where there are some; and without
+/// them where the server says that it can't take the field. It reads a request before it does anything,
+/// so no thread was started then. After any other failure one may have been, and nothing asks again.
+async fn start(
+    params: Map<String, Value>,
+    skills: Option<&SkillFolders>,
+    refusal: &Refusal,
+    channel: &dyn ChannelPort,
+) -> Result<Value, ChannelError> {
+    let Some(skills) = skills else {
+        return channel.request("thread/start", params.into()).await;
+    };
+    let mut with = params.clone();
+    let place = json!({ "type": "environment", "environmentId": "local", "path": skills.plugin });
+    let root = json!([{ "id": SKILLS_OF, "location": place }]);
+    with.insert(SKILLS_FIELD.to_owned(), root);
+    match channel.request("thread/start", with.into()).await {
+        Err(err) if untaken(&err) => {
+            let started = channel.request("thread/start", params.into()).await?;
+            // Only now is it known that the field was why.
+            refusal.is(Some(NO_SUCH_FIELD));
+            Ok(started)
+        }
+        answer => {
+            if answer.is_ok() {
+                refusal.is(None);
+            }
+            answer
+        }
+    }
+}
+
+/// Whether `error` says that a request with [`SKILLS_FIELD`] couldn't be read: it names the field, or
+/// it is what Codex says of a request that isn't of the form it knows, which names no field.
+fn untaken(error: &ChannelError) -> bool {
+    error.kind == ChannelErrorKind::Refused
+        && (error.message.contains(SKILLS_FIELD) || error.message.starts_with("Invalid request: "))
 }
 
 /// The thread a `thread/start` or `thread/resume` result is about.
@@ -618,6 +666,7 @@ impl Starts {
     pub(super) async fn launch(
         &self,
         request: &LaunchRequest,
+        refusal: &Refusal,
         channel: &dyn ChannelPort,
     ) -> Result<LaunchSpec, LaunchError> {
         self.can_serve(request)?;
@@ -627,9 +676,7 @@ impl Starts {
         params.insert("cwd".to_owned(), json!(request.cwd));
         config_field(&config, &mut params);
         folders_field(request, &mut params);
-        let started = channel
-            .request("thread/start", Value::Object(params))
-            .await?;
+        let started = start(params, request.skills.as_ref(), refusal, channel).await?;
         let thread = thread_of(&started)?;
         // The thread keeps the item, so the instructions outlive a resume, as a flag would not. A
         // compaction drops it, and the daemon then has it put back.

@@ -456,6 +456,9 @@ export type LinkTaskRequest = z.infer<typeof LinkTaskRequest>;
 export const LinksScriptAnswer = z.object({ id: z.string().regex(new RegExp("^link_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), labels: z.array(z.object({ text: z.string().min(1).max(40), tone: z.enum(["neutral", "accent", "positive", "caution", "attention", "danger"]).optional() })).max(10).optional(), name: z.string().min(1).max(40).nullable().optional() });
 export type LinksScriptAnswer = z.infer<typeof LinksScriptAnswer>;
 
+export const ListedSkill = z.object({ description: z.string(), folder: z.string(), name: z.string() });
+export type ListedSkill = z.infer<typeof ListedSkill>;
+
 export const ListedWorktree = z.object({ branch: z.string().optional(), folder: z.string(), keeps: z.array(z.string()), name: z.string(), repository: z.string().optional() });
 export type ListedWorktree = z.infer<typeof ListedWorktree>;
 
@@ -782,6 +785,9 @@ export type ShellReport = z.infer<typeof ShellReport>;
 
 export const Signal = z.enum(["SIGINT", "SIGTERM", "SIGHUP", "SIGKILL"]);
 export type Signal = z.infer<typeof Signal>;
+
+export const SkillResponse = z.object({ description: z.string(), folder: z.string(), name: z.string(), text: z.string() });
+export type SkillResponse = z.infer<typeof SkillResponse>;
 
 export const SocketConnections = z.object({ most: z.number().int().min(1).max(9007199254740991), openFiles: z.number().int().min(0).max(9007199254740991).nullable(), serves: z.number().int().min(1).max(9007199254740991) });
 export type SocketConnections = z.infer<typeof SocketConnections>;
@@ -1344,6 +1350,9 @@ export type ShellListRow = z.infer<typeof ShellListRow>;
 export const SignalAgentRequest = z.object({ generation: z.number().int().min(0).max(9007199254740991), idempotencyKey: IdempotencyKey, signal: Signal });
 export type SignalAgentRequest = z.infer<typeof SignalAgentRequest>;
 
+export const SkillsRefused = z.object({ harness: HarnessId, launcher: LauncherName.nullable(), why: z.string() });
+export type SkillsRefused = z.infer<typeof SkillsRefused>;
+
 export const SpendingAgent = z.object({ harness: z.enum(["claude-code", "codex", "opencode"]), id: z.string(), name: z.string().nullable(), project: z.string().nullable(), spent: SpendingAmount.nullable(), state: z.enum(["starting", "running", "exited", "unknown", "lost", "closing", "closed", "failed"]).nullable() });
 export type SpendingAgent = z.infer<typeof SpendingAgent>;
 
@@ -1565,6 +1574,9 @@ export type ShellListLists = z.infer<typeof ShellListLists>;
 
 export const ShellRow = z.object({ attachCommand: z.string().nullable(), busy: z.boolean(), commands: z.array(ShellCommand), creatingSince: Timestamp.optional(), currentCwd: z.string().nullable().default(null), cwd: z.string(), environmentId: z.string().regex(new RegExp("^env_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), failure: ShellFailure.nullable().default(null), foreground: Foreground.nullable().default(null), generation: z.number().int().min(0).max(9007199254740991), givenUp: z.boolean().default(false), givesUpAt: Timestamp.nullable().default(null), id: z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), label: z.string(), lastCommand: ShellCommandLine.nullable().default(null), linkedAgentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), linkedAgentLabel: z.string().nullable(), name: z.string().nullable().default(null), needsRestart: NeedsRestart.nullable().default(null), openedAt: Timestamp.nullable().default(null), retypeable: z.boolean().default(false), started: z.boolean().nullable().default(null), state: TerminalState, theme: TuiTheme });
 export type ShellRow = z.infer<typeof ShellRow>;
+
+export const SkillsResponse = z.object({ folder: z.string(), problems: z.array(PresetProblem), refused: z.array(SkillsRefused), skills: z.array(ListedSkill) });
+export type SkillsResponse = z.infer<typeof SkillsResponse>;
 
 export const Spending = z.object({ agentCount: z.number().int().min(0).max(4294967295), agents: z.array(SpendingAgent), days: z.array(SpendingDay), projects: z.array(SpendingProject), total: SpendingAmount });
 export type Spending = z.infer<typeof Spending>;

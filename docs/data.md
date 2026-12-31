@@ -2,7 +2,7 @@
 
 | What                                            | Where, on Linux and macOS                                     |
 | ----------------------------------------------- | ------------------------------------------------------------- |
-| Settings, presets and prompts                   | `~/.config/bazhen`                                            |
+| Settings, presets, prompts and skills           | `~/.config/bazhen`                                            |
 | The database: agents, tasks, messages           | `~/.local/share/bazhen/bazhen.db`                             |
 | The notebook: what agents write for their tasks | `~/.local/share/bazhen/notebook`                              |
 | Git worktrees of tasks                          | `~/.bazhen/worktrees`                                         |
