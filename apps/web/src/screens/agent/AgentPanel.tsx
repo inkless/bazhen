@@ -20,7 +20,15 @@ import { AgentDetails } from "./AgentDetails.tsx";
 import { AgentTask } from "./AgentTask.tsx";
 import { FilesInPlace } from "./FilesInPlace.tsx";
 import { OwnFiles } from "./LatestFiles.tsx";
-import { LOADING, MOST_MS, type ReadAgent, awayFrom, isMissing, waitsOn } from "./agent.ts";
+import {
+  LOADING,
+  MOST_MS,
+  type ReadAgent,
+  awayFrom,
+  effortOf,
+  isMissing,
+  waitsOn,
+} from "./agent.ts";
 import type { LinkedShell } from "./CloseAgent.tsx";
 import { useAgentCommands } from "./commands.ts";
 import { useSetNotes } from "./notes-request.ts";
@@ -124,6 +132,7 @@ function Panel({ agent, tasks: { held, last }, own: ownFolder, size, now, gone }
         harness: card.harness,
         launcher: card.launcher,
         model: live?.usage?.model ?? card.model,
+        effort: effortOf(card, live?.usage),
         preset: presetOf(card),
         told: told.read,
         startedBy:

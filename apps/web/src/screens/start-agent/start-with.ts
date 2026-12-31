@@ -73,6 +73,13 @@ export function ownDefault({ name, own }: StartWith, isEffortPicked = false): st
 }
 
 /**
+ * The effort config.toml says a new session starts at on `model`, null for Default; null where it
+ * says none. It is chosen for config.toml's own model, so another goes without, as the daemon has it.
+ */
+export const ownEffort = ({ own }: StartWith, model: string | null): string | null =>
+  model === null || model === own?.model ? (own?.effort ?? null) : null;
+
+/**
  * The models `one` offers: a launcher's are those its entry names, and a harness is asked, those
  * config.toml names for it after its own.
  */

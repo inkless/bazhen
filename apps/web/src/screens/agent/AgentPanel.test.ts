@@ -529,6 +529,28 @@ describe("AgentPanel", () => {
     ]);
   });
 
+  it("says the effort it runs at now, else its launch's, and none on a model that is said to take none", async () => {
+    const said = [];
+    for (const usage of [
+      { model: "Opus 5.6", effort: "low" },
+      { model: "Haiku 5.5" },
+      { contextUsedPercent: 47 },
+    ]) {
+      const card = wireCard({ model: "opus", effort: "high" });
+      await panel(agentBody({ card, live: { ...wireLive(), usage } }));
+      const harness = [...document.querySelectorAll(".agent-facts dt")].find(
+        ({ textContent }) => textContent === "Harness",
+      );
+      said.push(harness?.nextElementSibling?.textContent);
+      unmount();
+    }
+    expect(said).toEqual([
+      "Claude Code · Opus 5.6 · low effort",
+      "Claude Code · Haiku 5.5",
+      "Claude Code · opus · high effort",
+    ]);
+  });
+
   it("counts the tokens its harness reports against the size its launch set, once it reports them", async () => {
     const usage = {
       contextUsedPercent: 47,

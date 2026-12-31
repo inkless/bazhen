@@ -37,11 +37,17 @@ export const cardRead = {
   parse: (data: unknown) => AgentCard.parse(ViewResponse.parse(data).body.lists.agent?.[0]),
 };
 
+/** An agent a launch started. */
+export interface Launched {
+  readonly id: string;
+  /** Whether its effort is config.toml's and the harness couldn't say in time if its model takes it. */
+  readonly effortUnchecked: boolean;
+}
+
 /** Starting an agent. It posts once under the key given, and rejects with a ProblemError. */
 export interface LaunchActions {
   newKey(): string;
-  /** Starts an agent, and gives its id. */
-  launch(asked: AgentLaunch, key: string): Promise<string>;
+  launch(asked: AgentLaunch, key: string): Promise<Launched>;
   /** The name of the agent of `id`, as the daemon has it, asked for once: a toast waits on it. */
   nameOf(id: string): Promise<string>;
 }
@@ -54,7 +60,7 @@ export function useLaunchActions(): LaunchActions {
       launch: async ({ preset, ...asked }, key) => {
         const path = preset === undefined ? "/v1/agents" : `/v1/presets/${preset}/agents`;
         const done = await client.act(path, asked, key, LaunchAgentResponse);
-        return done.agentId;
+        return { id: done.agentId, effortUnchecked: done.effortUnchecked === true };
       },
       nameOf: async (id) => {
         const path = `/v1/views/agent?id=${encodeURIComponent(id)}`;

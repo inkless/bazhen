@@ -43,7 +43,7 @@ describe("useLaunchActions", () => {
     const asked = { harness: "codex", cwd: "~/src/lark", name: "wren" } as const;
     const got = await page.seen[0]?.launch(asked, "key-a");
     expect([got, page.posted()]).toEqual([
-      id,
+      { id, effortUnchecked: false },
       [{ type: "act", path: "/v1/agents", body: asked, key: "key-a" }],
     ]);
   });

@@ -74,6 +74,7 @@ export function agentDetails(
       harness: "claude-code",
       launcher: null,
       model: "opus",
+      effort: null,
       preset: "worker",
       told: { status: "ready", answer: { kind: "told", parts: [], today: "same", plain: false } },
       startedBy: { id: "agent_lead", label: "@lark-lead" },

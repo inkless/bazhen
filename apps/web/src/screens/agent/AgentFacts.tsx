@@ -36,6 +36,8 @@ export type AgentFactsProps = {
     launcher: string | null;
     /** Null until its harness reports one. */
     model: string | null;
+    /** How hard that model thinks, in its harness's word; null while that isn't known. */
+    effort: string | null;
     /** The key of the preset it was started from; null for none. */
     preset: string | null;
     /** The text it was given at its launch. */
@@ -131,7 +133,8 @@ function StartedAs({ id, preset, told }: StartedAsProps) {
 export function AgentFacts(props: AgentFactsProps) {
   const { agent, now, onRename, onSetNotes, onPin, launcher, onReadLauncher } = props;
   const { startedBy, context, lastStartedAt, notes } = agent;
-  const harness = [agent.launcher, harnessName(agent.harness), agent.model];
+  const effort = agent.effort && `${agent.effort} effort`;
+  const harness = [agent.launcher, harnessName(agent.harness), agent.model, effort];
   return (
     <dl className="agent-facts">
       <Fact name="Name">

@@ -211,7 +211,7 @@ function ModelThere({ startWith, choice, isDisabled, onAskAgain }: ModelTherePro
         label="Model"
         choices={offered.map((one) => ({ id: one, label: one }))}
         chosen={model}
-        onChoose={(picked) => change({ model: picked, effort: null })}
+        onChoose={(picked) => change({ model: picked })}
         isReading={models.read.status === "reading"}
         describedBy={id}
         isDisabled={isDisabled}

@@ -79,6 +79,10 @@ function Form({ asksProject }: { asksProject: boolean }) {
 const answering = (sessions: (path: string) => unknown) => (path: string) =>
   path.includes("/models?") ? MODELS : sessions(path);
 
+/** Answers each ask for the models there with the next of `models`. */
+const modelsInTurn = (models: (() => unknown)[]) => (path: string) =>
+  path.includes("/models?") ? models.shift()?.() : THERE;
+
 /** Finds a session by its title that is too old for the list. */
 const searched = (path: string) =>
   path.includes("search=") ? { ...THERE, sessions: [session("ses_9", "An old login")] } : THERE;
@@ -278,6 +282,51 @@ describe("RemoteFields", () => {
           effort: "high",
         }),
       ],
+    ]);
+  });
+
+  it("drops an effort the model picked next lacks, says so, and has it again on one with it", async () => {
+    const { launched } = await pick();
+    await settled(SETTLED_MS);
+    await choose("Model", "maker/big");
+    await choose("Effort", "high");
+    await choose("Model", "maker/small");
+    const said = document.querySelector(".start-agent-wait")?.textContent;
+    await choose("Model", "maker/big");
+    const back = [
+      selectButton("Effort")?.textContent,
+      document.querySelector(".start-agent-wait")?.textContent,
+    ];
+    await press("Start");
+    expect([said, back, launched()]).toEqual([
+      "maker/small takes no effort, so “high” isn't used.",
+      ["Effort: high", ""],
+      [expect.objectContaining({ model: "maker/big", effort: "high" })],
+    ]);
+  });
+
+  it("keeps the effort picked while another folder's models are read, or can't be, and starts at it", async () => {
+    const got = [];
+    for (const late of [
+      () => new Promise(() => undefined),
+      () => refusal("unavailable", "too slow"),
+    ]) {
+      const models = [() => MODELS, late];
+      const { launched } = await pick({ there: modelsInTurn(models) });
+      await settled(SETTLED_MS);
+      await choose("Model", "maker/big");
+      await choose("Effort", "high");
+      await press("/work/api");
+      await settled(SETTLED_MS);
+      const shown = selectButton("Effort")?.textContent;
+      await press("Start");
+      got.push([shown, launched()]);
+      unmount();
+    }
+    const start = { remote: { folder: "/work/api" }, model: "maker/big", effort: "high" };
+    expect(got).toEqual([
+      ["Effort: high", [expect.objectContaining(start)]],
+      ["Effort: high", [expect.objectContaining(start)]],
     ]);
   });
 

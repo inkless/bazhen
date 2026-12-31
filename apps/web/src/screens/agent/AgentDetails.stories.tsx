@@ -40,6 +40,7 @@ export const Reported = () => (
       agent: {
         name: "LK-214",
         label: "@LK-214",
+        effort: "high",
         tasks: [
           { taskId: "task_1", shortId: "LK-214", title: "Sync conflicts resolve without a reload" },
         ],

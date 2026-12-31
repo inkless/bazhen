@@ -35,6 +35,9 @@ function pressEach(harness: HarnessId) {
         models: UNREAD,
         model: null,
         onModel: () => undefined,
+        offered: null,
+        effort: null,
+        onEffort: () => undefined,
         cwd: "",
         gone: 0,
         continued: null,
@@ -99,6 +102,9 @@ async function conversationIn(cwd: string, reply: () => unknown) {
     models: UNREAD,
     model: null,
     onModel: () => undefined,
+    offered: null,
+    effort: null,
+    onEffort: () => undefined,
     cwd,
     gone: 0,
     continued: null,
@@ -173,7 +179,7 @@ describe("MoreField", () => {
 
   it("gives its button words that change, and no state that would contradict them", () => {
     expect(pressEach("codex").more).toEqual([
-      "Fewer options: hide model, permissions and past conversation",
+      "Fewer options: hide model, effort, permissions and past conversation",
       null,
     ]);
   });

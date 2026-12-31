@@ -21,6 +21,7 @@ import {
   messagesPage,
   wireCard,
   wireId,
+  wireLive,
   wireMessage,
   wireShell,
 } from "./agent.fixture.ts";
@@ -118,11 +119,17 @@ function Shown({
   );
 }
 
+/** What it runs on, as its harness says it. */
+const LIVE = {
+  ...wireLive(),
+  usage: { model: "Opus 5.6", effort: "high", contextUsedPercent: 47 },
+};
+
 /** At work, with a shell and messages. */
 export const Running = () => (
   <Shown
     serve={() => ({
-      body: agentBody({ shells: [wireShell(1, "pnpm dev")], observedCount: 1 }),
+      body: agentBody({ live: LIVE, shells: [wireShell(1, "pnpm dev")], observedCount: 1 }),
     })}
   />
 );
@@ -131,7 +138,7 @@ export const Running = () => (
 export const OnAPhone = () => (
   <Shown
     size="compact"
-    serve={() => ({ body: agentBody({ shells: [wireShell(1, "pnpm dev")] }) })}
+    serve={() => ({ body: agentBody({ live: LIVE, shells: [wireShell(1, "pnpm dev")] }) })}
   />
 );
 

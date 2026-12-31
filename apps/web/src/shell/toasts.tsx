@@ -32,8 +32,8 @@ export const failedFor = (what: string, whom: ReactNode): ReactNode => (
 /** What is read in the time most toasts show, in characters. */
 const READ_AT_ONCE = 100;
 
-/** How long a longer one shows, in ms, as it says how to force the close too. */
-const LONG_MS = 15_000;
+/** How long a longer one shows, in ms, as one that says how to force a close too. */
+export const LONG_MS = 15_000;
 
 /** The toast on a close of `whom` that stands: no failure, as `finishes` says what finishes it. */
 export const stillClosing = (whom: ReactNode, finishes: string): [ReactNode, ToastOptions] => [
