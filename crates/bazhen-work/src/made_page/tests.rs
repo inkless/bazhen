@@ -277,6 +277,21 @@ fn confirming_asks_for_each_page_that_isn_t_there_and_that_no_other_plugin_makes
 }
 
 #[test]
+fn confirming_a_plugin_that_makes_no_page_starts_nothing() {
+    let f = Fixture::new();
+    f.status();
+    let folder = f.daemon.config().join("plugins/alerts");
+    fs::create_dir_all(&folder).unwrap();
+    let about = "api = \"0.1\"\ntitle = \"T\"\n[alerts]\nrun = \"page.sh\"\n";
+    fs::write(folder.join("plugin.toml"), about).unwrap();
+    let script = f.daemon.config().join("plugins/status/page.sh");
+    fs::copy(script, folder.join("page.sh")).unwrap();
+    // The page of `status` isn't there either, and stays unasked for.
+    f.daemon.try_decide("alerts", true).unwrap();
+    assert_eq!(f.settle(), Vec::<String>::new());
+}
+
+#[test]
 fn after_a_start_it_says_that_none_was_tried_also_of_a_page_that_isn_t_there() {
     let f = Fixture::new();
     f.confirm(&[("status", &["website/status.html"])]);
