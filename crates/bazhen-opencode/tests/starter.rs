@@ -391,7 +391,7 @@ fn gives_the_folder_of_skills_to_its_server_alone_and_nothing_where_there_is_non
     run(&plan)?;
     let [given, seen] = settings(&with);
     assert_eq!(seen, shown);
-    let given: Value = serde_json::from_str(&given)?;
+    let given: Value = serde_json::from_str(&given).unwrap_or_default();
     let folders = given.get("skills").and_then(Value::as_array);
     let last = folders.and_then(|folders| folders.last());
     assert_eq!(last, Some(&json!("/state/skills/named")));
