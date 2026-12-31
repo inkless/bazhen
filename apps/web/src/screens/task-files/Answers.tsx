@@ -230,18 +230,20 @@ export function Answers(props: AnswersProps) {
   const whom = (
     <>
       {all.length > 0 && !isPlain && (
-        <Select
-          label="Send to"
-          showLabel
-          choices={all.map((one) => ({
-            id: one.id,
-            label: one.label,
-            note: hasEnded(one) ? "not running" : null,
-          }))}
-          selected={to?.id ?? null}
-          onSelect={(one) => choose({ id: one.id, label: one.label, isUsual: false })}
-          placeholder="Choose an agent"
-        />
+        <div className={to === null ? undefined : "answers-folds"}>
+          <Select
+            label="Send to"
+            showLabel
+            choices={all.map((one) => ({
+              id: one.id,
+              label: one.label,
+              note: hasEnded(one) ? "not running" : null,
+            }))}
+            selected={to?.id ?? null}
+            onSelect={(one) => choose({ id: one.id, label: one.label, isUsual: false })}
+            placeholder="Choose an agent"
+          />
+        </div>
       )}
       {failed !== null && (
         <p role="alert" className="answers-why">
@@ -275,7 +277,9 @@ export function Answers(props: AnswersProps) {
     <>
       {whom}
       {sending.length > 0 && (
-        <Fates asked={asked} closing={closing} to={to?.id ?? null} labelOf={labelOf} />
+        <div className="answers-foot-part answers-folds">
+          <Fates asked={asked} closing={closing} to={to?.id ?? null} labelOf={labelOf} />
+        </div>
       )}
       <SendButton
         now={sendNow}

@@ -7,7 +7,7 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-/** A list from 100 to 300 px down with a field `top` px down, and what tells of a change of its size. */
+/** A list from 100 to 300 px down with a field `top` px down, and what changes the size of it or of what holds it. */
 function listed(top: number) {
   const content = document.createElement("div");
   const list = document.createElement("div");
@@ -18,20 +18,23 @@ function listed(top: number) {
   document.body.append(content);
   vi.spyOn(list, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 100, 300, 200));
   vi.spyOn(field, "getBoundingClientRect").mockReturnValue(new DOMRect(0, top, 300, 40));
-  const told: (() => void)[] = [];
+  const told = new Map<Element, () => void>();
   const disconnect = vi.fn<() => void>();
   class Observer {
+    readonly tell: () => void;
     constructor(tell: () => void) {
-      told.push(tell);
+      this.tell = tell;
     }
-    observe() {}
+    observe(part: Element) {
+      told.set(part, this.tell);
+    }
     disconnect = disconnect;
   }
   vi.stubGlobal("ResizeObserver", Observer);
   list.scrollTop = 50;
   const stop = keepFieldShown(content);
-  const resize = () => {
-    for (const tell of told) tell();
+  const resize = (part: "all" | "list" = "all") => {
+    told.get(part === "all" ? content : list)?.();
     return list.scrollTop;
   };
   return { field, resize, stop, disconnect };
@@ -46,6 +49,12 @@ describe("the field typed in, as what holds it changes size", () => {
     const { field, resize } = listed(top);
     field.focus();
     expect(resize()).toBe(to);
+  });
+
+  it("is brought there too where the list alone gets smaller, as for a line that comes under it", () => {
+    const { field, resize } = listed(290);
+    field.focus();
+    expect(resize("list")).toBe(80);
   });
 
   it("moves nothing while no field has the focus, and is let go of", () => {

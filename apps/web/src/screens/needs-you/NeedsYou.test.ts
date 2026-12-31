@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import { tasksBody } from "../fleet/fleet.fixture.ts";
 import { failureOf } from "./NeedRowView.tsx";
@@ -22,6 +22,8 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const { mount, unmount } = mounted();
 afterEach(() => {
   unmount();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   window.history.replaceState(null, "", "/");
 });
 
@@ -207,7 +209,41 @@ function working() {
 
 const NAMED = ["Task Merge the log"];
 
+/** How far the list goes for a reply's box 60 px past its end, as it gets smaller in a window `width` wide. */
+function scrolledIn(width: number) {
+  vi.spyOn(window, "innerWidth", "get").mockReturnValue(width);
+  const told: (() => void)[] = [];
+  class Observer {
+    constructor(tell: () => void) {
+      told.push(tell);
+    }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  vi.stubGlobal("ResizeObserver", Observer);
+  const { fake, sub, row, element } = screen();
+  act(() => fake.view(sub(1), needsBody([question("a")])));
+  const pane = element.querySelector<HTMLElement>(".bz-scroll-pane");
+  if (pane === null) throw new Error("no pane");
+  pane.style.overflowY = "auto";
+  const field = fieldOf(row("a"));
+  vi.spyOn(pane, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 100, 300, 200));
+  vi.spyOn(field, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 320, 300, 40));
+  act(() => field.focus());
+  act(() => {
+    for (const tell of told) tell();
+  });
+  return pane.scrollTop;
+}
+
 describe("NeedsYouScreen", () => {
+  it("brings the reply's box back into sight as a phone's keyboard takes from the list, and moves nothing in a wide window", () => {
+    const onPhone = scrolledIn(390);
+    unmount();
+    expect([onPhone, scrolledIn(1200)]).toEqual([60, 0]);
+  });
+
   it("names the task of a row's agent apart from it, whole and as a link, though both are one name", () => {
     const { fake, sub, tasks, text, element } = screen();
     const rows = [needRow("a", agentOf("LK-214")), needRow("b", { agentId: wireId("agent", 2) })];
