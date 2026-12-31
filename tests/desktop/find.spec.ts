@@ -195,3 +195,19 @@ test("keeps a held Escape from the page until it is let go", ONCE, async ({ desk
   await expect.poll(() => page.evaluate(() => globalThis.keys)).toEqual(["F9", "Escape"]);
   await expect.poll(() => bars(running)).toBe(0);
 });
+
+test(
+  "leaves the focus to a page the person went back to, as what was searched there goes",
+  ONCE,
+  async ({ desktop }) => {
+    const running = await opened(desktop);
+    const { app, page } = running;
+    await barOf(running);
+    await expect.poll(() => hasKeyboard(running)).toBe(false);
+    await app.evaluate(({ webContents }) => webContents.fromId(1)?.focus());
+    await expect.poll(() => hasKeyboard(running)).toBe(true);
+    await page.evaluate(() => globalThis.tells({ is: "gone" }));
+    await expect.poll(() => bars(running)).toBe(0);
+    await expect.poll(() => page.evaluate(() => globalThis.asked.at(-1))).toBe("done false");
+  },
+);

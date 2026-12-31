@@ -155,7 +155,8 @@ export function findInPage(view: WebContentsView) {
         if (isOpen && place !== null) put(place);
         break;
       case "gone":
-        close(true);
+        // Before the bar was open, the page had let go of its focus for it all the same.
+        close(!isOpen);
         break;
     }
   };

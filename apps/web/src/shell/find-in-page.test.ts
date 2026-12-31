@@ -227,6 +227,29 @@ describe("a page whose words are searched", () => {
     finder.stop();
   });
 
+  it("gives a terminal the person went to its focus again after a search", () => {
+    const { finder } = page();
+    finder.open();
+    find("#term").focus();
+    ask({ is: "look" });
+    // As the browser does to what is out of reach.
+    find("#term").blur();
+    ask({ is: "looked" });
+    expect(document.activeElement?.id).toBe("term");
+    finder.stop();
+  });
+
+  it("forgets what had the focus once the person was elsewhere as the bar went", () => {
+    const { finder, pane } = page();
+    find("#term").focus();
+    finder.open();
+    ask({ is: "done", hadKeyboard: false });
+    finder.open();
+    ask({ is: "done", hadKeyboard: true });
+    expect(document.activeElement).toBe(pane);
+    finder.stop();
+  });
+
   it("closes the bar as a dialog opens over the page", async () => {
     const { finder, told, wait } = page();
     finder.open();
