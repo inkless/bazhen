@@ -366,8 +366,8 @@ impl Scene {
 
     /// One that goes on with `session`, or makes one in `/work/app`.
     fn plan(&self, session: Option<&str>) -> Join {
-        let [told, there, mail] =
-            ["told", "there", "mail"].map(|it| self.0.join(it).display().to_string());
+        let [told, there, mail, waits, left] = ["told", "there", "mail", "waits", "left"]
+            .map(|it| self.0.join(it).display().to_string());
         Join {
             program: self.0.join("opencode").display().to_string(),
             launcher: "devbox".to_owned(),
@@ -380,9 +380,10 @@ impl Scene {
             model: None,
             effort: None,
             // It keeps each report as a line and answers it, but for the wait, which it holds until
-            // there is mail. One that is let go of can't say that it has any, and leaves it there.
+            // there is mail. As the real one does, it says the mail before it counts as taken: one
+            // that is let go of can't, and leaves it there.
             hook: Some(format!(
-                "f() {{ if [ \"$1\" = wait ]; then n=0; while [ -e '{there}' ] && [ ! -e '{mail}' ] && [ $n -lt 1200 ]; do n=$((n+1)); sleep 0.05; done; [ -e '{mail}' ] && mv '{mail}' '{mail}.'$$ && cat '{mail}.'$$; else echo \"$1 $(cat)\" >>'{told}'; echo ok; fi; }}; f"
+                "f() {{ if [ \"$1\" = wait ]; then echo wait >>'{waits}'; n=0; while [ -e '{there}' ] && [ ! -e '{mail}' ] && [ $n -lt 1200 ]; do n=$((n+1)); sleep 0.05; done; if [ -e '{mail}' ]; then if cat '{mail}'; then mv '{mail}' '{mail}.'$$; else echo left >>'{left}'; fi; fi; else echo \"$1 $(cat)\" >>'{told}'; echo ok; fi; }}; f"
             )),
         }
     }
@@ -1221,15 +1222,21 @@ fn takes_no_mail_while_its_server_is_away_and_takes_it_once_it_is_back() -> Res<
     server.holds("ses_one", None);
     scene.leads_to(&server, None)?;
     let _screen = scene.open(scene.plan(Some("ses_one")))?;
-    wait_for("address told", || scene.last().get("at").is_some())?;
+    wait_for("wait for mail", || !scene.read("waits").is_empty())?;
+    let asked = scene.read("asked");
     server.cut();
     scene.is_away("")?;
     assert_eq!(scene.last().get("at"), None);
-    // The one held before is let go of within a moment.
-    thread::sleep(Duration::from_secs(1));
+    // The wait held before is let go of before the way is looked for.
+    wait_for("look for the way", || scene.read("asked") != asked)?;
     scene.write("mail", &json!(mail(&["msg_one"])).to_string())?;
-    thread::sleep(Duration::from_secs(2));
-    assert!(scene.0.join("mail").exists(), "it was taken");
+    let is_taken = || !scene.0.join("mail").exists();
+    wait_for("end of that wait", || {
+        is_taken() || !scene.read("left").is_empty()
+    })?;
+    // Time for another wait to begin, which none does.
+    thread::sleep(Duration::from_secs(3));
+    assert!(!is_taken(), "it was taken");
     server.back();
     wait_for("mail told", || {
         let mut states = scene.states().into_iter();
@@ -1245,21 +1252,22 @@ fn gives_mail_again_that_the_way_was_lost_over() -> Res<()> {
     server.holds("ses_one", None);
     scene.leads_to(&server, None)?;
     let _screen = scene.open(scene.plan(Some("ses_one")))?;
-    wait_for("address told", || scene.last().get("at").is_some())?;
+    wait_for("wait for mail", || !scene.read("waits").is_empty())?;
+    let waits = scene.read("waits");
     server.held().loses_prompt = true;
     scene.write("mail", &json!(mail(&["msg_one"])).to_string())?;
     wait_for("way lost", || server.held().away)?;
     scene.is_away("")?;
     server.back();
-    let began = Instant::now();
-    let told = || {
-        let mut states = scene.states().into_iter();
-        states.any(|state| state["messages"] == json!(["msg_one"]))
-    };
-    while !told() && began.elapsed() < Duration::from_secs(6) {
-        thread::sleep(Duration::from_millis(10));
-    }
-    assert!(told(), "it wasn't given again: {:?}", server.held().prompts);
+    // What was taken is told before more is waited for.
+    wait_for("next wait for mail", || scene.read("waits") != waits)?;
+    let told = scene.states().into_iter();
+    let told = told.filter(|state| state["messages"] == json!(["msg_one"]));
+    assert!(
+        told.count() > 0,
+        "it wasn't given again: {:?}",
+        server.held().prompts
+    );
     assert_eq!(server.held().prompts, mail(&["msg_one"]));
     Ok(())
 }
