@@ -283,7 +283,6 @@ fn a_page_is_made_as_its_plugin_is_confirmed_fails_and_is_made_again() -> Res<()
     let mut daemon = Daemon::unstarted()?;
     makes_a_page(&mut daemon)?;
     let phone = daemon.pair_browser("Phone", &daemon.url())?;
-    rows_once(&daemon, PluginState::Waiting)?;
     let folder = daemon.in_work("notebook/projects/website");
     let ended = |how: MadePageRunEnd| -> Res<MadePage> {
         let mut page = MadePage::default();

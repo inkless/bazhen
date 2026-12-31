@@ -272,8 +272,8 @@ pages = ["website/status.html"]
 - Each page is a project, by its name, and a file in that project's folder of the notebook. It can be in a
   folder there, such as a task's: `website/tasks/WEB-12/status.html`. That folder must be there already.
 - Its name ends in `.html`. No name on the way starts with a dot, and none is a link.
-- A plugin makes at most 16 pages. Where one can't be made as it is written, Settings says why, and the plugin
-  can't be confirmed until it is mended.
+- A plugin makes at most 16 pages. Where one can't be made as it is written, as when there is no such project,
+  Settings says why, and the plugin can't be confirmed. Mend it, then press **Reload**.
 - `pages` are part of what you confirm. After a change in `config.toml` the old ones count until you confirm
   the new.
 - Where two plugins name the same file, the first by name makes it, and Settings says so at the later one.

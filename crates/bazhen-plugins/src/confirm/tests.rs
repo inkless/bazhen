@@ -322,7 +322,7 @@ fn an_offer_names_eight_of_what_is_left_out_and_counts_the_rest() {
 fn pages_in_force(w: &Fixture) -> Vec<String> {
     let parts = w.rt.block_on(w.plugins.with_part(&w.store, "links"));
     let mut parts = parts.unwrap().into_iter();
-    parts.next().map(|part| part.pages).unwrap_or_default()
+    parts.next().map_or_else(Vec::new, |part| part.pages)
 }
 
 #[test]

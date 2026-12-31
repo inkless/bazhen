@@ -22,8 +22,8 @@ fn due(age: Option<Duration>, ended: Option<(Duration, bool)>) -> bool {
     is_due(&looked, (time, now), last.as_ref())
 }
 
-#[tokio::test]
-async fn an_opened_page_is_due_once_it_is_over_ten_minutes_old_or_isn_t_there() {
+#[test]
+fn an_opened_page_is_due_once_it_is_over_ten_minutes_old_or_isn_t_there() {
     assert!(due(None, None));
     assert!(!due(Some(10 * MINUTE), None));
     assert!(due(Some(10 * MINUTE + Duration::from_millis(1)), None));
@@ -31,16 +31,16 @@ async fn an_opened_page_is_due_once_it_is_over_ten_minutes_old_or_isn_t_there() 
     assert!(due(None, Some((MINUTE, true))));
 }
 
-#[tokio::test]
-async fn a_failed_page_waits_ten_minutes() {
+#[test]
+fn a_failed_page_waits_ten_minutes() {
     for age in [None, Some(60 * MINUTE)] {
         assert!(!due(age, Some((9 * MINUTE, false))), "{age:?}");
         assert!(due(age, Some((10 * MINUTE, false))), "{age:?}");
     }
 }
 
-#[tokio::test]
-async fn a_time_in_the_future_is_old() {
+#[test]
+fn a_time_in_the_future_is_old() {
     let (time, now) = (SystemTime::now(), Instant::now());
     let looked = Looked {
         made: Some(time + MINUTE),
@@ -50,8 +50,8 @@ async fn a_time_in_the_future_is_old() {
 }
 
 /// The second device looked at the page as it was before the run that the first one asked for ended.
-#[tokio::test]
-async fn a_run_that_ended_since_a_page_was_looked_at_is_the_one_that_was_asked_for() {
+#[test]
+fn a_run_that_ended_since_a_page_was_looked_at_is_the_one_that_was_asked_for() {
     assert!(!due(Some(60 * MINUTE), Some((Duration::ZERO, true))));
     assert!(due(Some(60 * MINUTE), Some((MINUTE, true))));
 }

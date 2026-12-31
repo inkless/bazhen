@@ -352,10 +352,11 @@ fn a_changed_page_that_isn_t_confirmed_isn_t_made() {
     assert_eq!((other, plugin.as_deref()), (None, Some("status")));
 }
 
-/// Does the work beside `f`'s daemon, until `is_done` says so.
+/// Does the work beside `f`'s daemon, until `is_done` says so, by a clock that runs, as its own doesn't.
 fn works_until(f: &Fixture, is_done: impl AsyncFn() -> bool) {
     let (stop, tracker) = (CancellationToken::new(), TaskTracker::new());
-    f.daemon.runtime.block_on(async {
+    let running = bazhen_daemon::testing::try_runtime().unwrap();
+    running.block_on(async {
         start(f.core.clone(), stop.clone(), &tracker);
         tracker.close();
         let done = async {

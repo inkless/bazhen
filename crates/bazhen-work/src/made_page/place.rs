@@ -48,7 +48,10 @@ pub(super) fn named<'a>(
         }
         None => {}
     }
-    if !below.ends_with(".html") {
+    if Path::new(below)
+        .extension()
+        .is_none_or(|kind| kind != "html")
+    {
         return Err(format!("{written} doesn't end in .html"));
     }
     Ok((project, folder(Path::new(""), name).join(below)))

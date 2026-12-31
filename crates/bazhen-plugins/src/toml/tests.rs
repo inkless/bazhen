@@ -16,9 +16,12 @@ pub(crate) const KNOWN: [PluginPart; 2] = [
             let wants = one.get("wants");
             wants.is_some() && wants == other.get("wants")
         },
-        leads_to: Some(|_, _, page| match page.starts_with("gone/") {
-            true => Err(format!("{page} leads nowhere")),
-            false => Ok(page.to_owned()),
+        leads_to: Some(|_, _, page| {
+            if page.starts_with("gone/") {
+                Err(format!("{page} leads nowhere"))
+            } else {
+                Ok(page.to_owned())
+            }
         }),
     },
 ];
