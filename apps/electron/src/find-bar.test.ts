@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { askedByKey, askedByLink, barPage, barRules, counts, placeIn } from "./find-bar.ts";
+import {
+  askedByKey,
+  askedByLink,
+  barPage,
+  barRules,
+  counts,
+  isFields,
+  placeIn,
+} from "./find-bar.ts";
 
 const VIEW = { width: 1000, height: 700 };
 
@@ -59,6 +67,17 @@ describe("a press in the bar that finds words", () => {
       { ...PRESS, isComposing: true },
     ];
     expect(presses.map(askedByKey)).toEqual([null, null, null, null, null]);
+  });
+
+  it("is the field's alone where it is Cmd with an arrow", () => {
+    const arrow = { ...PRESS, key: "ArrowUp", meta: true };
+    const presses = [
+      arrow,
+      { ...arrow, alt: true },
+      { ...arrow, meta: false },
+      { ...arrow, key: "k" },
+    ];
+    expect(presses.map(isFields)).toEqual([true, false, false, false]);
   });
 
   it("does on a button what the button says, and on nothing else", () => {

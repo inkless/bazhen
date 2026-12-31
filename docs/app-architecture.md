@@ -385,9 +385,13 @@ list of computers:
     be pressed until then. So the typing rests before a search, longer after so few letters: a word typed
     in one go never has that wait, and a word of three letters or less has it once.
 - The page gets no way to the app for it. Main leaves a promise in the page, by the event `bazhen-find`,
-  that the page answers once with where the bar goes, and then leaves the next. Another computer's page
-  can say no more than that place, which is kept within its own view, and only while the person is in it.
-  The page's half is `shell/find-in-page.ts`; a screen that shows a document calls `useFindable`.
+  that the page answers once with where the bar goes, and then leaves the next. The bar stays within the
+  page's own view, and opens and takes the keyboard only where the person is in that page. Keys without
+  Ctrl, Alt or ⌘ stay the bar's. The page's half is `shell/find-in-page.ts`; a screen that shows a document
+  calls `useFindable`.
+- **Who has the keyboard** while the bar is open is one place's to know on each side, and the rest asks
+  there: `bar-keyboard.ts` in the app, which also keeps a key the bar took from the page until it is let
+  go, and `shell/find-focus.ts` in the page, which gives the focus back to what had it.
 - Electron itself keeps the window's size, its place, and whether it was maximized or full screen
   (`windowStatePersistence`, which it still calls experimental), and fits them to the screens there
   are at the next start. On Wayland no app knows its window's place, so the desktop chooses it. On a

@@ -169,8 +169,8 @@ describe("finding words in a page", () => {
     await settled();
     done.length = 0;
     search.ended();
+    expect(done).toEqual(["clear", "says ", "looked"]);
     await answer(4);
-    expect(done.slice(0, 3)).toEqual(["clear", "says ", "looked"]);
     expect(done).not.toContain("says 1 of 4");
   });
 

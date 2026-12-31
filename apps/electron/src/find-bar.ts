@@ -85,6 +85,10 @@ export const typedAfter = (known: string): string => `new Promise((resolve) => {
 
 type Press = Pick<Input, "key" | "shift" | "control" | "alt" | "meta" | "isComposing">;
 
+/** Whether `press` goes to an end of what is in the field, as ⌘ with an arrow does on a Mac. */
+export const isFields = ({ key, control, alt, meta }: Press): boolean =>
+  meta && !control && !alt && key.startsWith("Arrow");
+
 /** What `press` in the bar asks for; null for one that is the field's, or the page's. */
 export function askedByKey({ key, shift, control, alt, meta, isComposing }: Press): BarAsk | null {
   // While a word is put together from several presses, they are the input method's.

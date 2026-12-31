@@ -61,6 +61,15 @@ describe("frameKeys", () => {
     expect([others, keys.takes(press()), given]).toEqual([[false, false, false, false], false, []]);
   });
 
+  it("leaves a key without Ctrl, Alt or Cmd where it is pressed", async () => {
+    const { keys, given } = over(() => Promise.resolve(["+KeyA", "shift+KeyA", "ctrl+KeyA"]));
+    keys.takes(CONTROL);
+    await told();
+    const a = press({ key: "a", code: "KeyA", control: false, shift: false });
+    const taken = [a, { ...a, shift: true }, { ...a, control: true }].map((one) => keys.takes(one));
+    expect([taken, given.length]).toEqual([[false, false, true], 1]);
+  });
+
   it.each([
     ["no list", () => Promise.resolve({ length: 1 })],
     ["what is no text", () => Promise.resolve([1, null])],

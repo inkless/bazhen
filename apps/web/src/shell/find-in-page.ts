@@ -1,6 +1,6 @@
 import { isApple } from "@bazhen/web-ui/keys.ts";
 import { type RefObject, useEffect, useSyncExternalStore } from "react";
-import { giveFocusBack } from "../terminal/take-on-focus.ts";
+import { COVERED, findFocus, onceFree } from "./find-focus.ts";
 import { useAppKey } from "./keys/AppKeys.tsx";
 import { answerAsked } from "./keys/frame-keys.ts";
 import { PAGE, behindModal } from "./keys/listen.ts";
@@ -37,6 +37,8 @@ export type Asked =
   /** To keep all but the document out of the search that comes now, and to let it back. */
   | { readonly is: "look" }
   | { readonly is: "looked" }
+  /** The person went from the page to the open bar, by a press on it. */
+  | { readonly is: "left" }
   /** The bar has gone; `hadKeyboard` where the keyboard was in it. */
   | { readonly is: "done"; readonly hadKeyboard: boolean };
 
@@ -46,8 +48,6 @@ const BAR_WIDTH = 364;
 const BESIDE_IT = 6;
 /** In less than this the bar would lie over the first words, so the document makes a line for it. */
 const NARROW = 600;
-/** That line's height, as `scroll-pane.css` has it. */
-const LINE = 56;
 /** A search the app gave up, or one of an app that has gone, is over by then for the page too. */
 export const LOOK_MS = 2_500;
 
@@ -71,34 +71,16 @@ function setApart(document: Element): () => void {
   };
 }
 
-/** Where the bar goes over `pane`, which makes a line for it where it is narrow. */
+/** Where the bar goes over `pane`, which makes a line for it where it is narrow (`scroll-pane.css`). */
 const placeOver = (pane: HTMLElement): Place => {
   const isNarrow = pane.getBoundingClientRect().width < NARROW;
   pane.toggleAttribute("data-finds", isNarrow);
   const { x, y, right, width } = pane.getBoundingClientRect();
-  return isNarrow
-    ? { x, y: y - LINE, width }
-    : { x: right - BAR_WIDTH - BESIDE_IT, y, width: BAR_WIDTH };
+  if (!isNarrow) return { x: right - BAR_WIDTH - BESIDE_IT, y, width: BAR_WIDTH };
+  return { x, y: y - Number.parseFloat(getComputedStyle(pane).marginTop), width };
 };
 
 const nothing = () => {};
-
-/** What of the page's root changes as a dialog comes over it, and goes. */
-const COVERED = { attributeFilter: ["inert", "aria-hidden"] };
-
-/**
- * Runs `run` once no dialog is over `root`, and the one that went has given the focus back, a frame
- * after: Go to is still there as it does what was picked in it.
- */
-function onceFree(root: HTMLElement | null, run: () => void): void {
-  if (root === null) return;
-  const covers = new MutationObserver(() => {
-    if (behindModal(root)) return;
-    covers.disconnect();
-    requestAnimationFrame(() => requestAnimationFrame(run));
-  });
-  covers.observe(root, COVERED);
-}
 
 /** The page's side of the search. One is enough for a page, as it shows one document at a time. */
 export function pageFinder(window: Window) {
@@ -107,8 +89,9 @@ export function pageFinder(window: Window) {
   let offered: HTMLElement | null = null;
   /** What is searched, while the bar is open. */
   let searched: { readonly pane: HTMLElement; readonly close: () => void } | null = null;
-  /** What had the focus before the bar took the keyboard. */
-  let before: HTMLElement | null = null;
+  /** What was searched last, which gets the focus where nothing else had it. */
+  let last: HTMLElement | null = null;
+  const focus = findFocus(window);
   let tell: ((what: Told) => void) | null = null;
   let untold: Told | null = null;
   let letBack = nothing;
@@ -131,12 +114,14 @@ export function pageFinder(window: Window) {
   const look = () => {
     looked();
     if (searched === null) return;
+    const refocus = focus.hold(searched.pane);
     const back = setApart(searched.pane);
     // Whatever becomes of the app's search, the page can be pressed again.
     const late = window.setTimeout(looked, LOOK_MS);
     letBack = () => {
       window.clearTimeout(late);
       back();
+      refocus();
     };
   };
 
@@ -148,11 +133,10 @@ export function pageFinder(window: Window) {
       return;
     }
     const pane = offered;
+    // Asked for from the bar itself, the person isn't in the page.
+    if (document.hasFocus()) focus.leave();
     if (searched === null) {
-      const { activeElement } = document;
-      before = activeElement instanceof HTMLElement ? activeElement : null;
-      // Else the focus would come back with the keyboard, as if the person turned to it anew.
-      before?.blur();
+      last = pane;
       const moves = new ResizeObserver(() => {
         if (searched !== null) say({ is: "moved", ...placeOver(pane) });
       });
@@ -172,34 +156,21 @@ export function pageFinder(window: Window) {
     }
     say({ is: "open", ...placeOver(pane) });
   };
-  /** Ends the search, and gives what was searched. */
   const end = () => {
     looked();
     searched?.close();
-    const pane = searched?.pane;
     searched = null;
-    return pane;
   };
+  /** Ends the search from here. What had the focus gets it back once the app says that it is done. */
   const close = () => {
     if (searched === null) return;
-    // What had the focus gets it back once the app has let go of the keyboard.
-    before = before?.isConnected === true ? before : searched.pane;
     end();
     say({ is: "gone" });
   };
   const done = (hadKeyboard: boolean) => {
-    const pane = end();
-    const to = [before, pane].find((one) => one?.isConnected && one !== document.body);
-    before = null;
-    if (!hadKeyboard || to === undefined || to === null) return;
-    const give = () => {
-      // A search leaves it in the document's frame. Elsewhere it is a dialog's, or whatever's came.
-      const { activeElement } = document;
-      const isFree = activeElement === document.body || pane?.contains(activeElement) === true;
-      if (isFree && !behindModal(document.getElementById("root"))) giveFocusBack(to);
-    };
-    if (document.hasFocus()) give();
-    else window.addEventListener("focus", give, { once: true });
+    end();
+    if (hadKeyboard && last !== null) focus.giveBack(last);
+    else focus.stay();
   };
 
   const hear = (event: Event) => {
@@ -215,6 +186,7 @@ export function pageFinder(window: Window) {
     }
     if (asked.is === "look") look();
     if (asked.is === "looked") looked();
+    if (asked.is === "left" && searched !== null) focus.leave();
     if (asked.is === "done") done(asked.hadKeyboard);
   };
   window.addEventListener(FIND_EVENT, hear);

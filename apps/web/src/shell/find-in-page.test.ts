@@ -55,6 +55,9 @@ function page(width = 800) {
   main.append(focusable("term"), away, section);
   section.append(made("header"), focusable("pane"));
   document.body.append(root, made("div", "over"));
+  const line = made("style");
+  line.textContent = "[data-finds] { margin-top: 56px; }";
+  document.body.append(line);
   const pane = find("#pane");
   const size = { width };
   vi.spyOn(pane, "getBoundingClientRect").mockImplementation(
@@ -94,7 +97,7 @@ describe("a page whose words are searched", () => {
     finder.stop();
     expect([before, during, apart()]).toEqual([
       BEFORE,
-      ["nav", "term", "aside", "header", "over"],
+      ["nav", "term", "aside", "header", "over", "style"],
       BEFORE,
     ]);
   });
@@ -206,6 +209,21 @@ describe("a page whose words are searched", () => {
     find("#over").focus();
     ask({ is: "done", hadKeyboard: true });
     expect([persons, document.activeElement?.id]).toEqual(["pane", "over"]);
+    finder.stop();
+  });
+
+  it.each<[string, (finder: ReturnType<typeof page>["finder"]) => void]>([
+    ["asks for the bar again there", (finder) => finder.open()],
+    ["goes to the bar from there by a press on it", () => void ask({ is: "left" })],
+  ])("gives the focus back to where the person went meanwhile, who %s", (_how, goes) => {
+    const { finder, pane } = page();
+    pane.focus();
+    finder.open();
+    find("#term").focus();
+    goes(finder);
+    const during = document.activeElement?.localName;
+    ask({ is: "done", hadKeyboard: true });
+    expect([during, document.activeElement?.id]).toEqual(["body", "term"]);
     finder.stop();
   });
 

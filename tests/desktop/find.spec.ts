@@ -158,3 +158,40 @@ test(
     await expect(bar.getByRole("status")).toHaveText("1 of 2");
   },
 );
+
+test(
+  "opens and takes the keyboard only where the person is in its page",
+  ONCE,
+  async ({ desktop }) => {
+    const running = await opened(desktop);
+    const { app, page } = running;
+    await barOf(running);
+    await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0]?.blur());
+    const inFront = () =>
+      app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0]?.isFocused() ?? false);
+    await expect.poll(inFront).toBe(false);
+    await page.evaluate((what) => globalThis.tells(what), PLACE);
+    await expect.poll(() => bars(running)).toBe(0);
+    expect(await inFront()).toBe(false);
+  },
+);
+
+test("keeps a held Escape from the page until it is let go", ONCE, async ({ desktop }) => {
+  const running = await opened(desktop);
+  const { app, page } = running;
+  await barOf(running);
+  await app.evaluate(({ webContents }) => {
+    const [bar, shown] = [
+      webContents.getAllWebContents().find((one) => one.id !== 1),
+      webContents.fromId(1),
+    ];
+    const escape = { type: "keyDown", keyCode: "Escape" } as const;
+    bar?.sendInputEvent(escape);
+    shown?.sendInputEvent({ ...escape, modifiers: ["isautorepeat"] });
+    shown?.sendInputEvent({ ...escape, type: "keyUp" });
+    shown?.sendInputEvent({ type: "keyDown", keyCode: "F9" });
+    shown?.sendInputEvent(escape);
+  });
+  await expect.poll(() => page.evaluate(() => globalThis.keys)).toEqual(["F9", "Escape"]);
+  await expect.poll(() => bars(running)).toBe(0);
+});
