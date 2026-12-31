@@ -364,13 +364,34 @@ list of computers:
 - On Linux there is no menu, and closing the window quits. On a Mac the menu holds what a Mac app
   can't do without and four items of the app's own, with no key. Closing hides the window, and the Dock brings it back. Starting the app again
   brings up the window that is open.
-- The page knows the window by the engine's name in its user agent, and binds three keys there that
-  a tab keeps for itself: start an agent, open a shell, and close the shell the focus is in, Ctrl+Shift
-  with N, T and W on Linux and ⌘ with them on a Mac. The plain Ctrl chords go to the terminal.
+- The page knows the window by the engine's name in its user agent, and binds four keys there that
+  a tab keeps for itself: start an agent, open a shell, close the shell the focus is in, and find words in
+  the file that is open, Ctrl+Shift with N, T, W and F on Linux and ⌘ with them on a Mac. The plain Ctrl
+  chords go to the terminal. Off a Mac plain Ctrl+F finds too where no terminal has the focus.
 - Main takes the zoom keys ahead of the page, Ctrl or ⌘ with +, - and 0, and Chromium keeps the
   level for the next start. One that `config.toml` gives to an action is the page's: main asks the
   page's own Bazhen for `/v1/keys` as the page comes and as Ctrl or ⌘ goes down (`keys.ts`), and
   zooms where it gets no answer.
+- **Finding words in a page** is Chromium's own search (`findInPage`), as it alone reads the closed
+  frame a web page of the notebook is in. The order of its steps is `finding.ts`, what is drawn
+  `find-bar.ts`, and `find-in-page.ts` joins them to a page. Three things were tried and can't be seen
+  from the code:
+  - The bar is a view of the app's own over the page's. In a field of the page letters were lost, as
+    each search moves the focus there.
+  - Chromium counts the whole window, the list of agents too. For the moment of a search the page has
+    all but the document `inert`, which is a few milliseconds. The page takes that off by itself too, after
+    2.5 s, should the app never say that it is done.
+  - Chromium waits 0.4 s before it looks for one to three letters, and nothing beside the document can
+    be pressed until then. So the typing rests before a search, longer after so few letters: a word typed
+    in one go never has that wait, and a word of three letters or less has it once.
+- The page gets no way to the app for it. Main leaves a promise in the page, by the event `bazhen-find`,
+  that the page answers once with where the bar goes, and then leaves the next. The bar stays within the
+  page's own view, and opens and takes the keyboard only where the person is in that page. Keys without
+  Ctrl, Alt or ⌘ stay the bar's. The page's half is `shell/find-in-page.ts`; a screen that shows a document
+  calls `useFindable`.
+- **Who has the keyboard** while the bar is open is one place's to know on each side, and the rest asks
+  there: `bar-keyboard.ts` in the app, which also keeps a key the bar took from the page until it is let
+  go, and `shell/find-focus.ts` in the page, which gives the focus back to what had it.
 - Electron itself keeps the window's size, its place, and whether it was maximized or full screen
   (`windowStatePersistence`, which it still calls experimental), and fits them to the screens there
   are at the next start. On Wayland no app knows its window's place, so the desktop chooses it. On a

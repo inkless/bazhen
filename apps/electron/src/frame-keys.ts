@@ -49,6 +49,8 @@ export function frameKeys({ ask, give }: FramePage) {
         return false;
       }
       const held = heldOf(press);
+      // A key by itself types, so it stays where the person types.
+      if (held === "" || held === "shift") return false;
       if (![code, key.toLowerCase()].some((one) => taken.has(`${held}+${one}`))) return false;
       down.add(code);
       give(eventOf("keydown", press));

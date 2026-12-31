@@ -74,6 +74,7 @@ AppImage, `--appimage-extract` unpacks them, with those of its own runtime in `l
 | New shell                   | Ctrl+Shift+T             | ⌘T                 |
 | Close the shell you're in   | Ctrl+Shift+W             | ⌘W                 |
 | The computer at that place  | Ctrl+Alt+1 to 9          | ⌘⌥1 to 9           |
+| Find words in this page     | Ctrl+Shift+F             | ⌘F                 |
 | Zoom in, out, back to plain | Ctrl with +, - or 0      | ⌘ with +, - or 0   |
 | Closing the window          | Quits; what runs goes on | Hides it; ⌘Q quits |
 
@@ -83,6 +84,8 @@ AppImage, `--appimage-extract` unpacks them, with those of its own runtime in `l
   Right do the same, outside a terminal or a text field.
 - **In a notebook's web page** the app's keys go on working once you clicked in it. In a tab the browser
   has your keys there, and its own go back: ⌘[ or Alt+Left.
+- **Finding words** works in a file that is open, in the Notebook or in Details. On Linux Ctrl+F does it
+  too, outside a terminal. In a tab the browser finds them.
 - **The computers' keys** go by the strip's order, which you change by dragging. They count once you
   added one; until then a terminal's program gets them. Settings has buttons that move and remove one without a mouse.
 - **Closing a shell** asks first while a program runs in it, and never closes an agent.

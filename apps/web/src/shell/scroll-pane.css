@@ -6,6 +6,11 @@
   overscroll-behavior: contain;
 }
 
+/* The line in which the desktop app's bar that finds words stands (`find-in-page.ts`). */
+.bz-scroll-pane[data-finds] {
+  margin-block-start: 56px;
+}
+
 /* It has focus so that the keys scroll it, and a ring round the page would say nothing. */
 @media (forced-colors: none) {
   .bz-scroll-pane:focus-visible {

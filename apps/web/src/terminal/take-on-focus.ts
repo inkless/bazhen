@@ -9,6 +9,19 @@ export const FOCUS_SETTLES_MS = 250;
 /** How long after a click another makes it a double click, on most systems. */
 export const CLICK_SETTLES_MS = 500;
 
+let isGivenBack = false;
+
+/**
+ * Puts focus back in `input`, which had it before something of the app's own took it for a moment.
+ * The person didn't turn to it anew, so where it is a terminal's it takes that from no other view.
+ * The page must have the keyboard by now, or the browser tells of the focus only once it has.
+ */
+export function giveFocusBack(input: HTMLElement): void {
+  isGivenBack = true;
+  input.focus({ preventScroll: true });
+  isGivenBack = false;
+}
+
 /** What is asked of the terminal, and done to it. */
 interface Taken {
   /** Whether the keys typed now go to it. */
@@ -78,7 +91,7 @@ export function takeOnFocus(
   };
 
   const focused = () => {
-    if (pressed === null) settle(FOCUS_SETTLES_MS);
+    if (pressed === null && !isGivenBack) settle(FOCUS_SETTLES_MS);
   };
   const left = () => {
     wentAway = pressed !== null;

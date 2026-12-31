@@ -84,6 +84,15 @@ export interface AppRoot {
 export const behindModal = (root: AppRoot | null): boolean =>
   root !== null && (root.inert || root.getAttribute("aria-hidden") === "true");
 
+/** The page itself. */
+export const PAGE: AppKeyPage = {
+  get window() {
+    return window;
+  },
+  activeElement: () => document.activeElement,
+  modalOpen: () => behindModal(document.getElementById("root")),
+};
+
 /**
  * Does what a key pressed anywhere on the page is bound to, and returns the stop. It listens in
  * the window's capture, before xterm.js or React Aria, so a terminal's program is sent nothing for

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { CLICK_SETTLES_MS, FOCUS_SETTLES_MS, takeOnFocus } from "./take-on-focus.ts";
+import { CLICK_SETTLES_MS, FOCUS_SETTLES_MS, giveFocusBack, takeOnFocus } from "./take-on-focus.ts";
 
 /** Timers that run as `advance` reaches them. */
 function clock() {
@@ -71,6 +71,7 @@ function terminal({ attached = true } = {}) {
   };
   return {
     is,
+    input,
     taking,
     advance,
     focus,
@@ -116,6 +117,20 @@ describe("focus coming to a terminal", () => {
     view.advance(1);
     view.advance(LATER_MS);
     expect([before, view.is.taken]).toEqual([0, 1]);
+  });
+
+  it("doesn't take one given its focus back, and takes it once a person puts focus in it again", () => {
+    const { is, input, advance, focus, blur } = terminal();
+    document.body.append(input);
+    is.focused = true;
+    giveFocusBack(input);
+    advance(FOCUS_SETTLES_MS);
+    const given = [document.activeElement === input, is.taken];
+    blur();
+    focus();
+    advance(FOCUS_SETTLES_MS);
+    input.remove();
+    expect([given, is.taken]).toEqual([[true, 0], 1]);
   });
 
   it("doesn't take one that focus only passes through", () => {

@@ -239,7 +239,7 @@ export function openWindow(here: Here): Opened {
   };
   /** Gives the keyboard to the page in sight, which also takes it from any other program. */
   const aim = () => {
-    if (!isPushed) seen()?.webContents.focus();
+    if (!isPushed) (shown === HOME ? homePage : seats.get(shown)?.other)?.focus();
     else if (strip !== null) {
       strip.view.webContents.focus();
       strip.blur();

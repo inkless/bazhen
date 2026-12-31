@@ -4,6 +4,7 @@ import { act, createElement, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { framed } from "../../shell/frame.fixture.ts";
 import { FrameContext } from "../../shell/frame.ts";
+import { FIND_EVENT, type Told, followFinds } from "../../shell/find-in-page.ts";
 import { asksLevel, fileRow, levelsOf, shelfOf } from "../../subjects/notebook-level.fixture.ts";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import { NOW, ago, fleetBody, wireAgent } from "../fleet/fleet.fixture.ts";
@@ -1012,5 +1013,36 @@ describe("NotebookFileScreen", () => {
       "This page asks you to decide something, but that couldn't be read: no answer came",
     ]);
     expect(element.querySelectorAll("iframe, .answers-bar")).toHaveLength(1);
+  });
+});
+
+const pressCtrlF = () =>
+  act(
+    () => void window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyF", ctrlKey: true })),
+  );
+
+/** The desktop app, which waits for the page to ask for its search, and what it was told. */
+function searching() {
+  const told: Told["is"][] = [];
+  const stop = followFinds();
+  const wait = () => {
+    const detail = { is: "wait", tell: ({ is }: Told) => void told.push(is) };
+    act(() => void window.dispatchEvent(new CustomEvent(FIND_EVENT, { detail })));
+  };
+  return { told, stop, wait };
+}
+
+describe("finding words in a file, in the desktop app", () => {
+  it("asks the app for its search of the file on Ctrl+F, and ends that as the file goes", async () => {
+    const { told, stop, wait } = searching();
+    await reader("plan.md", shelving([fileAt("plan.md")], { "plan.md": "# The plan" }));
+    pressCtrlF();
+    const before = [...told];
+    wait();
+    pressCtrlF();
+    wait();
+    unmount();
+    stop();
+    expect([before, told]).toEqual([[], ["open", "gone"]]);
   });
 });
