@@ -77,6 +77,8 @@ pub enum Exit {
     /// `agents wait`, `shells wait`, `tasks wait` and `agents send --reply`: what was waited for
     /// hadn't happened when the wait ran out.
     TimedOut,
+    /// `update --yes`: the new version can't go on with a terminal that is open.
+    WouldLose,
     /// The status of the daemon's own program, as it exited.
     Code(u8),
 }
@@ -90,6 +92,7 @@ impl Exit {
             Self::NotRunning => 3,
             Self::Bounced => 4,
             Self::Queued | Self::TimedOut => 5,
+            Self::WouldLose => 6,
             Self::Code(code) => code,
         }
     }
@@ -388,6 +391,7 @@ pub(crate) fn usage() -> String {
         DAEMON_USAGE,
         install::INSTALL_USAGE,
         update::UPDATE_USAGE,
+        update::rollback::ROLLBACK_USAGE,
         service::SERVICE_USAGE,
         CONFIG_USAGE,
         DEVICES_USAGE,
@@ -441,6 +445,7 @@ fn help(p: &args::Parsed) -> Option<String> {
         Some("start" | "stop" | "restart" | "status" | "doctor") => DAEMON_USAGE,
         Some("install") => install::INSTALL_USAGE,
         Some("update") => update::UPDATE_USAGE,
+        Some("rollback") => update::rollback::ROLLBACK_USAGE,
         Some("find") => FIND_USAGE,
         Some("mcp") => mcp::MCP_USAGE,
         Some("opencode") => opencode::OPENCODE_USAGE,
@@ -468,6 +473,7 @@ enum Handler {
     Stop,
     Restart,
     Update,
+    Rollback,
     Status,
     Doctor,
     Install,
@@ -497,8 +503,8 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
     use Handler::{
         ApproverOff, Attach, ConfigApply, ConfigCheck, Devices, Docs, Doctor, EnvRefresh, Find,
         Fleet, Follow, Install, Lifecycle, Links, Mcp, Opencode, Pair, PluginExample, Projects,
-        Remote, RemoteMail, Restart, Screen, Service, ServiceRun, Shells, Spending, Start, Status,
-        Stop, Update, Wait, Worktrees,
+        Remote, RemoteMail, Restart, Rollback, Screen, Service, ServiceRun, Shells, Spending,
+        Start, Status, Stop, Update, Wait, Worktrees,
     };
     Some(match (p.word(0)?, p.word(1)) {
         ("mcp", _) => (Mcp, 0),
@@ -511,6 +517,7 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
         ("doctor", _) => (Doctor, 0),
         ("install", _) => (Install, 0),
         ("update", _) => (Update, 0),
+        ("rollback", _) => (Rollback, 0),
         ("service", Some("install" | "remove" | "status")) => (Service, 0),
         ("service", Some("run")) => (ServiceRun, 0),
         ("agents", None | Some("list")) => (Fleet(AGENTS_USAGE), 0),
@@ -565,7 +572,7 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
 fn most_words(handler: Handler, p: &args::Parsed) -> Option<(usize, &'static str)> {
     use Handler::{
         ApproverOff, ConfigApply, ConfigCheck, Devices, Docs, Doctor, EnvRefresh, Find, Install,
-        Links, Mcp, Opencode, Pair, PluginExample, Remote, RemoteMail, Restart, Service,
+        Links, Mcp, Opencode, Pair, PluginExample, Remote, RemoteMail, Restart, Rollback, Service,
         ServiceRun, Start, Status, Stop, Update,
     };
     match handler {
@@ -581,6 +588,10 @@ fn most_words(handler: Handler, p: &args::Parsed) -> Option<(usize, &'static str
         Update => Some((
             1 + 2 * usize::from(p.word(1).is_some_and(update::is_second)),
             update::UPDATE_USAGE,
+        )),
+        Rollback => Some((
+            update::rollback::most_words(p.word(1)),
+            update::rollback::ROLLBACK_USAGE,
         )),
         Service | ServiceRun => Some((2, service::SERVICE_USAGE)),
         EnvRefresh => Some((2, DAEMON_USAGE)),
@@ -776,6 +787,7 @@ fn dispatch(
         Handler::Restart => restart::run(v, socket, daemon, &home().paths, out),
         Handler::Install => install::run(v, version, Path::new(&home().paths.home), daemon, out),
         Handler::Update => update::run(v, version, socket, daemon, &home().paths, out),
+        Handler::Rollback => update::rollback::run(v, version, socket, daemon, &home().paths, out),
         Handler::Service => service::run(v, socket, daemon, &home(), out),
         Handler::ServiceRun => Ok(service::hand_over(&home(), out)),
         Handler::Status => daemon_verbs::status(daemon, version, &home().paths, out),

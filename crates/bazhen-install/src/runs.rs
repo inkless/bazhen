@@ -13,7 +13,7 @@ use bazhen_protocol::text::{showable, trim};
 use rustix::fs::{FlockOperation, flock};
 
 use crate::places::Places;
-use crate::put::{Ended, LOCK, last_update};
+use crate::put::{self, Ended, LOCK, Update};
 
 /// The most of what a command said that is read, from its end.
 const SAID_MAX: u64 = 2000;
@@ -152,6 +152,12 @@ impl Runs {
     }
 }
 
+/// The last update of the install at `places`. A person who went back from a version knows of it, so that is
+/// none.
+fn last_update(places: &Places) -> Option<Update> {
+    put::last_update(places).filter(|last| !last.asked)
+}
+
 /// What the last update left at `places`, for the version `runs`: nothing where that isn't the one it was
 /// from, as the new version runs by now, or one that was put there since.
 fn left(places: &Places, runs: &str) -> Option<Failure> {
@@ -223,7 +229,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
-    use crate::put::{Install, Update};
+    use crate::put::Install;
     use crate::stand_in::StandIn;
     use crate::testing::TempDir;
 
@@ -368,6 +374,8 @@ mod tests {
             ended,
             copy: None,
             answered: false,
+            asked: false,
+            untouched: None,
         }
     }
 
@@ -404,6 +412,24 @@ mod tests {
                 None
             ]
         );
+    }
+
+    #[test]
+    fn a_way_back_that_a_person_asked_for_is_no_update_and_no_failure() {
+        let dir = TempDir::new("asked");
+        let places = Places::of_home(dir.path());
+        let install = Install::begin(&places).unwrap();
+        for how in [Ended::Begun, Ended::GoesBack, Ended::WentBack, Ended::Down] {
+            let asked = Update {
+                asked: true,
+                ..ended(how)
+            };
+            install.note(Some(&asked)).unwrap();
+            let runs = Arc::new(Runs::default());
+            runs.resume(&places, "0.1.0", || {});
+            assert_eq!((runs.going(), runs.failure()), (None, None), "{how:?}");
+            assert_eq!(left(&places, "0.1.0"), None, "{how:?}");
+        }
     }
 
     #[test]

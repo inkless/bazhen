@@ -31,13 +31,14 @@ If the new build changes the database, it first saves a copy beside it,
 nothing and refuses to start, saying why. An upgrade that fails is undone whole. With a big database
 `bazhen restart` may stop waiting after two minutes; `bazhen status` says when the daemon answers.
 
-Where `bazhen update` had to go back from a version that had changed the database, that version's database
-stays beside the one in use, as `bazhen-set-aside-<UTC time>.db`. Bazhen never deletes it. Delete it once you
-miss nothing.
+Where `bazhen update` or `bazhen rollback` went back from a version that had changed the database, that
+version's database stays beside the one in use, as `bazhen-set-aside-<UTC time>.db`. Bazhen never deletes it.
+Delete it once you miss nothing. An agent opened in the seconds before an update went back is ended by the old
+version as it starts, as that one doesn't know it; a shell opened then [runs on, unseen](#then).
 
 If the way back fails, as on a full disk, it says why, and Bazhen stays stopped. Nothing is lost: put right
-what it names and run `bazhen start`, or [go back by hand](#go-back-to-an-older-build). If the computer went
-off in the middle of it, `bazhen start` may refuse to open the database: `bazhen update` then finishes the way
+what it names and run `bazhen start`, or `bazhen rollback`. If the computer went off in the middle of it,
+`bazhen start` may refuse to open the database: `bazhen update` or `bazhen rollback` then finishes the way
 back, also without a network.
 
 `bazhen update` holds off only the Bazhen it installed. Two homes (`BAZHEN_HOME`) on one install change
@@ -62,13 +63,28 @@ looks whole and isn't. Have `sqlite3` do it, which is safe. `umask` keeps the co
 To restore it, do steps 1 to 3 below with that file, then `bazhen start`. What came after the copy is lost,
 and [what to do then](#then) holds here too.
 
+## Have the newer database again
+
+After `bazhen rollback`, `bazhen update` brings the newer version alone. It goes on with the database that the
+older one used. To have what it had recorded before you went back, and **lose what Bazhen recorded since**:
+
+1. `bazhen update`, until the newer version is the one that is installed. Then `bazhen stop`.
+2. Move `bazhen.db`, and `bazhen.db-wal` and `bazhen.db-shm` if they exist, to another folder. Leave none
+   behind.
+3. Copy the `bazhen-set-aside-<UTC time>.db` that `bazhen rollback` named to `bazhen.db`, and `bazhen start`.
+
+[What to do then](#then) holds here too, for what came after you went back.
+
 ## Go back to an older build
 
-`bazhen update` does this by itself where the new version doesn't start. By hand it is needed where that
-version ran and you want the older one all the same.
+`bazhen update` does this by itself where the new version doesn't start. Where it ran and you want the older
+one all the same, [`bazhen rollback`](command-line.md#going-back) goes back. It says beforehand what is lost.
+A message that wasn't delivered yet when the copy was made may come a second time after it. If you turned
+messages off for a computer since, those that waited for it then are sent once you turn them on again.
 
-An older build may refuse to open a database that a newer one changed. You then put the copy from before
-the upgrade in place, and **lose everything Bazhen recorded since.**
+By hand it is needed only for a build from source, for one that Homebrew, npm or Cargo installed, and for a
+version older than the one before. An older build may refuse to open a database that a newer one changed. You
+then put the copy from before the upgrade in place, and **lose everything Bazhen recorded since.**
 
 **First,** while the newer build still runs, close the terminals you opened since. For any you leave, note
 the pid that `bazhen doctor` prints: the older build may be unable to say it.
@@ -77,7 +93,10 @@ the pid that `bazhen doctor` prints: the older build may be unable to say it.
 2. Move `bazhen.db`, and `bazhen.db-wal` and `bazhen.db-shm` if they exist, to another folder. Leave none
    behind.
 3. Copy the copy to `bazhen.db`. The older build names the newest one it can open when it refuses to start.
-   One too old to name any needs the newest from before the upgrade.
+   One too old to name any needs the newest from before the upgrade. If `bazhen rollback` was cut short, that
+   copy may hold already what you revoked or stopped since. It is still the right one, and running
+   `bazhen rollback` again is right too. Leave alone a `bazhen-untouched-<UTC time>.db`: it is the copy
+   without that.
 4. Have the older build be the one that is installed. Where `bazhen install`, `bazhen update` or the desktop
    app put it there, turn the link, here to 0.1.0; a start of any version there runs the one it leads to:
 
@@ -95,7 +114,8 @@ Bazhen knows nothing of what came after the copy:
 
 - **Revoke again each device you revoked since** (`bazhen devices revoke <id>`). Until you do, it can get
   back in.
-- **A terminal opened since runs on, unseen, until you end it.** Check that the pid you noted is still a
+- **An agent opened since is ended as the older build starts,** with what runs in it.
+- **A shell opened since runs on, unseen, until you end it.** Check that the pid you noted is still a
   `bazhen-holder` (`ps -p <pid> -o args`), then end it with `kill <pid>`, which hangs the terminal up as
   closing its window does. [What can outlive that](holder.md#what-closing-a-terminal-ends).
 - Reload each Bazhen page left open.
@@ -171,7 +191,8 @@ is, and what is new comes beside it:
 - What it hands over: the arguments, `--session` among them, and its environment, with the record of the start
   in `BAZHEN_CAPTURE`.
 - `bazhen-daemon fits` prints a line of JSON: its `version`, the `holder` protocols it speaks, and what the
-  `database` is to it: `new`, `opens`, `changes` or `tooNew`.
+  `database` is to it: `new`, `opens`, `changes` or `tooNew`. With `tooNew` comes `copy`, the newest copy it
+  could open, if there is one.
 - `bazhen-daemon put-back [<copy>]` puts that copy in the database's place if it can't open the database. It
   prints a line of JSON with `aside`, where the other is then, or `null` where nothing had to move. It ends
   with 75 where another Bazhen has the locks.

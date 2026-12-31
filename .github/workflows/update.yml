@@ -1,7 +1,7 @@
 name: Update
 
-# `bazhen update` from one release to another built from different code, as a person runs it
-# (tests/update/try.ts), over a shell and an agent that go on: also from one that doesn't start or
+# `bazhen update` from one release to another built from different code, and `bazhen rollback`, as a person
+# runs them (tests/update/try.ts), over a shell and an agent that go on: also from one that doesn't start or
 # crashes, on a full disk, and with Bazhen as a service. It has no secret and no cache, and keeps nothing: what it
 # builds goes with the runner.
 #
@@ -14,9 +14,12 @@ on:
     paths:
       - ".github/workflows/update.yml"
       - "crates/bazhen-daemon-bin/src/fits.rs"
+      - "crates/bazhen-daemon-bin/src/going_back.rs"
       - "crates/bazhen-daemon-bin/src/put_back.rs"
       - "crates/bazhen-install/src/**"
       - "crates/bazhen-store/src/copies.rs"
+      - "crates/bazhen-store/src/copies/**"
+      - "crates/bazhen-work/src/going_back.rs"
       - "crates/bazhen/src/restart.rs"
       - "crates/bazhen/src/update.rs"
       - "crates/bazhen/src/update/**"
