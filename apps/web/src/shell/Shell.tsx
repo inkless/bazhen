@@ -724,11 +724,10 @@ function Frame({
     if (isHidden) detailsRef.current?.focus();
   };
   useAppKey("needs-you", () => {
-    const isThere = route?.name === HOME.name;
     flushSync(() => navigate(HOME));
-    // Pressed there, it brings the cursor back to the list from wherever else on the page it is.
+    // From wherever on the page it is, also on what the page before had too.
     const list = centreRef.current && scrollPaneIn(centreRef.current);
-    if (isThere && list?.contains(document.activeElement) !== true) landOn(centreRef);
+    if (list?.contains(document.activeElement) !== true) landOn(centreRef);
   });
   useAppKey("tasks", () => {
     navigate({ name: "tasks" });

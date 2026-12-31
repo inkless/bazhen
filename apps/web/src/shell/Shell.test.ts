@@ -2600,6 +2600,14 @@ describe("the shell's focus", () => {
     expect(seen).toEqual(["pane", "pane", "A card's"]);
   });
 
+  it("brings focus to the list of Needs you by its key from a control the page before had too", () => {
+    resize(1280, 800);
+    const { container } = openShell("/tasks", PANED);
+    act(() => container.querySelector<HTMLElement>(".bz-shell-top button")?.focus());
+    chord("KeyI", "I");
+    expect(focused()).toBe("pane");
+  });
+
   it("leaves focus on a control a move keeps", () => {
     resize(1280, 800);
     const { container } = openShell("/tasks");

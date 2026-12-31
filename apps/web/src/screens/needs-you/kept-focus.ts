@@ -1,6 +1,7 @@
 import { type FocusEvent, useCallback, useLayoutEffect, useRef } from "react";
 import { scrollPaneIn } from "../../shell/ScrollPane.tsx";
-import { wasKeyPressed } from "../../shell/terminal-focus.ts";
+import { useMove } from "../../shell/router.tsx";
+import { lastPress } from "../../shell/terminal-focus.ts";
 import type { NamedTask } from "../../subjects/tasks.ts";
 import { beginOn } from "./cursor.ts";
 import type { DrawnRow } from "./drawn-rows.ts";
@@ -22,27 +23,31 @@ export function useKeptFocus(
 ) {
   const screen = useRef<HTMLElement>(null);
   const isFilled = useRef(false);
+  const move = useMove();
+  const moved = useRef(move);
 
   /**
-   * Goes on from the pane to where the first row begins, for a person at a keyboard. Without a mouse
-   * there may be none, and the browser can't say: there it takes a key to have been pressed, or the
-   * cursor would mark an answer as if it were picked, and go at the first tap.
+   * Goes on from the pane to where the first row begins, for a person at the keys: after a click or a
+   * tap the cursor would mark an answer as if it were picked. On a page just loaded nothing was pressed
+   * yet, and only where there is a mouse is there surely a keyboard.
    */
   const enter = useCallback(() => {
     const first = screen.current?.querySelector<HTMLElement>("[data-need]");
-    if (!first || document.activeElement?.matches(":focus-visible") !== true) return;
-    if (!hasMouse() && !wasKeyPressed()) return;
-    beginOn(first);
+    const last = lastPress();
+    if (first && (last === "key" || (last === null && hasMouse()))) beginOn(first);
   }, []);
 
   useLayoutEffect(() => {
     if (rows === undefined || screen.current === null) return;
     const wasFilled = isFilled.current;
     isFilled.current = rows.length > 0;
-    // The shell puts focus on the pane as the screen opens, which may be before there is a row.
+    const isAsked = moved.current !== move;
+    moved.current = move;
+    // The shell puts focus on the pane as the screen opens, which may be before there is a row. Asked
+    // for again, as by its key, the screen may have it there already.
     const isOnPane = document.activeElement === scrollPaneIn(screen.current);
-    if (!wasFilled && isFilled.current && isOnPane) enter();
-  }, [rows, enter]);
+    if ((!wasFilled || isAsked) && isFilled.current && isOnPane) enter();
+  }, [rows, move, enter]);
 
   const goOn = useCallback((to: HTMLElement | undefined) => {
     if (to !== undefined) beginOn(to);

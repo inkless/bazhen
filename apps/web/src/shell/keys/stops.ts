@@ -1,3 +1,5 @@
+import { lastPress } from "../terminal-focus.ts";
+
 /**
  * What focus can stand on in a part of a page, in the order drawn: what its components mark with
  * `data-stop`, by a name that is told to what the part's keys do, and any link.
@@ -71,9 +73,12 @@ function around(stop: Element): Element {
   return most;
 }
 
-/** Puts focus on `stop`, or on a part itself, with as much around it in sight as there is room for. */
+/**
+ * Puts focus on `stop`, or on a part itself, with as much around it in sight as there is room for. For
+ * a person at the keys it is seen there; after a click that is left to the browser.
+ */
 export function putOn(stop: HTMLElement): void {
-  stop.focus({ preventScroll: true });
+  stop.focus({ preventScroll: true, ...(lastPress() === "key" && { focusVisible: true }) });
   const isLong = stop === partOf(stop) && isTall(stop);
   around(stop).scrollIntoView({ block: isLong ? "start" : "nearest" });
 }

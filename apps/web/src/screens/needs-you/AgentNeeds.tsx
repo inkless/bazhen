@@ -1,7 +1,8 @@
 import { useCallback, useMemo, useRef } from "react";
 import { NotebookContext } from "../../shell/addresses.ts";
 import { detailsPaneAround } from "../../shell/ScrollPane.tsx";
-import { focusOpened, wasKeyPressed } from "../../shell/terminal-focus.ts";
+import { putOn } from "../../shell/keys/stops.ts";
+import { focusOpened, lastPress } from "../../shell/terminal-focus.ts";
 import { useAskedPages } from "../../subjects/asked-pages.ts";
 import type { NamedTask } from "../../subjects/tasks.ts";
 import { useNeedsYou } from "../../subjects/needs-you.ts";
@@ -37,7 +38,7 @@ export function AgentNeeds({ id, now, isShown }: { id: string; now: number; isSh
   const place = useRef<HTMLDivElement>(null);
   const goOn = useCallback(
     (to: HTMLElement | undefined) => {
-      if (to !== undefined && wasKeyPressed()) to.focus();
+      if (to !== undefined && lastPress() === "key") putOn(to);
       else focusOpened({ name: "agent", id });
     },
     [id],

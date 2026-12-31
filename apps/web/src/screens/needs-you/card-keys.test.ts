@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import { NeedsYouScreen } from "./NeedsYou.tsx";
 import { SETTLE_MS } from "../../shell/keys/wait.ts";
+import { navigate } from "../../shell/router.tsx";
 import { followPresses } from "../../shell/terminal-focus.ts";
 import { askedPage, mounted, needRow, needsBody } from "./needs.fixture.ts";
 
@@ -157,6 +158,25 @@ const NO_MOUSE = {
 
 const tap = () => act(() => void window.dispatchEvent(new Event("pointerdown")));
 
+function paneOf(element: HTMLElement): HTMLElement {
+  const pane = element.querySelector<HTMLElement>(".bz-scroll-pane");
+  if (pane === null) throw new Error("no pane");
+  return pane;
+}
+
+/** Has focus come to the list of `element` from elsewhere, as when the page opens. */
+function comeTo(element: HTMLElement) {
+  act(() => element.querySelector<HTMLElement>(":focus")?.blur());
+  act(() => paneOf(element).focus());
+  return at();
+}
+
+/** Asks for the page where it is open already, as its key and its link do. */
+function askAgain() {
+  act(() => navigate({ name: "needs-you" }));
+  return at();
+}
+
 /** Whether the page takes `key` where the cursor is. */
 async function isTaken(key: string, held: KeyboardEventInit = {}) {
   clock.at += SETTLE_MS;
@@ -271,12 +291,7 @@ describe("the cursor", () => {
     vi.spyOn(window, "matchMedia").mockReturnValue(Object.assign(new EventTarget(), NO_MOUSE));
     const stop = followPresses();
     const { element } = screen([approval("a"), one("b")]);
-    /** Focus comes to the list from elsewhere, as when the page opens. */
-    const open = () => {
-      act(() => element.querySelector<HTMLElement>(":focus")?.blur());
-      act(() => element.querySelector<HTMLElement>(".bz-scroll-pane")?.focus());
-      return at();
-    };
+    const open = () => comeTo(element);
     tap();
     const byArrow = [open(), ...(await path("ArrowDown"))];
     tap();
@@ -288,6 +303,34 @@ describe("the cursor", () => {
       ["nowhere", "a Allow"],
       "a Allow",
     ]);
+  });
+
+  it("begins on the first card by a key pressed since the last click, whatever the browser takes focus for", async () => {
+    const stop = followPresses();
+    const { element } = screen([approval("a")]);
+    const isMatch = vi.spyOn(paneOf(element), "matches");
+    tap();
+    await press("ctrl+i");
+    isMatch.mockImplementation((what) => what !== ":focus-visible");
+    const byKey = comeTo(element);
+    tap();
+    isMatch.mockReturnValue(true);
+    const byClick = comeTo(element);
+    stop();
+    expect([byKey, byClick]).toEqual(["a Allow", "nowhere"]);
+  });
+
+  it("begins on the first card as the page is asked for again by a key, and not by a click", async () => {
+    window.history.replaceState(null, "", "/needs-you");
+    const stop = followPresses();
+    const { element } = screen([approval("a")]);
+    tap();
+    comeTo(element);
+    const byClick = askAgain();
+    await press("ctrl+i");
+    const byKey = askAgain();
+    stop();
+    expect([byClick, byKey]).toEqual(["nowhere", "a Allow"]);
   });
 
   it("begins on Send where a card has words not sent", async () => {

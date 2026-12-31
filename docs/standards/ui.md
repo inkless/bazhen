@@ -589,9 +589,13 @@ Escape, to the terminal. In a box every key types; an arrow leaves it where the 
 to, Tab where its card has nothing more that way, and Escape at once. A button there shows its key, an
 answer its number, and the shortcut list names them all.
 
-The page opens with the cursor on the first card. Where nothing can point without a press, as a mouse or a
-trackpad does (`any-hover: hover`), there may be no keyboard either: there it shows, and the buttons their
-keys, once a key was pressed, and a tap brings neither. ↓ and Tab begin at the first card then.
+The page opened by a key, or loaded, has the cursor on the first card; opened by a click or a tap it has
+none. Where nothing can point without a press, as a mouse or a trackpad does (`any-hover: hover`), there may
+be no keyboard either: there it shows, and the buttons their keys, only once a key was pressed. ↓ and Tab
+begin at the first card then. Any page whose keys put a cursor somewhere asks `lastPress`
+(`apps/web/src/shell/terminal-focus.ts`) whether the person is at the keys, not `:focus-visible`, which
+doesn't count a key with ⌘ or Ctrl after a click, and puts it there with `putOn`
+(`apps/web/src/shell/keys/stops.ts`), which has it seen.
 
 - A key that answers does what the button does whose key it is, and puts focus on that button. Nothing
   answers by the first press of a number: it picks, and Enter sends.
