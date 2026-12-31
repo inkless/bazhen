@@ -1,12 +1,12 @@
-//! What `tasks list`, `tasks show`, `agents list` and `projects list` print with `--json`: answers
-//! for a script, each with few fields, as whoever writes one is told they stay. So none is the
-//! daemon's own answer or a screen's row, which change with the daemon and the app. Every field is
-//! always there, null or empty for none. What a links script says of a link is left out: a reader
-//! could take a label for the task's state.
+//! What `tasks list`, `tasks show`, `agents list`, `projects list` and `inbox list` print with
+//! `--json`: answers for a script, each with few fields, as whoever writes one is told they stay. So
+//! none is the daemon's own answer or a screen's row, which change with the daemon and the app. Every
+//! field is always there, null or empty for none. What a links script says of a link is left out: a
+//! reader could take a label for the task's state.
 
 use bazhen_protocol::agents::{ActivityValue, Agent, AgentState, StateSnapshot};
 use bazhen_protocol::computers::ComputerAgent;
-use bazhen_protocol::ids::{AgentId, TaskId};
+use bazhen_protocol::ids::TaskId;
 use bazhen_protocol::names::AgentName;
 use bazhen_protocol::short_ids::called;
 use bazhen_protocol::tasks::{Assignment, Task, TaskDetail, TaskState};
@@ -32,7 +32,7 @@ struct ListedTask<'a> {
 /// An agent by its id, and its name, null for one that has none.
 #[derive(Serialize)]
 struct Named<'a> {
-    id: &'a AgentId,
+    id: &'a str,
     name: Option<&'a str>,
 }
 
@@ -106,6 +106,28 @@ struct ListedProject<'a> {
     prefix: Option<&'a str>,
 }
 
+/// `inbox list --json`.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Waiting<'a> {
+    /// The address of Needs you; null where the daemon says none for its app.
+    needs_you: Option<String>,
+    /// How many are open, of which `open` has as many as the daemon gives at once.
+    open_count: Option<u64>,
+    open: Vec<Need<'a>>,
+}
+
+#[derive(Serialize)]
+struct Need<'a> {
+    /// Null for a notice, which is of no agent.
+    agent: Option<Named<'a>>,
+    project: Option<&'a str>,
+    kind: Option<&'a str>,
+    /// Only the start of a long one, as in the view.
+    question: Option<&'a str>,
+    since: Option<&'a str>,
+}
+
 /// The tasks `list_tasks` lists.
 pub(crate) fn tasks<'a>(s: &'a StateSnapshot, agent: Option<&str>) -> Tasks<'a> {
     let listed = |t: &'a Task| ListedTask {
@@ -160,7 +182,7 @@ pub(crate) fn agents(s: &StateSnapshot) -> Agents<'_> {
 
 pub(crate) fn agents_there(agents: &[ComputerAgent]) -> AgentsThere<'_> {
     let listed = agents.iter().map(|a| Named {
-        id: &a.id,
+        id: a.id.as_str(),
         name: a.name.as_ref().map(AgentName::as_str),
     });
     AgentsThere {
@@ -183,6 +205,35 @@ pub(crate) fn projects(rows: &[JsonObject], count: Option<u64>) -> Projects<'_> 
     }
 }
 
+/// The open `rows` of the view of Needs you, their agents named as `s` has them now; `page` is where
+/// the daemon says its app is.
+pub(crate) fn needs<'a>(
+    rows: &'a [JsonObject],
+    count: Option<u64>,
+    s: &'a StateSnapshot,
+    page: Option<&str>,
+) -> Waiting<'a> {
+    let listed = rows.iter().map(|row| {
+        let text = |field| row.get(field).and_then(|value| value.as_str());
+        let agent = text("agentId").map(|id| {
+            let known = s.agents.iter().find(|agent| agent.id.as_str() == id);
+            known.map_or(Named { id, name: None }, named)
+        });
+        Need {
+            agent,
+            project: text("project"),
+            kind: text("kind"),
+            question: text("summary"),
+            since: text("openedAt"),
+        }
+    });
+    Waiting {
+        needs_you: page.map(|page| format!("{page}/needs-you")),
+        open_count: count,
+        open: listed.collect(),
+    }
+}
+
 /// The agents on `task` now, as `assignments` says.
 fn on_it<'a>(s: &'a StateSnapshot, assignments: &'a [Assignment], task: &TaskId) -> Vec<Named<'a>> {
     let on = assignments
@@ -192,7 +243,7 @@ fn on_it<'a>(s: &'a StateSnapshot, assignments: &'a [Assignment], task: &TaskId)
         let agent = s.agents.iter().find(|agent| agent.id == a.agent_id);
         agent.map_or(
             Named {
-                id: &a.agent_id,
+                id: a.agent_id.as_str(),
                 name: None,
             },
             named,
@@ -203,7 +254,7 @@ fn on_it<'a>(s: &'a StateSnapshot, assignments: &'a [Assignment], task: &TaskId)
 
 fn named(agent: &Agent) -> Named<'_> {
     Named {
-        id: &agent.id,
+        id: agent.id.as_str(),
         name: filled(&agent.name),
     }
 }

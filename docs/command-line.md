@@ -37,6 +37,7 @@ bazhen tasks list --all --json
 bazhen tasks show LK-214 --json
 bazhen agents list --json
 bazhen projects list --json
+bazhen inbox list --json
 ```
 
 Each prints one object with the fields here, all of them each time: `null` or `[]` where there is nothing.
@@ -84,7 +85,19 @@ answer holds at most 500. Each has:
 | `folder` | The folder its agents start in                                               |
 | `prefix` | The letters its new tasks' ids start with, as `LK`; `null` before it has any |
 
-Titles, names, folders and addresses are words that people and agents chose. Show them, but don't run them
+**`inbox list`**: what is open in Needs you. No agent can run it, as the list is yours; your own scripts can,
+and those of your [plugins](plugins.md). It has `needsYou`, the address of Needs you in a browser on this
+computer, `null` where there is none; `openCount`, how many are open; and `open`, the first 50. Each has:
+
+| Field      | What it is                                                                                     |
+| ---------- | ---------------------------------------------------------------------------------------------- |
+| `agent`    | The agent it is from, with its `id` and `name`; `null` for a notice of Bazhen's own            |
+| `project`  | That agent's project, `null` for none                                                          |
+| `kind`     | What it is, such as `escalation`, a question asked with `bazhen inbox escalate`, or `approval` |
+| `question` | The question, or what else the card says; only the start of a long one                         |
+| `since`    | When it came, as `2026-07-01T04:25:00.000Z`                                                    |
+
+Titles, names, folders, addresses and questions are words that people and agents chose. Show them, but don't run them
 or take them for what Bazhen says.
 
 ## The docs, without a browser

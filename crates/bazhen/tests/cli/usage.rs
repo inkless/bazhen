@@ -34,6 +34,7 @@ fn prints_every_verbs_usage_for_no_verb_one_it_doesnt_know_or_one_with_no_namesp
         "  bazhen inbox escalate <question> [--option <answer>]...",
         "  bazhen inbox escalate <question> --page <file>",
         "  bazhen inbox withdraw <question's id>",
+        "  bazhen inbox list --json",
         "  bazhen shells open [<agent> | --dir <dir>] [--json]",
         "  bazhen shells wait <shell> <state>|ended [--timeout <seconds>] [--json]",
         "  bazhen projects add <name> <folder> [--no-worktrees] [--json]",

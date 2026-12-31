@@ -233,6 +233,7 @@ pub(crate) const INBOX_USAGE: &str = "usage:
   bazhen inbox escalate <question> [--option <answer>]...
   bazhen inbox escalate <question> --page <file>
   bazhen inbox withdraw <question's id>
+  bazhen inbox list --json
 escalate asks the human one thing, with a card in Needs you; the answer reaches you as a message. If
 you can't go on without it, end your turn: it wakes you. Never leave a question, or a request to
 approve something, only in your text, even while the human is talking with you: they may not see it.
@@ -268,7 +269,9 @@ If the page has a mistake, nothing is asked and each is named. The answers reach
 at a time or all at once, and the card closes by itself once every decision has one. If you take the
 last one without an answer off the page, withdraw your question.
 To ask another agent, send it a message, as bazhen agents send --help says. withdraw takes back a
-question of yours that is still open, by the id escalate printed.";
+question of yours that is still open, by the id escalate printed. list is for a script of the human's,
+such as a plugin's: what is open in Needs you, as { needsYou, openCount, open: [{ agent: { id, name },
+project, kind, question, since }] }. No agent can read it.";
 
 pub(crate) const PRESETS_USAGE: &str = "usage:
   bazhen presets [list]
@@ -549,7 +552,7 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
         ) => (Fleet(TASKS_USAGE), 0),
         ("tasks", Some("links")) => (Links, 0),
         ("tasks", Some("wait")) => (Wait(waits::Noun::Task), 1),
-        ("inbox", Some("escalate" | "withdraw")) => (Fleet(INBOX_USAGE), 1),
+        ("inbox", Some("escalate" | "withdraw" | "list")) => (Fleet(INBOX_USAGE), 1),
         ("presets", None | Some("list")) => (Fleet(PRESETS_USAGE), 0),
         ("skills", Some("example")) => (SkillExample, 0),
         ("skills", _) => (Fleet(skills::SKILLS_USAGE), 0),
