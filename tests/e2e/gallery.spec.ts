@@ -1421,7 +1421,9 @@ for (const size of [...SIZES, { width: 820, height: 1180 }]) {
     await drawn(page, "start-an-agent--more", "light");
     const dialog = page.getByRole("dialog", { name: "Start an agent" });
     const fields = dialog.locator(".select > button");
-    await expect(fields).toHaveCount(3);
+    // By name, as each is to be opened over those that follow it.
+    const labels = ["Project", "Start with", "Model", "Effort"];
+    await expect(fields).toHaveText(labels.map((label) => new RegExp(`^${label}: `)));
     const places = () =>
       dialog.evaluate((form) =>
         [

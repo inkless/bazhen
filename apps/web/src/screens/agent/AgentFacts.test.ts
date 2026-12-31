@@ -55,6 +55,14 @@ describe("AgentFacts", () => {
     expect(facts(box)).toEqual(["Name", "Harness", "Started as", "Started by", "Directory"]);
   });
 
+  it("says the effort after the model, and nothing of one it doesn't know", () => {
+    const said = ["high", null].map((effort) => {
+      const { box } = draw(AgentFacts, agentDetails({ agent: { model: "Opus 5.6", effort } }));
+      return box.querySelectorAll("dd")[2]?.textContent;
+    });
+    expect(said).toEqual(["Claude Code · Opus 5.6 · high effort", "Claude Code · Opus 5.6"]);
+  });
+
   it("names an agent's launcher before its harness, whose memory isn't known before its first answer", () => {
     const unread = { context: null, tokensHeld: null };
     const agent = { launcher: "claude-gateway", model: "some-model", ...unread };

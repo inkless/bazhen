@@ -16,14 +16,16 @@ export function modelLabel(model: HarnessModel, found: OfferedModels): string {
 }
 
 /** What the model chosen is. A harness may keep to the model of a conversation it goes on from. */
-function choiceWords({ startWith, model, isContinued }: ModelFieldProps): string {
+function choiceWords({ startWith, model, isContinued, hasEffort }: ModelFieldProps): string {
   // Ended as a sentence, as another may follow it.
   if (model !== null) return (model.description ?? "").replace(/[^.!?…]$/, "$&.");
   const { name, launcher } = startWith;
   if (isContinued) {
     return `Default leaves the model to ${name}, which may keep the conversation's own.`;
   }
-  const own = ownDefault(startWith);
+  // An effort with a field of its own is said there.
+  const isOfEffort = hasEffort && startWith.own?.model === undefined;
+  const own = isOfEffort ? null : ownDefault(startWith, hasEffort);
   if (own !== null) return `Default is ${own}, as config.toml says for ${name}.`;
   return launcher === null
     ? `Default is the model that ${name}'s own settings pick.`
@@ -48,6 +50,8 @@ export interface ModelFieldProps {
   readonly model: HarnessModel | null;
   /** Whether the agent goes on from a past conversation. */
   readonly isContinued: boolean;
+  /** Whether the effort is asked for beside it. */
+  readonly hasEffort: boolean;
   readonly isDisabled: boolean;
   readonly onModel: (model: HarnessModel | null) => void;
 }

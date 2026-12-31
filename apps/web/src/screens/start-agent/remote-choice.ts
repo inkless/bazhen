@@ -8,6 +8,7 @@ import {
 } from "../../subjects/elsewhere.ts";
 import type { AgentLaunch } from "../../subjects/launch.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
+import { droppedEffort, effortsOf, usedOf } from "./efforts.ts";
 import type { StartWith } from "./start-with.ts";
 
 /** Whether the agent begins a session on the other computer, or goes on with one there. */
@@ -65,8 +66,10 @@ export interface RemoteChoice extends Omit<Picks, "connected" | "folder" | "effo
   /** The list that is shown, as it is being read. */
   readonly listing: Asking<unknown>;
   readonly models: Asking<{ readonly models: readonly HarnessModel[] }>;
-  /** The efforts of the model a start would be on; none where that isn't known. */
+  /** The efforts of the model a start would be on; where that isn't known, the one picked alone. */
   readonly efforts: readonly string[];
+  /** Says that the effort picked isn't used, and why; null while it is. */
+  readonly dropped: string | null;
   /** What it adds to a launch; null while there is not enough to start on. */
   readonly launch: Pick<AgentLaunch, "remote" | "model" | "effort"> | null;
   readonly change: (picks: Partial<Picks>) => void;
@@ -92,10 +95,13 @@ export function useRemoteChoice(startWith: StartWith, isOpen: boolean): RemoteCh
   const isPath = folder.startsWith("/");
   const models = useRemoteModels(tab === "new" && isPath ? way : null, folder);
   if (!isRemote) return null;
-  const startsOn = model ?? launcher.model;
-  const offered = foundIn(models.read)?.models.find((one) => one.id === startsOn);
-  const efforts = offered?.efforts ?? [];
-  const effort = efforts.find((one) => one === picks.effort) ?? null;
+  const start = { startWith, model, isContinued: false };
+  const listed = models.read;
+  const offered = effortsOf(
+    start,
+    listed.status === "ready" ? { status: "ready", models: listed.found.models } : listed,
+  );
+  const effort = usedOf(picks.effort, offered);
   const away = [all, matching, models].find(isAway) ?? null;
   const begins = isPath && {
     remote: { folder },
@@ -122,7 +128,9 @@ export function useRemoteChoice(startWith: StartWith, isOpen: boolean): RemoteCh
     repositories: known?.repositories ?? [],
     listing: words === "" ? all : matching,
     models,
-    efforts,
+    // One picked is there whatever is known, so what shows is what a start asks for.
+    efforts: offered?.efforts ?? (effort === null ? [] : [effort]),
+    dropped: tab === "new" ? droppedEffort(picks.effort, offered, start, model) : null,
     launch: (isConnected && away === null && (tab === "new" ? begins : goesOn)) || null,
     change: (picked) =>
       setKept((now) => ({ of: id, picks: { ...(now.of === id ? now.picks : FRESH), ...picked } })),

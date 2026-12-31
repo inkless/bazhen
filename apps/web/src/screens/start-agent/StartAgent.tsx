@@ -11,10 +11,11 @@ import { type SubmitEvent, useEffect, useId, useRef, useState } from "react";
 import { type Project, useProjects } from "../../shell/project.tsx";
 import { navigateFromHere } from "../../shell/router.tsx";
 import type { Starting } from "../../shell/Shell.tsx";
-import { useToast } from "../../shell/toasts.tsx";
+import { LONG_MS, useToast } from "../../shell/toasts.tsx";
 import { AgentLabel, atName } from "../../subjects/agent-name.tsx";
 import {
   type AgentLaunch,
+  type Launched,
   mayBeDone,
   useStartPreview,
   useLaunchActions,
@@ -31,6 +32,7 @@ import { harnessName, MAY_WAIT_FOR_SIGN_IN } from "../agent/agent.ts";
 import { checkAgentName } from "../agent/RenameAgent.tsx";
 import { PresetIcon } from "../fleet/PresetIcon.tsx";
 import { useKeyOf } from "../request-key.ts";
+import { useEffortChoice } from "./efforts.ts";
 import { FolderField, Problem, showWhole } from "./fields.tsx";
 import { modelLabel } from "./ModelField.tsx";
 import { modeName, MoreField } from "./MoreField.tsx";
@@ -43,6 +45,7 @@ import {
   currentOf,
   HARNESSES,
   modelsOf,
+  ownEffort,
   type StartWith,
   startsWith,
 } from "./start-with.ts";
@@ -90,6 +93,10 @@ export function StartAgent({ isOpen, ...starting }: Starting) {
   return <StartForm key={opening.count} isOpen={isOpen} {...starting} />;
 }
 
+/** What is said of an agent whose effort is config.toml's and went to the harness as it is. */
+const EFFORT_UNCHECKED =
+  "The effort from config.toml wasn't checked: the harness didn't say which ones the model takes.";
+
 /** The field a refusal is about; null for one about the start as a whole. */
 type About = "directory" | "name" | null;
 
@@ -102,9 +109,11 @@ interface Refused {
 /**
  * The field a refusal of `launch` is about, as near as the daemon's code tells: only a name taken
  * conflicts, and once the name is checked only the folder can be invalid, or a project that has
- * gone, which the refusal then says by name, under the folder. Or the preset or launcher, if one is asked for and has gone since it was read, so then it is said of the start as a whole.
+ * gone, which the refusal then says by name, under the folder. Where it names a preset or a launcher,
+ * which may have gone since it was read, or `hasEffort`, which its model may lack, it may be about
+ * that as well, so it is said of the start as a whole.
  */
-function aboutOf(error: unknown, launch: AgentLaunch): About {
+function aboutOf(error: unknown, launch: AgentLaunch, hasEffort: boolean): About {
   const { code } = refusalOf(error);
   // On another computer the folder is no field of this form's, and a session may be taken too.
   if (launch.remote !== undefined) {
@@ -112,7 +121,8 @@ function aboutOf(error: unknown, launch: AgentLaunch): About {
     return code === "conflict" && isOfName ? "name" : null;
   }
   if (code === "invalid_request") {
-    return launch.preset === undefined && launch.launcher === undefined ? "directory" : null;
+    const isOfOther = launch.preset !== undefined || launch.launcher !== undefined || hasEffort;
+    return isOfOther ? null : "directory";
   }
   return code === "conflict" && launch.name !== undefined ? "name" : null;
 }
@@ -138,11 +148,15 @@ function useStart({ onStarted, onGone, onLauncherChanged, onNotConnected }: Star
   const [refused, setRefused] = useState<Refused | null>(null);
   const launches = useKeyOf(() => actions.newKey());
   /** Says the agent of `id` started, by the name asked for, or else by the one it was given. */
-  const announce = async (id: string, asked: string | undefined) => {
+  const announce = async ({ id, effortUnchecked }: Launched, asked: string | undefined) => {
     const name = asked ?? (await actions.nameOf(id).catch(() => null));
-    show(<>Started {name === null ? "an agent" : <AgentLabel label={atName(name)} />}.</>);
+    show(
+      <>Started {name === null ? "an agent" : <AgentLabel label={atName(name)} />}.</>,
+      effortUnchecked ? { detail: EFFORT_UNCHECKED, timeout: LONG_MS } : {},
+    );
   };
-  const start = (launch: AgentLaunch) => {
+  /** Starts `launch`, which `hasEffort` when it or config.toml names one. */
+  const start = (launch: AgentLaunch, hasEffort: boolean) => {
     if (pending) return;
     const go = navigateFromHere();
     setPending(true);
@@ -150,13 +164,13 @@ function useStart({ onStarted, onGone, onLauncherChanged, onNotConnected }: Star
     // Without its size, so a try again from a window resized since is the same launch.
     const key = launches.keyOf(launch);
     actions.launch({ ...launch, ...lastRoom() }, key).then(
-      (id) => {
-        onStarted(() => go({ name: "agent", id }));
-        void announce(id, launch.name);
+      (launched) => {
+        onStarted(() => go({ name: "agent", id: launched.id }));
+        void announce(launched, launch.name);
       },
       (error: unknown) => {
         if (!mayBeDone(error)) launches.settle();
-        setRefused({ why: failureOf(error), about: aboutOf(error, launch) });
+        setRefused({ why: failureOf(error), about: aboutOf(error, launch, hasEffort) });
         const { code } = refusalOf(error);
         if (code === "not_found" && launch.session !== undefined) onGone();
         if (code === "launcher_changed") onLauncherChanged();
@@ -336,6 +350,13 @@ function StartForm({
   /** Each harness has conversations of its own in each folder, so one picked holds there alone. */
   const lister = `${harness} ${cwd}`;
   const continued = picked?.of === lister ? picked.conversation : null;
+  const isContinued = continued !== null;
+  const modelName = model && modelLabel(model, modelsOf(startWith, models));
+  const { offered, effort, dropped, pick } = useEffortChoice(
+    { startWith, model: model?.id ?? null, isContinued },
+    models,
+    modelName,
+  );
   const id = useId();
   const refusalFor = (about: About) =>
     refused !== null && refused.about === about ? refused.why : null;
@@ -377,27 +398,32 @@ function StartForm({
       ...(checkedName === null ? {} : { name: checkedName.name }),
     };
     if (remote?.launch) {
-      start({ ...asked, ...remote.launch });
+      start({ ...asked, ...remote.launch }, false);
       return;
     }
-    start({
+    const launch = {
       ...asked,
       ...(preset.key === PLAIN.key ? { instructions: "none" as const } : { preset: preset.key }),
       ...(model === null ? {} : { model: model.id }),
+      ...(effort === null ? {} : { effort }),
       ...(mode === null ? {} : { permissionMode: mode }),
       ...(continued === null ? {} : { session: continued.id }),
-    });
+    };
+    const own = isContinued ? null : ownEffort(startWith, model?.id ?? null);
+    start(launch, (effort ?? own) !== null);
   };
 
   const aboutHere = [
     preset.title,
-    model === null ? null : `model: ${modelLabel(model, modelsOf(startWith, models))}`,
+    modelName === null ? null : `model: ${modelName}`,
+    effort === null ? null : `effort: ${effort}`,
     mode === null ? null : `permissions: ${modeName(harness, mode)}`,
     continued === null ? null : "past conversation",
     isUnchosen ? "no project yet" : cwd || "no directory yet",
   ];
   const aboutRemote = remote && [
     remote.tab === "new" && remote.model,
+    remote.tab === "new" && remote.effort !== null && `effort: ${remote.effort}`,
     remote.tab === "new" ? remote.folder : (remote.session?.title ?? "no session yet"),
     isUnchosen && "no project yet",
   ];
@@ -422,10 +448,15 @@ function StartForm({
             <p className="start-agent-wait" role="status">
               {pending
                 ? waitOf(projects, startWith)
-                : remote === null &&
-                  [droppedMode(harness, pickedMode), droppedModel(startWith, pickedModel, models)]
-                    .filter(Boolean)
-                    .join(" ")}
+                : remote === null
+                  ? [
+                      droppedMode(harness, pickedMode),
+                      droppedModel(startWith, pickedModel, models),
+                      dropped,
+                    ]
+                      .filter(Boolean)
+                      .join(" ")
+                  : remote.dropped}
             </p>
           </div>
           <Button
@@ -567,6 +598,12 @@ function StartForm({
             onModel={(chosen) => {
               forgetRefusal();
               setPickedModel(chosen === null ? null : { of: startWith, model: chosen });
+            }}
+            offered={offered}
+            effort={effort}
+            onEffort={(chosen) => {
+              forgetRefusal();
+              pick(chosen);
             }}
             onMode={setPickedMode}
             onContinue={(conversation) =>

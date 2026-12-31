@@ -9,6 +9,7 @@ import {
 } from "../../subjects/conversations.ts";
 import { since } from "../fleet/line.ts";
 import { failureOf } from "../../subjects/refusal.ts";
+import { EffortField, type EffortFieldProps } from "./EffortField.tsx";
 import { showWhole } from "./fields.tsx";
 import { ModelField, type ModelFieldProps } from "./ModelField.tsx";
 import { harnessName } from "../agent/agent.ts";
@@ -120,7 +121,10 @@ function ConversationField(props: ConversationFieldProps) {
 }
 
 interface MoreFieldProps
-  extends Omit<ConversationFieldProps, "harness">, Omit<ModelFieldProps, "isContinued"> {
+  extends
+    Omit<ConversationFieldProps, "harness">,
+    Omit<ModelFieldProps, "isContinued" | "hasEffort">,
+    Pick<EffortFieldProps, "offered" | "effort" | "onEffort"> {
   /** How many conversations picked had gone when a start named them: each has the last read again. */
   readonly gone: number;
   /** The mode chosen, or null to name none, which leaves it to how the harness is set up. */
@@ -136,14 +140,20 @@ export function MoreField({
   models,
   model,
   onModel,
+  offered,
+  effort,
+  onEffort,
   gone,
   ...conversation
 }: MoreFieldProps) {
-  const { harness } = startWith;
+  const { harness, launcher } = startWith;
   const { isDisabled } = conversation;
+  const isContinued = conversation.continued !== null;
   const [isOpen, setIsOpen] = useState(false);
   const id = useId();
   const continues = canContinue(harness);
+  // opencode takes an effort only with some models, and a launcher's say none: neither is promised.
+  const start = launcher === null && harness !== "opencode" ? "model, effort" : "model";
   return (
     <div className="start-agent-more">
       {/* Its words say what it does next, so it has no state to read out against them. */}
@@ -153,8 +163,8 @@ export function MoreField({
         {...(isOpen
           ? {
               "aria-label": continues
-                ? "Fewer options: hide model, permissions and past conversation"
-                : "Fewer options: hide model and permissions",
+                ? `Fewer options: hide ${start}, permissions and past conversation`
+                : `Fewer options: hide ${start} and permissions`,
             }
           : {})}
         onPress={() => setIsOpen((open) => !open)}
@@ -162,8 +172,8 @@ export function MoreField({
         {isOpen
           ? "Fewer options"
           : continues
-            ? "More: model, permissions, past conversation"
-            : "More: model, permissions"}
+            ? `More: ${start}, permissions, past conversation`
+            : `More: ${start}, permissions`}
       </Button>
       {isOpen && (
         <div ref={showWhole} className="start-agent-options">
@@ -171,9 +181,19 @@ export function MoreField({
             startWith={startWith}
             models={models}
             model={model}
-            isContinued={conversation.continued !== null}
+            isContinued={isContinued}
+            hasEffort={offered !== null && offered.efforts.length > 0}
             isDisabled={isDisabled}
             onModel={onModel}
+          />
+          <EffortField
+            startWith={startWith}
+            model={model?.id ?? null}
+            offered={offered}
+            effort={effort}
+            isContinued={isContinued}
+            isDisabled={isDisabled}
+            onEffort={onEffort}
           />
           <div className="start-agent-field">
             <span aria-hidden="true" className="start-agent-label">

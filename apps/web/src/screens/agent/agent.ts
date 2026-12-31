@@ -130,6 +130,15 @@ export function openTerminal(card: ReadAgent["card"]): { id: string; generation:
 export const waitsOn = (activity: Activity | null | undefined): string | null =>
   activity?.value === "waiting_input" ? (activity.detail ?? null) : null;
 
+/**
+ * The effort an agent runs at. A harness that says its model says the effort with it, or none on a
+ * model that takes none, so its launch's counts only before that.
+ */
+export const effortOf = (
+  card: Pick<ReadAgent["card"], "effort">,
+  usage: NonNullable<ReadAgent["live"]>["usage"] | undefined,
+): string | null => (usage?.model === undefined ? card.effort : (usage.effort ?? null));
+
 /** Why the computer a running agent works on can't be reached; null for one here, or while it can. */
 export const awayFrom = (
   { state, remote }: Pick<ReadAgent["card"], "state" | "remote">,

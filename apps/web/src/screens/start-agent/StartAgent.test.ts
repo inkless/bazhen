@@ -341,6 +341,26 @@ const pickHarness = (name: string) => chooseOf("Start with", name);
 const chooseWorker = () =>
   act(() => document.querySelector<HTMLElement>('input[value="worker"]')?.click());
 
+const EFFORTS = [
+  { id: "opus", name: "Opus", description: null, efforts: ["low", "high", "max"] },
+  { id: "sonnet", name: "Sonnet", description: null, efforts: ["low", "high"] },
+  { id: "haiku", name: "Haiku", description: null },
+];
+const pickEffort = (name: string) => chooseOf("Effort", name);
+
+/** Draws the page where the models take efforts, and config.toml names `own` for Claude Code. */
+const openEfforts = (reply: () => unknown = () => STARTED, own?: object) =>
+  open(
+    reply,
+    () => ({ sessions: [PAST], models: EFFORTS }),
+    undefined,
+    () => ({
+      launchers: [listedLauncher()],
+      harnesses: own === undefined ? [] : [{ harness: "claude-code", models: [], ...own }],
+      problem: null,
+    }),
+  );
+
 describe("reading what presets say from the start form", () => {
   it("goes to every preset's text for Plain, and to the chosen one's for any other", async () => {
     open(noAnswer);
@@ -1407,5 +1427,117 @@ describe("StartAgent", () => {
     const closed = dialogs();
     await press("Again");
     expect([closed, field("Directory")?.value]).toEqual([0, ""]);
+  });
+});
+
+describe("the effort in the start form", () => {
+  it("starts at the effort picked, folded or not, and says it by Start", async () => {
+    const { launches } = openEfforts();
+    type("Directory", "~/src/lark");
+    await press("More");
+    await pickModel("Opus");
+    await pickEffort("max");
+    await press("Fewer options");
+    const said = summary();
+    await press("Start");
+    expect([said, launches().map((l) => l.body)]).toEqual([
+      expect.stringContaining("Plain · model: Opus · effort: max ·"),
+      [expect.objectContaining({ model: "opus", effort: "max" })],
+    ]);
+  });
+
+  it("names no effort where none is picked", async () => {
+    const { launches } = openEfforts();
+    type("Directory", "~/src/lark");
+    await press("More");
+    const shown = selectButton("Effort")?.textContent;
+    await press("Start");
+    expect([shown, launches().map((l) => "effort" in l.body)]).toEqual([
+      "Effort: Default",
+      [false],
+    ]);
+  });
+
+  it("drops an effort the model picked next lacks, says so, and has it again on one with it", async () => {
+    const { launches } = openEfforts(() => refused("unavailable", "busy"));
+    type("Directory", "~/src/lark");
+    await press("More");
+    await pickModel("Opus");
+    await pickEffort("max");
+    const said = [];
+    for (const model of ["Sonnet", "Haiku", "Default", "Opus"]) {
+      await pickModel(model);
+      said.push([selectButton("Effort")?.textContent, notice()]);
+      await press("Start");
+    }
+    expect([said, launches().map((l) => Reflect.get(l.body, "effort"))]).toEqual([
+      [
+        ["Effort: Default", "Sonnet has no effort “max”, so the effort is Default."],
+        [undefined, "Haiku takes no effort, so “max” isn't used."],
+        [
+          "Effort: Default",
+          "Not every model of Claude Code has the effort “max”, so the effort is Default.",
+        ],
+        ["Effort: max", ""],
+      ],
+      [undefined, undefined, undefined, "max"],
+    ]);
+  });
+
+  it("keeps an effort for what it was picked for, and says so of a harness and of a launcher", async () => {
+    const { launches } = openEfforts();
+    await settled();
+    type("Directory", "~/src/lark");
+    await press("More");
+    await pickEffort("high");
+    await pickHarness("Codex");
+    const said = [selectButton("Effort")?.textContent, notice()];
+    await pickHarness("claude-gateway");
+    said.push(selectButton("Effort")?.textContent, notice());
+    await press("Start");
+    expect([said, launches().map((l) => "effort" in l.body)]).toEqual([
+      [
+        "Effort: Default",
+        "“high” is Claude Code's, so the effort is Default.",
+        undefined,
+        "“high” is Claude Code's, so the effort is Default.",
+      ],
+      [false],
+    ]);
+  });
+
+  it("says a refusal of the start as a whole where it may be of the effort, picked or config.toml's", async () => {
+    const why = "claude-code's opus has no effort high: it takes low";
+    const said = [];
+    for (const [own, picked] of [
+      [undefined, "high"],
+      [{ effort: "high" }, "Default"],
+    ] as const) {
+      openEfforts(() => refused("invalid_request", why), own);
+      await settled();
+      type("Directory", "~/src/lark");
+      await press("More");
+      await pickEffort(picked);
+      await press("Start");
+      said.push([wrong("Directory"), alerts()]);
+      unmount();
+    }
+    expect(said).toEqual([
+      [["false", null], [why]],
+      [["false", null], [why]],
+    ]);
+  });
+
+  it("says once started that config.toml's effort wasn't checked, where the answer says so", async () => {
+    const said = [];
+    for (const answer of [STARTED, { ...STARTED, effort: "high", effortUnchecked: true }]) {
+      openEfforts(() => answer, { effort: "high" });
+      type("Directory", "~/src/lark");
+      type("Name", "wren");
+      await press("Start");
+      said.push(document.querySelector(".toast")?.textContent.includes("wasn't checked"));
+      unmount();
+    }
+    expect(said).toEqual([false, true]);
   });
 });

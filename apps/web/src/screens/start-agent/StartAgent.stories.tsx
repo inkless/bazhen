@@ -30,8 +30,19 @@ const PRESETS = presetsAnswer([
 
 const MODELS = {
   models: [
-    { id: "opus", name: "Opus", description: "For complex work" },
-    { id: "sonnet", name: "Sonnet", description: "For everyday tasks" },
+    {
+      id: "opus",
+      name: "Opus",
+      description: "For complex work",
+      efforts: ["low", "medium", "high", "xhigh", "max"],
+    },
+    {
+      id: "sonnet",
+      name: "Sonnet",
+      description: "For everyday tasks",
+      efforts: ["low", "medium", "high"],
+    },
+    { id: "haiku", name: "Haiku", description: "For quick answers" },
   ],
 };
 
@@ -423,6 +434,26 @@ export const ConnectFailed = () => (
 export const Opencode = () => (
   <Pressed selectors={`.start-agent-more > button, ${picks(3)}`}>
     <Opened />
+  </Pressed>
+);
+
+/** What opens the list of More's field `n`, the model's or the effort's, and picks its row `row`. */
+const picksIn = (n: number, row: number) =>
+  `.start-agent-options > :nth-child(${n}) button, .select-item:nth-child(${row})`;
+
+/** With an effort picked for the model picked, which has more than the others. */
+export const Effort = () => (
+  <Pressed selectors={`.start-agent-more > button, ${picksIn(1, 2)}, ${picksIn(2, 6)}`}>
+    <Opened serve={serveFolders} />
+  </Pressed>
+);
+
+/** With an effort picked that the model picked since lacks. */
+export const EffortDropped = () => (
+  <Pressed
+    selectors={`.start-agent-more > button, ${picksIn(1, 2)}, ${picksIn(2, 6)}, ${picksIn(1, 3)}`}
+  >
+    <Opened serve={serveFolders} />
   </Pressed>
 );
 

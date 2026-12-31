@@ -31,6 +31,7 @@ async function draw(
   found: OfferedModels,
   isContinued = false,
   startWith: StartWith = CLAUDE_CODE,
+  hasEffort = false,
 ) {
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
@@ -40,6 +41,7 @@ async function draw(
     models: { of: () => found, ask: (harness) => asked.push(harness) },
     model,
     isContinued,
+    hasEffort,
     isDisabled: false,
     onModel: () => undefined,
   });
@@ -126,6 +128,16 @@ describe("ModelField", () => {
       "Default leaves the model to Claude Code, which may keep the conversation's own.",
       "Default is the model that Codex's own settings pick.",
     ]);
+  });
+
+  it("leaves config.toml's effort to the effort's own field, where there is one", async () => {
+    const said = [];
+    for (const own of [{ model: "big[1m]", effort: "high" }, { effort: "high" }]) {
+      const harnesses = [{ harness: "claude-code" as const, models: [], ...own }];
+      const [claude] = startsWith(read({ harnesses }));
+      said.push((await draw(null, listing(OPUS), false, claude, true)).says);
+    }
+    expect(said).toEqual(["Default is big[1m], as config.toml says for Claude Code.", BY_DEFAULT]);
   });
 
   it("offers a launcher's own models, asking no harness, and leaves Default to the launcher", async () => {
