@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use super::Lines;
 use bazhen_agents::agents_shared::AgentsShared;
+use bazhen_protocol::daemon::HealthResponse;
 
 /// What the routes and the lines to other computers read, and nothing of the daemon's above them.
 #[derive(Debug, Clone)]
@@ -16,8 +17,8 @@ pub struct AwayShared {
     pub lines: Lines,
     /// This machine's name, as the state names its environment's host.
     pub host: Arc<str>,
-    /// Which Bazhen this is, as the other computer is told.
-    pub version: Arc<str>,
+    /// What the daemon says of itself, so that another computer is told the version health says.
+    pub health: Arc<HealthResponse>,
     /// How long the close of a line another computer dialled may take to go out.
     pub closes_within: Duration,
 }

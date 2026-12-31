@@ -443,7 +443,7 @@ impl<'a> Talk<'a> {
                 daemon_id: me.clone(),
                 name,
                 host: shared.host.to_string(),
-                version: shared.version.to_string(),
+                version: shared.health.app_version.clone(),
             }),
             ..MailLine::new()
         };

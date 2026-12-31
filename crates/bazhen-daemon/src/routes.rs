@@ -57,7 +57,6 @@ pub(crate) struct Shared {
     /// What the messages between computers share, and the agents under them, which is lent as if it
     /// were this one's own.
     pub(crate) for_away: AwayShared,
-    pub(crate) health: Arc<HealthResponse>,
     pub(crate) heartbeat: Heartbeat,
     /// The live pairing code, and the streams paired devices hold.
     pub(crate) pairing: Pairing,
@@ -130,25 +129,24 @@ impl axum::extract::FromRef<Shared> for AgentsShared {
 impl Shared {
     pub(crate) fn new(protocol_id: &str, stop: Stop, store: Writer) -> Self {
         Self {
-            health: Arc::new(HealthResponse {
-                status: HealthStatus::Ok,
-                app_version: env!("CARGO_PKG_VERSION").to_owned(),
-                protocol_id: protocol_id.to_owned(),
-                v: Some(REMOTE_VERSION),
-                // Each runtime reports here once this daemon runs one.
-                runtimes: Vec::new(),
-                page: None,
-                daemon_id: store.host().cloned(),
-                // Each read as it is asked.
-                computer_name: None,
-                build: None,
-                store: None,
-            }),
             for_away: AwayShared {
+                health: Arc::new(HealthResponse {
+                    status: HealthStatus::Ok,
+                    app_version: env!("CARGO_PKG_VERSION").to_owned(),
+                    protocol_id: protocol_id.to_owned(),
+                    v: Some(REMOTE_VERSION),
+                    // Each runtime reports here once this daemon runs one.
+                    runtimes: Vec::new(),
+                    page: None,
+                    daemon_id: store.host().cloned(),
+                    // Each read as it is asked.
+                    computer_name: None,
+                    build: None,
+                    store: None,
+                }),
                 for_agents: AgentsShared::new(stop, store),
                 lines: crate::away::Lines::default(),
                 host: Arc::from(hostname()),
-                version: Arc::from(env!("CARGO_PKG_VERSION")),
                 closes_within: HEARTBEAT.close_within(),
             },
             heartbeat: HEARTBEAT,
@@ -999,6 +997,27 @@ mod tests {
         let answer = send(router(shared), request("GET", "/v1/state", headers));
         thread.finish();
         answer
+    }
+
+    #[test]
+    fn tells_another_computer_the_version_health_says() {
+        use crate::testing::away::Far as _;
+
+        let runs = "0.1.0-dev+abc";
+        let mut computer = bazhen_away::testing::Computer::try_named("pc").unwrap();
+        let (stop, store) = (computer.shared.stop.clone(), computer.shared.store.clone());
+        let mut daemon = Shared::new("f".repeat(64).as_str(), stop, store).with_version(runs);
+        daemon.for_away.for_agents = computer.shared.for_agents.clone();
+        computer.shared = daemon.for_away.clone();
+        let side = bazhen_away::line::Side::dialled();
+        let (serving, mut far) = bazhen_away::testing::ByHand::of(&computer, side);
+        let (_, first) = crate::testing::runtime()
+            .block_on(async { tokio::join!(serving, async move { far.hear().await }) });
+        let told = first.greeting.unwrap().version;
+        assert_eq!(
+            (told.as_str(), daemon.health.app_version.as_str()),
+            (runs, runs)
+        );
     }
 
     #[test]

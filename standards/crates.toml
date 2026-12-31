@@ -632,7 +632,7 @@ bazhen-away.deps = [
   "tokio",
 ]
 bazhen-away.taken_by = ["bazhen-daemon"]
-bazhen-away.never = "which computer may be connected, who may turn that on, or who called: it goes by what the human connected and by the caller it is told, makes no caller itself, and pairs no device"
+bazhen-away.never = "which computer it may dial, who may turn that on, who may dial in, or who called: it dials what the human connected, takes the lines the daemon let through and goes by the caller it is told, makes no caller itself, and pairs no device"
 bazhen-answers.deps = ["axum", "bazhen-protocol"]
 bazhen-answers.taken_by = [
   "bazhen-access",

@@ -5,6 +5,7 @@
 
 mod dial;
 mod dials;
+// Public for the daemon's tests, which name its two types: what serves a line stays in here.
 pub mod line;
 mod list;
 mod mail_route;

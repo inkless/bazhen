@@ -8,6 +8,7 @@ use axum::body::Bytes;
 use axum::extract::State;
 use bazhen_agents::testing::{Daemon, Promised, TempDir, pull};
 use bazhen_answers::PathId;
+use bazhen_protocol::daemon::{HealthResponse, HealthStatus};
 use bazhen_protocol::ids::{AgentId, HostId, MessageId};
 use bazhen_protocol::mail::MessageSender;
 use bazhen_protocol::names::ComputerName;
@@ -37,12 +38,28 @@ impl std::ops::Deref for Computer {
     }
 }
 
+/// What a daemon of version 1 says of itself.
+fn health() -> HealthResponse {
+    HealthResponse {
+        status: HealthStatus::Ok,
+        app_version: "1".to_owned(),
+        protocol_id: String::new(),
+        v: None,
+        runtimes: Vec::new(),
+        page: None,
+        daemon_id: None,
+        computer_name: None,
+        build: None,
+        store: None,
+    }
+}
+
 fn over(agents: &Daemon, host: Arc<str>) -> AwayShared {
     AwayShared {
         for_agents: agents.shared.clone(),
         lines: Lines::default(),
         host,
-        version: Arc::from("1"),
+        health: Arc::new(health()),
         closes_within: Duration::from_secs(135),
     }
 }

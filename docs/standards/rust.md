@@ -180,8 +180,8 @@ The crates this gives, by what builds them:
   agents and what serves them: how one is launched, watched, started again and closed, its hooks,
   mail and channel, the worktree it works in, and what waits for the human. It is told who called a
   route, and never decides who may. `bazhen-away`, the messages between the agents of two computers:
-  the lines to other computers, dialled over ssh or taken, and what is said on them. It goes by what
-  the human connected, and never decides that a computer is.
+  the lines to other computers, dialled over ssh or taken, and what is said on them. It dials only
+  what the human connected, and lets one that dials in, past the socket's own guard, in by its name.
   `bazhen-core`, what Bazhen decides about agents, mail, tasks and presets,
   without I/O. `bazhen-store`, the home's SQLite database and the thread that writes it. `bazhen-harness`, the harness adapters,
   one crate until their dependencies differ. `bazhen-runtime-holder`, the daemon's side of its
