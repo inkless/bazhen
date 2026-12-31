@@ -126,7 +126,10 @@ export function pageFinder(window: Window) {
   };
 
   const open = () => {
-    if (offered === null) return;
+    if (offered === null) {
+      console.error("The bar that finds words didn't open: no document is offered to it.");
+      return;
+    }
     const root = document.getElementById("root");
     if (behindModal(root)) {
       onceFree(root, open);

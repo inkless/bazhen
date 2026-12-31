@@ -12,6 +12,7 @@ COUNTED_KILLS_TARGETS = ["test-falsify", "test-falsify-base", "test-mutants-hold
 "apps/electron/src/window.ts" = "tests/desktop/window.spec.ts"
 "apps/electron/src/page.ts" = "tests/desktop/window.spec.ts"
 "apps/electron/src/find-in-page.ts" = "tests/desktop/find.spec.ts"
+"apps/electron/src/pane.ts" = "tests/desktop/find.spec.ts"
 "apps/electron/src/other.ts" = "tests/desktop/computers.spec.ts"
 "apps/electron/src/own-view.ts" = "tests/desktop/computers.spec.ts"
 "apps/electron/src/app-id.ts" = "apps/electron/src/install/mac.medium.test.ts"

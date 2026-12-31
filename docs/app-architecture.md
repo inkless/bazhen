@@ -374,10 +374,13 @@ list of computers:
   zooms where it gets no answer.
 - **Finding words in a page** is Chromium's own search (`findInPage`), as it alone reads the closed
   frame a web page of the notebook is in. The order of its steps is `finding.ts`, what is drawn
-  `find-bar.ts`, and `find-in-page.ts` joins them to a page. Three things were tried and can't be seen
+  `find-bar.ts`, and `find-in-page.ts` joins them to a page. Four things were tried and can't be seen
   from the code:
   - The bar is a view of the app's own over the page's. In a field of the page letters were lost, as
     each search moves the focus there.
+  - It is no child of the page's `WebContentsView`: Electron puts that under the page, where it finds and
+    has the keyboard, and nobody sees it. Both are children of a plain view, the page's pane (`pane.ts`).
+    So a test of the bar looks at the screen (`barInSight` in `tests/desktop/desktop.ts`).
   - Chromium counts the whole window, the list of agents too. For the moment of a search the page has
     all but the document `inert`, which is a few milliseconds. The page takes that off by itself too, after
     2.5 s, should the app never say that it is done.
@@ -386,9 +389,10 @@ list of computers:
     in one go never has that wait, and a word of three letters or less has it once.
 - The page gets no way to the app for it. Main leaves a promise in the page, by the event `bazhen-find`,
   that the page answers once with where the bar goes, and then leaves the next. The bar stays within the
-  page's own view, and opens and takes the keyboard only where the person is in that page. Keys without
-  Ctrl, Alt or ⌘ stay the bar's. The page's half is `shell/find-in-page.ts`; a screen that shows a document
-  calls `useFindable`.
+  page's own view, and opens and takes the keyboard only where the person is in that page. Where it
+  doesn't open, the app says why on its standard error, once for each page. Keys without Ctrl, Alt or ⌘
+  stay the bar's. The page's half is `shell/find-in-page.ts`; a screen that shows a document calls
+  `useFindable`.
 - **Who has the keyboard** while the bar is open is one place's to know on each side, and the rest asks
   there: `bar-keyboard.ts` in the app, which also keeps a key the bar took from the page until it is let
   go, and `shell/find-focus.ts` in the page, which gives the focus back to what had it.

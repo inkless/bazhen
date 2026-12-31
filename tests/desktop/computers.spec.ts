@@ -79,10 +79,13 @@ const homePage = (running: Desktop) => bridged(running, true);
 /** Whether the window shows `page`. Asked of the window, as Playwright has every page say it is seen. */
 const isSeen = ({ app }: Desktop, page: Page) =>
   app.evaluate(({ BaseWindow, WebContentsView }, url) => {
-    const views = BaseWindow.getAllWindows()[0]?.contentView.children ?? [];
-    return views.some(
-      (view) =>
-        view instanceof WebContentsView && view.webContents.getURL() === url && view.getVisible(),
+    const panes = BaseWindow.getAllWindows()[0]?.contentView.children ?? [];
+    return panes.some(
+      (pane) =>
+        pane.getVisible() &&
+        pane.children.some(
+          (view) => view instanceof WebContentsView && view.webContents.getURL() === url,
+        ),
     );
   }, page.url());
 

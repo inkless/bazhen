@@ -4,7 +4,7 @@ import { join } from "node:path";
 import {
   BaseWindow,
   Menu,
-  type WebContentsView,
+  type WebContents,
   app,
   dialog,
   nativeTheme,
@@ -22,6 +22,7 @@ import { type Other, openOther } from "./other.ts";
 import { askedBy } from "./own-page.ts";
 import { type OwnView, ownView } from "./own-view.ts";
 import { type Here, openHome } from "./page.ts";
+import type { Pane } from "./pane.ts";
 import { keyOf, placeOf } from "./places.ts";
 import type { Picked } from "./platform.ts";
 import { type Pushes, pushes } from "./pushes.ts";
@@ -153,24 +154,24 @@ export function openWindow(here: Here): Opened {
       remove: (id) => forget(id),
     },
   );
-  const homeView = homePage.view;
+  const homePane = homePage.pane;
   // Made as it is first needed: with this computer alone the window has its page and no more.
   let strip: OwnView | null = null;
 
-  /** The page in sight, and the view it is in. */
-  const seen = (): WebContentsView | null =>
-    shown === HOME ? homeView : (seats.get(shown)?.other?.view() ?? null);
+  /** The page in sight, in its pane. */
+  const seen = (): Pane | null =>
+    shown === HOME ? homePane : (seats.get(shown)?.other?.pane() ?? null);
   const fit = () => {
     const { width, height } = contentView.getBounds();
     const left = seats.size === 0 ? 0 : Math.min(STRIP_WIDTH, width);
     strip?.view.setBounds({ x: 0, y: 0, width: left, height });
     const rest = { x: left, y: 0, width: width - left, height };
-    for (const view of pages()) view.setBounds(rest);
+    for (const { view } of pages()) view.setBounds(rest);
   };
-  /** Every view that takes the place beside the strip. */
-  const pages = () => [homeView, ...others().map(({ view }) => view())];
+  /** Every page that takes the place beside the strip. */
+  const pages = () => [homePane, ...others().map(({ pane }) => pane())];
   /** Those that aren't shown. */
-  const hidden = () => pages().filter((view) => view !== seen());
+  const hidden = () => pages().filter((pane) => pane !== seen());
   const others = () => [...seats.values()].flatMap(({ other }) => (other === null ? [] : [other]));
 
   const paint = () => {
@@ -178,7 +179,7 @@ export function openWindow(here: Here): Opened {
     const seat = seats.get(shown);
     const colour = seat === undefined ? homeGround : (seat.ground ?? LOOK[scheme()].bg);
     window.setBackgroundColor(colour);
-    for (const view of pages()) view.setBackgroundColor(colour);
+    for (const pane of pages()) pane.paint(colour);
     strip?.view.setBackgroundColor(colour);
     strip?.style(onGround(colour));
   };
@@ -270,10 +271,10 @@ export function openWindow(here: Here): Opened {
       for (const { webContents } of hidden()) void attend(webContents, isThere);
     },
   );
-  /** Has the page in `view` hear it as it is loaded too, if it isn't shown. */
-  const tellOnceLoaded = (view: WebContentsView) => {
-    view.webContents.on("did-finish-load", () => {
-      if (sits.isThere() && view !== seen()) void attend(view.webContents, true);
+  /** Has the page in `pane` hear it as it is loaded too, if it isn't shown. */
+  const tellOnceLoaded = (pane: Pane) => {
+    pane.webContents.on("did-finish-load", () => {
+      if (sits.isThere() && pane !== seen()) void attend(pane.webContents, true);
     });
   };
   /** Has exactly one page in sight, and all else follow it. */
@@ -283,8 +284,8 @@ export function openWindow(here: Here): Opened {
     // Before it is hidden, so that it is never out of sight for its Bazhen.
     if (sits.isThere()) for (const { webContents } of hidden()) void attend(webContents, true);
     strip?.view.setVisible(seats.size > 0);
-    homeView.setVisible(at === homeView);
-    for (const other of others()) other.show(other.view() === at);
+    homePane.view.setVisible(at === homePane);
+    for (const other of others()) other.show(other.pane() === at);
     fit();
     draw();
     paint();
@@ -320,8 +321,8 @@ export function openWindow(here: Here): Opened {
     raise(window);
     aim();
   };
-  /** Takes the keys of the strip's places in `view`, before what is in it gets them. */
-  const takeKeys = ({ webContents }: WebContentsView) => {
+  /** Takes the keys of the strip's places in `webContents`, before what is in it gets them. */
+  const takeKeys = (webContents: WebContents) => {
     webContents.on("before-input-event", (event, press) => {
       const place = placeOf(press, MAC);
       if (place === null || seats.size === 0) return;
@@ -341,7 +342,7 @@ export function openWindow(here: Here): Opened {
     void homePage.endMessages(id);
     recount();
     if (seat.other !== null) {
-      contentView.removeChildView(seat.other.view());
+      contentView.removeChildView(seat.other.pane().view);
       void seat.other.forget();
     }
     if (shown === id) show(HOME);
@@ -349,11 +350,11 @@ export function openWindow(here: Here): Opened {
   };
   /** Puts the page of `id` in the window, in sight if that is the one shown. */
   const place = (id: string, other: Other) => {
-    const view = other.view();
-    contentView.addChildView(view);
-    takeKeys(view);
-    tellOnceLoaded(view);
-    view.webContents.on("input-event", (_event, { type }) => {
+    const pane = other.pane();
+    contentView.addChildView(pane.view);
+    takeKeys(pane.webContents);
+    tellOnceLoaded(pane);
+    pane.webContents.on("input-event", (_event, { type }) => {
       if (shown === id && (type === "mouseDown" || type === "gestureTap")) isPushed = false;
     });
     settle();
@@ -408,7 +409,7 @@ export function openWindow(here: Here): Opened {
         },
         moved(from) {
           if (made.other === null || !isCurrent()) return;
-          contentView.removeChildView(from);
+          contentView.removeChildView(from.view);
           place(id, made.other);
         },
         asked({ what }) {
@@ -441,7 +442,7 @@ export function openWindow(here: Here): Opened {
   const reseat = (old: Seat, kept: Kept) => {
     old.isGone = true;
     if (old.other !== null) {
-      contentView.removeChildView(old.other.view());
+      contentView.removeChildView(old.other.pane().view);
       old.other.close();
     }
     computers.keep(kept);
@@ -589,7 +590,7 @@ export function openWindow(here: Here): Opened {
         aim();
       }
     });
-    takeKeys(made.view);
+    takeKeys(made.view.webContents);
     contentView.addChildView(made.view);
     return made;
   };
@@ -616,9 +617,9 @@ export function openWindow(here: Here): Opened {
   };
 
   const { contentView } = window;
-  contentView.addChildView(homeView);
-  takeKeys(homeView);
-  tellOnceLoaded(homeView);
+  contentView.addChildView(homePane.view);
+  takeKeys(homePane.webContents);
+  tellOnceLoaded(homePane);
   contentView.on("bounds-changed", fit);
   for (const kept of computers.all()) seat(kept);
   settle();
@@ -637,7 +638,7 @@ export function openWindow(here: Here): Opened {
   window.on("closed", () => {
     clearInterval(looking);
     // Electron leaves the page of a view running when its window goes.
-    homeView.webContents.close();
+    homePane.webContents.close();
     strip?.view.webContents.close();
     for (const other of others()) other.close();
     world.close();

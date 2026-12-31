@@ -1,4 +1,4 @@
-import { type Rectangle, type WebContentsView, nativeTheme } from "electron";
+import { type Rectangle, nativeTheme } from "electron";
 import { barKeyboard } from "./bar-keyboard.ts";
 import {
   type BarAsk,
@@ -14,6 +14,7 @@ import {
 } from "./find-bar.ts";
 import { finding } from "./finding.ts";
 import { type OwnView, ownView } from "./own-view.ts";
+import type { Pane } from "./pane.ts";
 
 /**
  * Finds words in the document that a page shows, as a browser would: Chromium searches, and a bar
@@ -21,7 +22,7 @@ import { type OwnView, ownView } from "./own-view.ts";
  *
  * - Chromium's own search, as it alone reads the closed frame a web page of the notebook is in.
  * - The bar is a view of the app's own: a search moves the focus in the page it is made in, and a
- *   field there lost letters typed meanwhile. As a child of the page's view it moves, hides and goes
+ *   field there lost letters typed meanwhile. Over the page in its pane, it moves, hides and goes
  *   with it.
  * - Chromium counts the whole window. For the moment of a search the page has all but the document
  *   `inert`, which keeps it out.
@@ -38,14 +39,21 @@ const HEARS_AGAIN_MS = 50;
 
 type Asked = { is: "look" | "looked" | "left" } | { is: "done"; hadKeyboard: boolean };
 
-export function findInPage(view: WebContentsView) {
-  const page = view.webContents;
+export function findInPage(pane: Pane) {
+  const page = pane.webContents;
   /** Made as it is first needed, and kept for the page's next search, with the words in it. */
   let bar: OwnView | null = null;
   let isOpen = false;
   let colour: string | null = null;
   /** Which page in the view main listens to. */
   let turn = 0;
+  /** What was said of that page already: it may ask without end. */
+  const said = new Set<string>();
+  const complain = (why: string) => {
+    if (said.has(why)) return;
+    said.add(why);
+    console.error(`bazhen: the bar that finds words in a page didn't open: ${why}`);
+  };
 
   const ask = async (asked: Asked): Promise<unknown> =>
     page.isDestroyed()
@@ -80,7 +88,7 @@ export function findInPage(view: WebContentsView) {
     if (isOpen) {
       isOpen = false;
       search.ended();
-      if (bar !== null) view.removeChildView(bar.view);
+      if (bar !== null) pane.uncover(bar.view);
     } else if (!letsGo) return;
     tell({ is: "done", hadKeyboard });
   };
@@ -136,7 +144,7 @@ export function findInPage(view: WebContentsView) {
   const open = (place: Rectangle) => {
     bar ??= made();
     put(place);
-    if (!isOpen) view.addChildView(bar.view);
+    if (!isOpen) pane.cover(bar.view);
     isOpen = true;
     keyboard.open(bar.view.webContents);
     bar.run(focuses(true));
@@ -145,11 +153,15 @@ export function findInPage(view: WebContentsView) {
   /** Does what the page told, where the person is in it or in its bar. */
   const hear = (told: unknown) => {
     if (typeof told !== "object" || told === null || !("is" in told)) return;
-    const place = placeIn(told, view.getBounds(), page.getZoomFactor());
+    const place = placeIn(told, pane.view.getBounds(), page.getZoomFactor());
     switch (told.is) {
       case "open":
-        if (place !== null && keyboard.isHere()) open(place);
-        else close(true);
+        if (place !== null && keyboard.isHere()) {
+          open(place);
+          break;
+        }
+        complain(place === null ? "the page gave no place for it" : "the person isn't in the page");
+        close(true);
         break;
       case "moved":
         if (isOpen && place !== null) put(place);
@@ -161,19 +173,26 @@ export function findInPage(view: WebContentsView) {
     }
   };
   const listen = async (at: number) => {
+    let told: unknown;
     try {
-      const told: unknown = await page.mainFrame.executeJavaScript(WAIT);
-      if (at !== turn || page.isDestroyed()) return;
-      hear(told);
-      setTimeout(() => {
-        if (at === turn && !page.isDestroyed()) void listen(at);
-      }, HEARS_AGAIN_MS);
+      told = await page.mainFrame.executeJavaScript(WAIT);
     } catch {
       // The page went, and the one after it is listened to as it comes.
+      return;
     }
+    if (at !== turn || page.isDestroyed()) return;
+    try {
+      hear(told);
+    } catch (error) {
+      complain(String(error));
+    }
+    setTimeout(() => {
+      if (at === turn && !page.isDestroyed()) void listen(at);
+    }, HEARS_AGAIN_MS);
   };
   page.on("dom-ready", () => {
     turn += 1;
+    said.clear();
     void listen(turn);
   });
   page.on("did-navigate", () => close());

@@ -87,6 +87,17 @@ function page(width = 800) {
 const BEFORE = ["aside"];
 
 describe("a page whose words are searched", () => {
+  it("says so where it is asked for the bar with no document to search", () => {
+    const { finder, withdraw, told } = page();
+    const said = vi.spyOn(console, "error").mockReturnValue();
+    withdraw();
+    finder.open();
+    expect([told, said.mock.calls]).toEqual([
+      [],
+      [["The bar that finds words didn't open: no document is offered to it."]],
+    ]);
+  });
+
   it("has all but the document out of reach for a search, and lets back only what it took", () => {
     const { finder, apart } = page();
     const before = apart();
