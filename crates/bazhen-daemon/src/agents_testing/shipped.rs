@@ -3,8 +3,8 @@
 
 /// What an agent launched with no prompt of its own is told, short, as a daemon the work layer
 /// words it for tells it: the core's own tests can't build the work layer.
-pub(crate) fn told() -> crate::layer::Told {
-    crate::layer::Told::new(|labels| {
+pub(crate) fn told() -> crate::promised::Told {
+    crate::promised::Told::new(|labels| {
         let role = labels.iter().find(|(key, _)| key.as_str() == "role");
         role.map_or_else(
             || "fleet".to_owned(),
@@ -15,15 +15,15 @@ pub(crate) fn told() -> crate::layer::Told {
 
 /// The wording of one agent's message to another that the work layer ships, as a daemon given it
 /// by the work layer words it: the core's own tests can't build the work layer.
-pub(crate) fn mail() -> crate::layer::WordMail {
-    crate::layer::WordMail::new(|| crate::layer::MailWording::new(word))
+pub(crate) fn mail() -> crate::promised::WordMail {
+    crate::promised::WordMail::new(|| crate::promised::MailWording::new(word))
 }
 
 /// The shipped wording of one agent's message to another, as `mail` gives it.
-fn word(mail: &crate::layer::PeerMail<'_>) -> String {
+fn word(mail: &crate::promised::PeerMail<'_>) -> String {
     use bazhen_protocol::text::{literal, quote_note};
 
-    use crate::layer::PeerPlace;
+    use crate::promised::PeerPlace;
     let from = mail.from;
     let (place, to) = match mail.place {
         PeerPlace::Here { harness, cwd } => {

@@ -766,17 +766,12 @@ fn asks_through_the_launcher_and_the_model_the_config_names_once_a_person_starte
 fn shows_the_rules_it_answers_by_and_what_is_wrong_with_the_user_s() {
     let mut f = fixture();
     let shown = |f: &Fixture| {
-        let reader = f.shared.store.reader().unwrap();
-        let inputs = crate::views::Inputs::of(&f.shared);
-        let owner = bazhen_store::ViewerClass::Owner;
-        let args = serde_json::Map::new();
-        let view = crate::views::needs_you(reader.reads(), &inputs, &args, owner).unwrap();
-        let view = serde_json::to_value(&view).unwrap();
-        let fields = &view["fields"];
+        let own = f.shared.own.as_ref();
+        let (by, problem) = crate::approver::shown(own);
         (
-            fields["approverBy"].clone(),
-            fields["approverProblem"].clone(),
-            fields["approverHarness"].clone(),
+            json!(by),
+            json!(problem),
+            json!(own.map(|own| own.harness())),
         )
     };
     let states = runtime().block_on(async {
@@ -809,12 +804,8 @@ fn shows_the_rules_it_answers_by_and_what_is_wrong_with_the_user_s() {
 fn says_where_the_user_s_rules_go_under_their_home() {
     let mut f = fixture();
     let file = |f: &Fixture| {
-        let reader = f.shared.store.reader().unwrap();
-        let inputs = crate::views::Inputs::of(&f.shared);
-        let owner = bazhen_store::ViewerClass::Owner;
-        let args = serde_json::Map::new();
-        let view = crate::views::needs_you(reader.reads(), &inputs, &args, owner).unwrap();
-        serde_json::to_value(&view).unwrap()["fields"]["approverFile"].clone()
+        let own = f.shared.own.as_ref();
+        json!(own.and_then(|own| own.file()))
     };
     let bare = file(&f);
     runtime().block_on(f.own(None, Setup::default()));

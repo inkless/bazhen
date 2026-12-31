@@ -190,10 +190,10 @@ mod tests {
     use tokio_util::sync::CancellationToken;
 
     use super::{Schedule, follow, once, pass};
-    use crate::agents::tests::{Fixture, request, stubbed};
     use crate::nudge::Nudge;
     use crate::redaction::hides_the_secret;
     use crate::routes::{Shared, Stop};
+    use crate::testing::agents::{Fixture, request, stubbed};
     use crate::testing::stub_harness::{StubHarness, pull};
     use crate::testing::{Said, TempDir, paused, runtime};
     use crate::views::hub::Peer;

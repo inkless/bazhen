@@ -11,10 +11,10 @@ use crate::agents::tests::{
     ASK_THEM, Fixture, MISSING, RESTART_IT, START_IT, Setup, no_claude, request, setup_with,
 };
 use crate::agents::{Given, Refusal, unnamed};
+use crate::agents_testing::runtime;
+use crate::agents_testing::stub_harness::{StubHarness, pull};
 use crate::launchers::Launchers;
 use crate::promised::Worktree;
-use crate::testing::runtime;
-use crate::testing::stub_harness::{StubHarness, pull};
 
 const COMMAND: [&str; 2] = ["devbox", "connect"];
 

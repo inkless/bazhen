@@ -93,7 +93,8 @@ mod tests {
 
     #[test]
     fn gives_up_on_an_environment_that_stays_refused_and_at_once_on_one_that_is_gone() {
-        let (stays, read) = settled_on(APART, &[REFUSED]);
+        // Far more than two readings take, so a pause of a busy computer can't end it after one.
+        let (stays, read) = settled_on(Duration::from_secs(1), &[REFUSED]);
         assert_eq!(
             (stays, read > 1),
             (Err(io::ErrorKind::PermissionDenied), true)

@@ -115,7 +115,7 @@ mod tests {
 
     use super::*;
     use crate::agents::tests::{Setup, request, setup_with};
-    use crate::testing::runtime;
+    use crate::agents_testing::runtime;
 
     #[test]
     fn a_plain_agent_launched_before_there_were_words_for_one_is_still_one_told_nothing() {

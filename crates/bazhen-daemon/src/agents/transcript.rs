@@ -177,7 +177,7 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
-    use crate::testing::TempDir;
+    use crate::agents_testing::TempDir;
 
     const METADATA: [&str; 3] = [
         r#"{"type":"mode","mode":"normal"}"#,

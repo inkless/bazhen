@@ -8,18 +8,16 @@ use bazhen_protocol::agents::RespawnAgentRequest;
 use super::*;
 use crate::agents::restart::tests::exited;
 use crate::agents::tests::Fixture as Agented;
-use crate::routes::Shared;
+use crate::agents_shared::AgentsShared;
+use crate::agents_testing::stub_harness::{STUB_SESSION, StubHarness, pull};
 use crate::terminals::TerminalError;
 use crate::terminals::fake::{FIRST_CHILD_PID, HOLDER_PID, Held};
-use crate::testing::stub_harness::{STUB_SESSION, StubHarness, pull};
 
 /// An exited agent on a harness that resumes its session, its generation, and the daemon its
 /// hooks reach.
-fn exited_agent() -> (Agented, AgentId, u64, Shared) {
+fn exited_agent() -> (Agented, AgentId, u64, AgentsShared) {
     let (f, agent, generation) = exited(&StubHarness::new(pull()).resuming());
-    let shared = Shared::new(&"f".repeat(64), Stop::default(), f.store.clone())
-        .with_hooks(Arc::clone(f.agents.hooks()))
-        .with_agents(Arc::clone(&f.agents));
+    let shared = crate::agents_testing::serving(f.store.clone(), Arc::clone(&f.agents));
     (f, agent, generation, shared)
 }
 
@@ -57,7 +55,7 @@ fn replaced_now(_: AgentId) -> BoxFuture<'static, ()> {
 }
 
 /// Who the TUI at `generation` is, as the agent's hooks identify it.
-async fn who(shared: &Shared, agent: &AgentId, generation: u64) -> Identity {
+async fn who(shared: &AgentsShared, agent: &AgentId, generation: u64) -> Identity {
     let presented = Presented {
         token: None,
         said: Some(agent.as_str().to_owned()),

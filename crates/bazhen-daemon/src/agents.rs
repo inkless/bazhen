@@ -8,6 +8,8 @@ pub(crate) mod lifecycle;
 pub(crate) mod prompts;
 pub(crate) mod reconcile;
 pub(crate) mod restart;
+#[cfg(test)]
+pub(crate) mod testing;
 pub(crate) mod told;
 pub(crate) mod transcript;
 pub(crate) mod view;
@@ -2361,177 +2363,56 @@ pub(crate) mod tests {
     use crate::launchers::Launchers;
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::PathBuf;
-    use std::sync::Mutex as StdMutex;
 
     use bazhen_harness::{Delivery, LaunchError};
-    use bazhen_protocol::agents::{HarnessDefaults, LauncherStarted};
+    use bazhen_protocol::agents::LauncherStarted;
     use bazhen_protocol::names::AgentName;
 
+    pub(crate) use super::testing::{
+        Fixture, Setup, gateway, launched_in_worktree, name_defaults, request,
+    };
+    use super::testing::{try_behind_gateway, try_gateway_digest, try_setup_with, try_stubbed};
     use super::*;
-    use crate::budget::{Machine, roomy};
-    use crate::terminals::fake::Fake;
-    use crate::testing::fake::Acts as _;
-    use crate::testing::stub_harness::{
+    use crate::agents_testing::fake::Acts as _;
+    use crate::agents_testing::stub_harness::{
         STUB_ARGV, STUB_FORKED, STUB_SESSION, StubHarness, codex_through_for_test,
         production_for_test, pull, stub_models,
     };
-    use crate::testing::{TempDir, runtime};
-
-    /// Agents on a fake runtime, over a store of their own, whose user's home holds `repo`.
-    pub(crate) struct Fixture {
-        pub(crate) agents: Arc<Agents>,
-        fake: Fake,
-        pub(crate) store: Writer,
-        pub(crate) home: String,
-        run: PathBuf,
-        /// What the agents hand over for delivery.
-        handed: StdMutex<tokio::sync::mpsc::UnboundedReceiver<crate::mail::Queued>>,
-        _dir: TempDir,
-        thread: Option<crate::writer::Thread>,
-    }
-
-    impl Drop for Fixture {
-        fn drop(&mut self) {
-            if let Some(thread) = self.thread.take() {
-                thread.finish();
-            }
-        }
-    }
-
-    pub(crate) struct Setup {
-        pub(crate) harnesses: Harnesses,
-        pub(crate) launchers: Launchers,
-        pub(crate) no_hook: Option<NoHook>,
-        pub(crate) max: u64,
-        pub(crate) login_shell: Option<String>,
-        pub(crate) shorten_at: Option<u32>,
-        /// The layers its store opens with.
-        pub(crate) layers: &'static [bazhen_store::Segment],
-        /// The layers whose hooks run as an agent closes, each among `layers`.
-        pub(crate) closing: &'static [crate::layer::Layer],
-        /// What an agent launched with no prompt of its own is told.
-        pub(crate) told: crate::promised::Told,
-        /// The folder each agent may use beyond its own.
-        pub(crate) folders: bazhen_folders::Folders,
-        /// The layer that says which project each agent starts in, among `layers`.
-        pub(crate) placing: &'static [crate::layer::Layer],
-        /// The layer that says what an agent started again is told besides, among `layers`.
-        pub(crate) telling: &'static [crate::layer::Layer],
-        /// What makes its agents' worktrees, in place of the git of its home.
-        pub(crate) worktrees: Option<Worktrees>,
-        /// Leaves a database at its store's path before the store opens.
-        pub(crate) stored: fn(&std::path::Path),
-    }
-
-    impl Default for Setup {
-        fn default() -> Self {
-            Self {
-                harnesses: StubHarness::new(pull()).served_as(HarnessId::ClaudeCode),
-                launchers: Launchers::default(),
-                no_hook: None,
-                max: 100,
-                login_shell: None,
-                shorten_at: None,
-                layers: &[],
-                closing: &[],
-                told: crate::testing::told(),
-                folders: bazhen_folders::Folders::default(),
-                placing: &[],
-                telling: &[],
-                worktrees: None,
-                stored: |_| {},
-            }
-        }
-    }
+    use crate::agents_testing::{TempDir, runtime};
+    use crate::promised::{PlaceOf, Places};
+    use bazhen_config::keep::Skips;
+    use bazhen_folders::{FolderOf, Folders};
 
     pub(crate) fn setup_with(setup: Setup) -> Fixture {
-        let dir = TempDir::new("agents");
-        let path = dir.path().join("bazhen.db");
-        (setup.stored)(&path);
-        let opened = bazhen_store::Store::open_layered(&path, setup.layers).unwrap();
-        let (store, thread) = crate::writer::start(opened, &path).unwrap();
-        let home = dir.path().join("home");
-        std::fs::create_dir_all(home.join("repo")).unwrap();
-        let home = home.to_string_lossy().into_owned();
-        let run = dir.path().join("run");
-        let fake = Fake::default();
-        let budget = Budget::new(
-            setup.max,
-            Arc::new(Machine(StdMutex::new(roomy()))),
-            Box::new(|_| {}),
-        );
-        let uid = rustix::process::getuid().as_raw();
-        let hooks = Arc::new(crate::hooks::Hooks::default());
-        let (handing, handed) = tokio::sync::mpsc::unbounded_channel();
-        let agents = Agents::new(AgentsDeps {
-            store: store.clone(),
-            terminals: Arc::new(fake.clone()),
-            budget: Arc::new(budget),
-            home: home.clone(),
-            socket: "/run/b.sock".to_owned(),
-            tracker: TaskTracker::new(),
-            told: setup.told,
-            also_told: crate::layer::also_told(&store, setup.telling).unwrap(),
-            folders: setup.folders,
-            places: crate::layer::places(&store, setup.placing).unwrap(),
-            harnesses: Arc::new(setup.harnesses),
-            run: Arc::new(crate::commands::Commands::new(crate::env::Env::default())),
-            worktrees: setup
-                .worktrees
-                .unwrap_or_else(|| Worktrees::for_test(&home)),
-            live: Live::new(InForce {
-                launchers: setup.launchers,
-                shorten_at: setup.shorten_at,
-                ..InForce::default()
-            }),
-            no_hook: setup.no_hook,
-            tokens: AgentTokens::new(run.join("agents"), uid, store.clone()),
-            prompts: prompts::daemon_prompts(&run, uid),
-            login_shell: setup.login_shell,
-            turns: Arc::default(),
-            hooks: Arc::clone(&hooks),
-            handing,
-            on_close: crate::layer::on_closes(&store, setup.closing).unwrap(),
-        });
-        Fixture {
-            agents: Arc::new(agents),
-            fake,
-            store,
-            home,
-            run,
-            handed: StdMutex::new(handed),
-            _dir: dir,
-            thread: Some(thread),
-        }
+        try_setup_with(setup).unwrap()
     }
+
+    /// The stub `setup` serves, with what it was asked.
+    pub(crate) fn stubbed(stub: &StubHarness) -> Fixture {
+        try_stubbed(stub).unwrap()
+    }
+
+    pub(crate) fn behind_gateway(stub: &StubHarness) -> Fixture {
+        try_behind_gateway(stub).unwrap()
+    }
+
+    /// What a person is shown of `gateway` when it runs `command`.
+    pub(crate) fn gateway_digest(command: &[&str]) -> String {
+        try_gateway_digest(command).unwrap()
+    }
+
+    /// A layer over the agents, which has a name and nothing else.
+    pub(crate) const WORK: bazhen_store::Segment = bazhen_store::Segment {
+        name: "work",
+        owns: &[],
+        adopts: &[],
+        migrations: &[],
+        events: &[],
+        attention: &[],
+    };
 
     fn setup() -> Fixture {
         setup_with(Setup::default())
-    }
-
-    /// The launch `req` asks for, in a worktree of the agent's own, named LK-1.
-    pub(crate) async fn launched_in_worktree(
-        agents: &Arc<Agents>,
-        req: &LaunchAgentRequest,
-    ) -> Result<LaunchAgentResponse, AgentError> {
-        let given = Given {
-            prompt: "Keep the notes short.".into(),
-            labels: BTreeMap::new(),
-            by_person: true,
-            worktree: Worktree::Own { from: None },
-        };
-        let naming = |_: &bazhen_store::Writer<'_>, _: &str| {
-            Ok(Naming {
-                name: AgentName::parse("LK-1").ok(),
-                worktree: true,
-                also: |_: &bazhen_store::Writer<'_>, _: &AgentId| Ok::<(), Infallible>(()),
-            })
-        };
-        match agents.launch_given(req, given, None, naming).await {
-            Ok(launched) => Ok(launched.answer),
-            Err(Refusal::Agent(err)) => Err(err),
-            Err(Refusal::Also(never)) => match never {},
-        }
     }
 
     /// Until `agents` makes the worktree of an agent it launches, which it answers.
@@ -2545,36 +2426,6 @@ pub(crate) mod tests {
         }
     }
 
-    /// The stub `setup` serves, with what it was asked.
-    pub(crate) fn stubbed(stub: &StubHarness) -> Fixture {
-        setup_with(Setup {
-            harnesses: stub.served_as(HarnessId::ClaudeCode),
-            ..Setup::default()
-        })
-    }
-
-    pub(crate) fn request(key: &str) -> LaunchAgentRequest {
-        LaunchAgentRequest {
-            idempotency_key: key.to_owned(),
-            harness: HarnessId::ClaudeCode,
-            cwd: "~/repo".to_owned(),
-            project: None,
-            cols: None,
-            rows: None,
-            name: None,
-            compact_window_tokens: None,
-            model: None,
-            effort: None,
-            permission_mode: None,
-            session: None,
-            instructions: None,
-            launcher: None,
-            launcher_digest: None,
-
-            remote: None,
-        }
-    }
-
     fn named(key: &str, name: &str) -> LaunchAgentRequest {
         LaunchAgentRequest {
             name: Some(AgentName::parse(name).unwrap()),
@@ -2583,99 +2434,43 @@ pub(crate) mod tests {
     }
 
     impl Fixture {
-        pub(crate) async fn launch(
-            &self,
-            req: LaunchAgentRequest,
-        ) -> Result<LaunchAgentResponse, AgentError> {
-            self.agents.launch(&req).await
-        }
-
         /// An agent `by` launched, or the human for none.
         pub(crate) fn launched_by(&self, by: Option<&AgentId>, key: &str) -> AgentId {
-            runtime()
-                .block_on(self.agents.launch_as(&request(key), by))
-                .unwrap()
-                .agent_id
+            self.try_launched_by(by, key).unwrap()
         }
 
         /// The token of an agent started once.
         pub(crate) fn token_of(&self, agent: &AgentId) -> String {
-            let files = self.token_files();
-            let file = files
-                .iter()
-                .find(|file| file.starts_with(agent.as_str()))
-                .unwrap();
-            std::fs::read_to_string(self.run.join("agents").join(file)).unwrap()
+            self.try_token_of(agent).unwrap()
         }
 
         /// Has what starts from now on look as `look`.
         pub(crate) fn looks(&self, look: TuiTheme) {
-            let looks = self
-                .store
-                .run(move |store| store.write(|w| Ok::<_, AppendError>(w.use_page_look(look)?)));
-            runtime().block_on(looks).unwrap().unwrap();
+            self.try_looks(look).unwrap();
         }
 
         /// The agent's current terminal.
         pub(crate) fn terminal_of(&self, agent: &str) -> String {
-            self.store
-                .reader()
-                .unwrap()
-                .reads()
-                .agent_terminal(agent)
-                .unwrap()
-                .and_then(|found| found.terminal_id)
-                .unwrap()
-                .as_str()
-                .to_owned()
-        }
-
-        /// Shells on the agents' own runtime, store, budget and turns, as serve.rs builds them.
-        pub(crate) fn shells(&self) -> Arc<crate::shells::Shells> {
-            Arc::new(crate::shells::Shells::new(crate::shells::ShellsDeps {
-                reports_waiting: crate::accept::SOCKET_MAX,
-                turns: Arc::clone(&self.agents.deps.turns),
-                store: self.store.clone(),
-                terminals: Arc::new(self.fake.clone()),
-                budget: Arc::clone(&self.agents.deps.budget),
-                home: self.home.clone(),
-                shell: "/bin/zsh".to_owned(),
-                socket: "/run/b.sock".to_owned(),
-                tracker: TaskTracker::new(),
-                stop: tokio_util::sync::CancellationToken::new(),
-                integration: None,
-            }))
-        }
-
-        /// Agents over the same store, runtime, token files and hooks, as a daemon started again
-        /// builds them: no command's turn held, and nothing a start remembered.
-        pub(crate) fn restarted(&self) -> Arc<Agents> {
-            self.agents.restarted(self.agents.deps.no_hook.is_none())
-        }
-
-        /// The fake runtime the agents run on.
-        pub(crate) fn fake(&self) -> &Fake {
-            &self.fake
+            self.try_terminal_of(agent).unwrap()
         }
 
         /// The token files the agents' starts left.
         pub(crate) fn token_files(&self) -> Vec<String> {
-            self.files_in("agents")
+            self.try_files_in("agents").unwrap()
         }
 
         /// The prompt files the agents' starts left.
         pub(crate) fn prompt_files(&self) -> Vec<String> {
-            self.files_in("prompts")
+            self.try_files_in("prompts").unwrap()
         }
 
-        fn files_in(&self, dir: &str) -> Vec<String> {
-            std::fs::read_dir(self.run.join(dir)).map_or_else(
-                |_| Vec::new(),
-                |dir| {
-                    dir.map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-                        .collect()
-                },
-            )
+        pub(crate) fn prompts(&self) -> Vec<String> {
+            self.prompt_files()
+        }
+
+        /// Each event recorded, as its type and payload, oldest first.
+        fn events(&self) -> Vec<(String, serde_json::Value)> {
+            self.try_events().unwrap()
         }
 
         /// The signals the runtime was asked to send, in order.
@@ -2691,26 +2486,8 @@ pub(crate) mod tests {
             self.fake.exit_unseen(terminal);
         }
 
-        /// Each event recorded, as its type and payload, oldest first.
-        fn events(&self) -> Vec<(String, serde_json::Value)> {
-            let reader = self.store.reader().unwrap();
-            let events = reader.reads().events(0, 1000).unwrap();
-            events
-                .into_iter()
-                .map(|e| (e.kind, serde_json::from_str(&e.payload).unwrap()))
-                .collect()
-        }
-
         pub(crate) fn types(&self) -> Vec<String> {
             self.events().into_iter().map(|(kind, _)| kind).collect()
-        }
-
-        /// The agents the mail handed over since the last call is for, in the order handed.
-        pub(crate) fn handed(&self) -> Vec<AgentId> {
-            let mut handed = self.handed.lock().unwrap();
-            std::iter::from_fn(|| handed.try_recv().ok())
-                .map(|queued| queued.agent)
-                .collect()
         }
 
         /// The payload of the last event of `kind`.
@@ -2749,16 +2526,6 @@ pub(crate) mod tests {
         fn spec(&self, answer: &LaunchAgentResponse) -> NewTerminal {
             self.fake
                 .spec_of(answer.terminal_id.as_ref().unwrap().as_str())
-        }
-
-        pub(crate) fn prompts(&self) -> Vec<String> {
-            std::fs::read_dir(self.run.join("prompts")).map_or_else(
-                |_| Vec::new(),
-                |dir| {
-                    dir.map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-                        .collect()
-                },
-            )
         }
     }
 
@@ -3477,20 +3244,6 @@ pub(crate) mod tests {
         );
     }
 
-    /// Has `config.toml` name `model` and `effort` for new sessions of Claude Code from now on.
-    pub(crate) fn name_defaults(f: &Fixture, model: &str, effort: &str) {
-        f.agents.deps.live.replace(InForce {
-            launchers: gateway(&["wrapper", "claude"]),
-            harnesses: vec![HarnessDefaults {
-                harness: HarnessId::ClaudeCode,
-                model: ModelName::parse(model),
-                effort: Effort::parse(effort),
-                models: Vec::new(),
-            }],
-            ..InForce::default()
-        });
-    }
-
     #[test]
     fn starts_every_new_session_on_the_model_and_effort_config_names_for_its_harness() {
         let stub = thinking().with_past(vec![past(PAST)]);
@@ -3620,31 +3373,12 @@ pub(crate) mod tests {
         );
     }
 
-    /// Agents on `stub`, `gateway` in their `config.toml` starting it as `wrapper claude`.
-    pub(crate) fn behind_gateway(stub: &StubHarness) -> Fixture {
-        setup_with(Setup {
-            harnesses: stub.served_as(HarnessId::ClaudeCode),
-            launchers: gateway(&["wrapper", "claude"]),
-            ..Setup::default()
-        })
-    }
-
-    pub(crate) fn gateway(command: &[&str]) -> Launchers {
-        Launchers::one("gateway", HarnessId::ClaudeCode, command)
-    }
-
     pub(crate) fn through_gateway(key: &str) -> LaunchAgentRequest {
         LaunchAgentRequest {
             launcher: LauncherName::parse("gateway"),
             launcher_digest: Some(gateway_digest(&["wrapper", "claude"])),
             ..request(key)
         }
-    }
-
-    /// What a person is shown of `gateway` when it runs `command`.
-    pub(crate) fn gateway_digest(command: &[&str]) -> String {
-        let listed = gateway(command).listed(&BTreeMap::new());
-        listed.launchers[0].digest.clone().unwrap()
     }
 
     #[test]
@@ -4142,7 +3876,7 @@ pub(crate) mod tests {
 
     #[test]
     fn logs_a_refused_launch_with_its_agent_and_the_failure_secrets_taken_out() {
-        let said = crate::testing::Said::default();
+        let said = crate::agents_testing::Said::default();
         let _logging = said.logging();
         let stub = StubHarness::refusing(LaunchError::Refused(
             "no such model; api_key = s3cr3t".to_owned(),
@@ -4361,13 +4095,10 @@ pub(crate) mod tests {
 
     /// Agents whose layer gives each the folder of its project under `served`.
     pub(crate) fn given_folders(stub: &StubHarness, served: &Path) -> Fixture {
-        let layer = crate::layer::Layer {
-            folder: Some(|served, project| served.join("of").join(project)),
-            ..crate::layer::Layer::named("work")
-        };
+        let of: FolderOf = |served, project| served.join("of").join(project);
         setup_with(Setup {
             harnesses: stub.served_as(HarnessId::ClaudeCode),
-            folders: crate::layer::folders(&[layer], served, Path::new("/none"), true).unwrap(),
+            folders: Folders::new(Some(of), served, Skips::default()),
             told: crate::promised::Told::new(|_| "Your folder: {{folder}}".to_owned()),
             ..Setup::default()
         })
@@ -4606,27 +4337,23 @@ pub(crate) mod tests {
     }
 
     /// Says what it is told of a start as the project, and refuses one that asks for "unknown".
-    const TELLING: crate::layer::Layer = crate::layer::Layer {
-        project: Some(|_, start| {
-            let asked = match start.asked {
-                Some(NameOrNone::Name(name)) if name == "unknown" => {
-                    return Ok(Err("no project is named unknown".to_owned()));
-                }
-                Some(NameOrNone::Name(name)) => name.as_str(),
-                Some(NameOrNone::None) => "none",
-                None => "unsaid",
-            };
-            let by = start.by.map_or("a person", |_| "an agent");
-            Ok(Ok(format!("{asked} by {by} in {}", folder_name(start.cwd))))
-        }),
-        ..crate::layer::Layer::named("work")
+    const TELLING: PlaceOf = |_, start| {
+        let asked = match start.asked {
+            Some(NameOrNone::Name(name)) if name == "unknown" => {
+                return Ok(Err("no project is named unknown".to_owned()));
+            }
+            Some(NameOrNone::Name(name)) => name.as_str(),
+            Some(NameOrNone::None) => "none",
+            None => "unsaid",
+        };
+        let by = start.by.map_or("a person", |_| "an agent");
+        Ok(Ok(format!("{asked} by {by} in {}", folder_name(start.cwd))))
     };
 
     fn placing() -> Fixture {
-        const SEGMENTS: &[bazhen_store::Segment] = &[TELLING.segment()];
         setup_with(Setup {
-            layers: SEGMENTS,
-            placing: &[TELLING],
+            layers: &[WORK],
+            places: |store| Places::new(Some((TELLING, store.owner(WORK.name).unwrap()))),
             ..Setup::default()
         })
     }

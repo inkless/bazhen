@@ -569,7 +569,7 @@ mod tests {
     #[test]
     fn answers_a_get_of_the_shells_shown_in_steps_of_twenty_up_to_two_hundred() {
         use crate::testing::stub_harness::{StubHarness, pull};
-        let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
+        let f = crate::testing::agents::stubbed(&StubHarness::new(pull()));
         let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), f.store.clone())
             .with_hooks(Arc::clone(f.agents.hooks()));
         let router = crate::testing::connected(socket_router(shared));
@@ -694,9 +694,9 @@ mod tests {
     #[test]
     fn answers_a_get_of_an_agent_it_has_and_not_found_for_one_it_never_had() {
         use crate::testing::stub_harness::{StubHarness, pull};
-        let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
+        let f = crate::testing::agents::stubbed(&StubHarness::new(pull()));
         let launched = runtime()
-            .block_on(f.launch(crate::agents::tests::request("k-1")))
+            .block_on(f.launch(crate::testing::agents::request("k-1")))
             .unwrap();
         let agent = launched.agent_id.as_str().to_owned();
         let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), f.store.clone())

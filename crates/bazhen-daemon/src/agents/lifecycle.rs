@@ -594,9 +594,9 @@ mod tests {
     use crate::agents::tests::{
         Fixture, Setup, launched_in_worktree, making_a_worktree, request, setup_with,
     };
+    use crate::agents_testing::fake::Acts as _;
+    use crate::agents_testing::runtime;
     use crate::terminals::TerminalError;
-    use crate::testing::fake::Acts as _;
-    use crate::testing::runtime;
 
     fn launched() -> (Fixture, AgentId, u64) {
         let f = setup_with(Setup::default());
@@ -753,7 +753,7 @@ mod tests {
             }),
         );
         f.fake().gone(&terminal);
-        let at = crate::testing::fake::recorded_at(&terminal, generation);
+        let at = crate::agents_testing::fake::recorded_at(&terminal, generation);
         runtime()
             .block_on(f.agents.observed(crate::terminals::Event::Lost(at)))
             .unwrap();

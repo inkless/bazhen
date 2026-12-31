@@ -4,9 +4,9 @@
 use bazhen_store::AttentionView;
 
 use super::*;
+use crate::agents_testing::Said;
 use crate::approver::tests::{Setup, prints, put_on};
 use crate::attention::Inbox;
-use crate::testing::Said;
 
 const REASON: &str = "s3cret plan first";
 
@@ -22,12 +22,12 @@ fn asking(id: u64, call: &str) -> Value {
 
 /// The human's answer `body` to the item `id`, apart from the test: its status and body.
 fn answering(f: &Fixture, id: &str, body: &Value) -> JoinHandle<(u16, Value)> {
-    let (shared, id, body) = (f.shared.for_agents.clone(), id.to_owned(), body.to_string());
+    let (shared, id, body) = (f.shared.clone(), id.to_owned(), body.to_string());
     TaskTracker::new().spawn(async move {
         let response = crate::attention::answer(
             State(shared),
             PathId(id),
-            axum::Extension(crate::testing::caller(None)),
+            axum::Extension(crate::agents_testing::caller(None)),
             Bytes::from(body),
         )
         .await;
@@ -189,7 +189,7 @@ fn answers_only_the_request_the_approver_was_asked_about_of_two_about_one_item()
         offering(&f, &[json!(["allow", "deny"])]).await;
         std::fs::write(&go, "").unwrap();
         let sent = frame(&mut server).await;
-        (sent, !silent(&mut server).await, actions(&f).await)
+        (sent, !silent(&mut server).await, actions(&f))
     });
     assert_eq!(
         (sent, more, open),

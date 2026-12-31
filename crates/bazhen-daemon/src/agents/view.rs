@@ -92,8 +92,8 @@ mod tests {
 
     use super::*;
     use crate::agents::tests::{Fixture, Setup, request, setup_with, stubbed};
-    use crate::testing::runtime;
-    use crate::testing::stub_harness::{StubHarness, pull};
+    use crate::agents_testing::runtime;
+    use crate::agents_testing::stub_harness::{StubHarness, pull};
 
     fn session() -> ExternalRef {
         ExternalRef {

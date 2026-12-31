@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use super::held::{git, repository};
 use super::*;
-use crate::testing::TempDir;
+use crate::agents_testing::TempDir;
 
 /// Longer than git takes to get to where a test holds it up.
 const CUT: Duration = Duration::from_secs(3);
@@ -83,7 +83,7 @@ impl Repo {
         tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
-            .map(crate::testing::Runtime::from)
+            .map(crate::agents_testing::Runtime::from)
             .unwrap()
             .block_on(async {
                 let app = self.at("app");

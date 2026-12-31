@@ -1879,12 +1879,12 @@ mod tests {
     use tower::ServiceExt as _;
 
     use super::*;
-    use crate::agents::tests::{Fixture, Setup, request, setup_with};
     use crate::events::{Cursor, Feed, Next};
     use crate::keep::Rule;
     use crate::mail::Sending;
     use crate::plugins::World;
     use crate::routes::{Shared, Stop, http_router_with, socket_router_with};
+    use crate::testing::agents::{Fixture, Setup, request, setup_with};
     use crate::testing::stub_harness::{StubHarness, pull};
     use crate::testing::{TempDir, runtime};
     use bazhen_protocol::edge::MESSAGE_BODY_RULE;
@@ -3551,13 +3551,13 @@ mod tests {
     fn holds_only_a_person_s_own_launch_to_the_launcher_they_were_shown() {
         let through = |key: &str, by: Option<AgentId>| Launch {
             launcher: LauncherName::parse("gateway"),
-            launcher_digest: Some(crate::agents::tests::gateway_digest(&["another"])),
+            launcher_digest: Some(crate::testing::agents::gateway_digest(&["another"])),
             by,
             ..launch(key)
         };
         let f = setup_with(Setup {
             harnesses: StubHarness::new(pull()).served_as(HarnessId::ClaudeCode),
-            launchers: crate::agents::tests::gateway(&["wrapper"]),
+            launchers: crate::testing::agents::gateway(&["wrapper"]),
             layers: SEGMENTS,
             ..Setup::default()
         });
@@ -3882,7 +3882,7 @@ mod tests {
         let f = setup_with(Setup {
             harnesses: stub.served_as(HarnessId::ClaudeCode),
             layers: SEGMENTS,
-            closing: HOOKED_LAYERS,
+            on_close: |store| on_closes(store, HOOKED_LAYERS).unwrap(),
             ..Setup::default()
         });
         let agents = Launcher::default();
@@ -3936,7 +3936,7 @@ mod tests {
         let f = setup_with(Setup {
             harnesses: stub.served_as(HarnessId::ClaudeCode),
             layers: SEGMENTS,
-            closing: HOOKED_LAYERS,
+            on_close: |store| on_closes(store, HOOKED_LAYERS).unwrap(),
             ..Setup::default()
         });
         let agents = Launcher::default();
@@ -3978,7 +3978,7 @@ mod tests {
         let f = setup_with(Setup {
             harnesses: stub.served_as(HarnessId::ClaudeCode),
             layers: SEGMENTS,
-            closing: HOOKED_LAYERS,
+            on_close: |store| on_closes(store, HOOKED_LAYERS).unwrap(),
             ..Setup::default()
         });
         let agents = Launcher::default();
@@ -5223,7 +5223,7 @@ mod tests {
         };
         let ours = runtime().block_on(core.launch(ours, keeping)).unwrap().0;
         let human = runtime()
-            .block_on(f.launch(crate::agents::tests::request("k-2")))
+            .block_on(f.launch(crate::testing::agents::request("k-2")))
             .unwrap();
         assert_eq!(
             (

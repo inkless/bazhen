@@ -17,15 +17,16 @@ use super::super::{Connection, Hooks, acked, taken};
 use super::*;
 use crate::accept::Held as Place;
 use crate::agents::{Agents, AgentsDeps, prompts};
+use crate::agents_shared::AgentsShared;
+use crate::agents_testing::stub_harness::{production_for_test, production_with_cli_for_test};
+use crate::agents_testing::{TempDir, paused, runtime};
 use crate::budget::Budget;
 use crate::budget::{Machine, roomy};
 use crate::config::RemindAt;
-use crate::routes::{PathId, Shared, Stop};
 use crate::terminals::fake::Fake;
-use crate::testing::stub_harness::{production_for_test, production_with_cli_for_test};
-use crate::testing::{TempDir, paused, runtime};
 use crate::tokens::AgentTokens;
 use crate::writer::Thread;
+use bazhen_answers::PathId;
 use bazhen_harness::Waiting;
 
 /// How long a test waits for what it waits on before it fails.
@@ -49,10 +50,10 @@ fn long() -> Deadlines {
 /// A Claude Code agent launched on the fake runtime, on the session `session-1`, with one
 /// runtime for the whole test, on which the mailbox's deadlines run.
 struct Fixture {
-    shared: Shared,
+    shared: AgentsShared,
     handed: StdMutex<tokio::sync::mpsc::UnboundedReceiver<crate::mail::Queued>>,
     agent: AgentId,
-    runtime: crate::testing::Runtime,
+    runtime: crate::agents_testing::Runtime,
     dir: TempDir,
     thread: Option<Thread>,
 }
@@ -69,7 +70,7 @@ fn fixture(deadlines: Deadlines) -> Fixture {
     fixture_on(deadlines, runtime())
 }
 
-fn fixture_on(deadlines: Deadlines, runtime: crate::testing::Runtime) -> Fixture {
+fn fixture_on(deadlines: Deadlines, runtime: crate::agents_testing::Runtime) -> Fixture {
     fixture_of(
         HarnessId::ClaudeCode,
         production_for_test(),
@@ -89,7 +90,7 @@ fn fixture_of(
     harness: HarnessId,
     harnesses: bazhen_harness::Harnesses,
     deadlines: Deadlines,
-    runtime: crate::testing::Runtime,
+    runtime: crate::agents_testing::Runtime,
 ) -> Fixture {
     let dir = TempDir::new("mailbox");
     let path = dir.path().join("bazhen.db");
@@ -113,7 +114,7 @@ fn fixture_of(
         home: home.to_string_lossy().into_owned(),
         socket: "/run/b.sock".to_owned(),
         tracker: TaskTracker::new(),
-        told: crate::testing::told(),
+        told: crate::agents_testing::told(),
         folders: bazhen_folders::Folders::default(),
         also_told: crate::promised::AlsoTold::default(),
         places: crate::promised::Places::default(),
@@ -133,8 +134,7 @@ fn fixture_of(
     let launched = runtime
         .block_on(agents.launch(&asked("launch-1", harness)))
         .unwrap();
-    let mut shared = Shared::new(&"f".repeat(64), Stop::default(), store).with_agents(agents);
-    shared.hooks = hooks;
+    let shared = crate::agents_testing::serving(store, agents);
     Fixture {
         shared,
         handed: StdMutex::new(handed),
@@ -259,10 +259,10 @@ impl Fixture {
     fn send(&self, body: &str) -> String {
         let key = format!("send-{}", self.mail().len());
         let request = json!({ "idempotencyKey": key, "body": body }).to_string();
-        let response = self.runtime.block_on(crate::mail_routes::send(
+        let response = self.runtime.block_on(crate::agents_testing::send(
             State(self.shared.clone()),
             PathId(self.agent.as_str().to_owned()),
-            axum::Extension(crate::testing::caller(None)),
+            axum::Extension(crate::agents_testing::caller(None)),
             Bytes::from(request),
         ));
         assert_eq!(response.status().as_u16(), 200);
@@ -728,12 +728,9 @@ fn status_line(session: &str, tokens: u64) -> Value {
 #[test]
 fn mails_the_agent_its_reminder_as_its_memory_fills_up_and_once_it_was_shortened() {
     let mut f = fixture(long());
-    f.shared =
-        f.shared
-            .clone()
-            .with_reminders(crate::testing::reminders(crate::testing::reminding(
-                RemindAt::Percent(26),
-            )));
+    f.shared.reminders = Arc::new(crate::agents_testing::reminders(
+        crate::agents_testing::reminding(RemindAt::Percent(26)),
+    ));
     let bodies = || {
         let mail = rusqlite::Connection::open(f.dir.path().join("bazhen.db")).unwrap();
         let mut read = mail
@@ -778,12 +775,9 @@ fn mails_the_agent_its_reminder_as_its_memory_fills_up_and_once_it_was_shortened
 #[test]
 fn mails_the_reminder_by_the_share_its_status_line_tells_of_the_size_it_is_shortened_at() {
     let mut f = fixture(long());
-    f.shared =
-        f.shared
-            .clone()
-            .with_reminders(crate::testing::reminders(crate::testing::reminding(
-                RemindAt::Percent(70),
-            )));
+    f.shared.reminders = Arc::new(crate::agents_testing::reminders(
+        crate::agents_testing::reminding(RemindAt::Percent(70)),
+    ));
     f.post("UserPromptSubmit", &prompt("go", "p-1"));
     let mailed = [69, 70, 69, 71].map(|share| {
         let mut line = status_line("session-1", 300);
@@ -797,12 +791,9 @@ fn mails_the_reminder_by_the_share_its_status_line_tells_of_the_size_it_is_short
 #[test]
 fn reminds_an_agent_told_none_of_bazhens_words_of_nothing() {
     let mut f = fixture(long());
-    f.shared =
-        f.shared
-            .clone()
-            .with_reminders(crate::testing::reminders(crate::testing::reminding(
-                RemindAt::Percent(26),
-            )));
+    f.shared.reminders = Arc::new(crate::agents_testing::reminders(
+        crate::agents_testing::reminding(RemindAt::Percent(26)),
+    ));
     rusqlite::Connection::open(f.dir.path().join("bazhen.db"))
         .unwrap()
         .execute(
@@ -935,9 +926,9 @@ impl Fixture {
     fn decide(&self, id: &AttentionId, decision: &str) {
         let body = json!({ "idempotencyKey": "decide", "decision": decision }).to_string();
         let response = self.runtime.block_on(crate::attention::answer(
-            State(self.shared.for_agents.clone()),
+            State(self.shared.clone()),
             PathId(id.as_str().to_owned()),
-            axum::Extension(crate::testing::caller(None)),
+            axum::Extension(crate::agents_testing::caller(None)),
             Bytes::from(body),
         ));
         assert_eq!(response.status().as_u16(), 200);

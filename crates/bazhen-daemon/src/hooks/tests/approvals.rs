@@ -8,10 +8,11 @@ use serde_json::{Value, json};
 use tokio::task::JoinHandle;
 
 use super::*;
-use crate::callers::Caller;
+use crate::agents_testing::paused;
 use crate::in_force::InForce;
-use crate::routes::{PathId, Reason};
-use crate::testing::paused;
+use crate::stop::Reason;
+use bazhen_access::identity::Caller;
+use bazhen_answers::PathId;
 
 mod approver;
 mod unanswered;
@@ -230,7 +231,7 @@ fn behavior(reply: Option<(String, String)>) -> Option<String> {
 
 /// The human's answer to `id` over HTTP: its status and body.
 async fn answered(f: &Fixture, id: &str, key: &str, decision: &str) -> (u16, Value) {
-    answered_by(f, id, key, decision, crate::testing::caller(None)).await
+    answered_by(f, id, key, decision, crate::agents_testing::caller(None)).await
 }
 
 async fn answered_by(
@@ -247,7 +248,7 @@ async fn answered_by(
 /// The answer to `id` that `body` gives, by `caller`: its status and body.
 async fn answered_with(f: &Fixture, id: &str, body: &Value, caller: Caller) -> (u16, Value) {
     let response = crate::attention::answer(
-        State(f.shared.for_agents.clone()),
+        State(f.shared.clone()),
         PathId(id.to_owned()),
         Extension(caller),
         Bytes::from(body.to_string()),
@@ -314,10 +315,11 @@ fn holds_an_approvals_hook_as_its_item_opens() {
             .await
         });
         let approvals = &f.shared.hooks.approvals;
-        let unheld = crate::testing::seen_unheld(&f.shared.store, approvals, &f.agent, || {
-            open_items(&f).iter().any(|id| approvals.held(id))
-        })
-        .await;
+        let unheld =
+            crate::agents_testing::seen_unheld(&f.shared.store, approvals, &f.agent, || {
+                open_items(&f).iter().any(|id| approvals.held(id))
+            })
+            .await;
         let id = open_items(&f).remove(0);
         answered(&f, id.as_str(), "k", "allow").await;
         (unheld, behavior(reply(held).await))
@@ -334,7 +336,7 @@ fn gives_a_held_hook_the_reason_of_a_denial_once_per_key_and_keeps_none_of_its_w
         |reason: &str| json!({ "idempotencyKey": "k", "decision": "deny", "reason": reason });
     let (first, replay, other, without, said) = runtime().block_on(async {
         let (held, id) = asked(&f, event(call("ls", None), "PermissionRequest", None)).await;
-        let human = || crate::testing::caller(None);
+        let human = || crate::agents_testing::caller(None);
         let first = answered_with(&f, id.as_str(), &because("s3cret branch"), human()).await;
         let (_, stdout) = reply(held).await.unwrap();
         let replay = answered_with(&f, id.as_str(), &because("s3cret branch"), human()).await;
@@ -648,7 +650,7 @@ fn refuses_an_answer_once_the_agent_has_exited_though_its_hook_still_waits() {
         f.its_process_ends();
         f.set_state_now("exited").await;
         let denial = json!({ "idempotencyKey": "k", "decision": "deny", "reason": "Not now." });
-        refused = answered_with(f, id.as_str(), &denial, crate::testing::caller(None))
+        refused = answered_with(f, id.as_str(), &denial, crate::agents_testing::caller(None))
             .await
             .0;
     });
@@ -1247,7 +1249,7 @@ fn answers_the_old_waiter_quiet_when_a_session_start_fails_settling_another_sess
         elsewhere["session_id"] = json!("session-0");
         let _asked = asked(&f, elsewhere).await;
         let mut old = hooks.waiter(&agent);
-        crate::testing::failing_appends(&f.shared.store, "attention.closed").await;
+        crate::agents_testing::failing_appends(&f.shared.store, "attention.closed").await;
         let ingested = hooks.ingest(&f.shared, &agent, &start, Some(&peer)).await;
         (
             ingested.is_err(),
@@ -1286,7 +1288,7 @@ fn offers_allow_and_deny_only_while_a_hook_holds_the_approval_and_never_for_a_qu
         )
         .await;
         let (hook, _) = asked(&f, event(call("ls", None), "PermissionRequest", None)).await;
-        let held = actions(&f).await;
+        let held = actions(&f);
         hook.abort();
         let _ = hook.await;
         flushed(&f).await;
@@ -1305,7 +1307,7 @@ fn offers_allow_and_deny_only_while_a_hook_holds_the_approval_and_never_for_a_qu
         })
         .await
         .unwrap();
-        (held, actions(&f).await)
+        (held, actions(&f))
     });
     assert_eq!(
         (held, unheld),
@@ -1347,9 +1349,9 @@ async fn told(f: &Fixture, id: &AttentionId, key: &str, words: &str) -> (u16, Va
 /// The human's reply `req` to `id` over HTTP: its status and body.
 async fn replied(f: &Fixture, id: &AttentionId, req: &Value) -> (u16, Value) {
     let response = crate::attention::reply(
-        State(f.shared.for_agents.clone()),
+        State(f.shared.clone()),
         PathId(id.to_string()),
-        axum::Extension(crate::testing::caller(None)),
+        axum::Extension(crate::agents_testing::caller(None)),
         Bytes::from(req.to_string()),
     )
     .await;
@@ -1369,7 +1371,7 @@ fn answers_the_hook_held_for_a_question_with_the_humans_words_once_per_key_and_s
     f.deny_after(1);
     let (offers, first, again, late, replied) = runtime().block_on(async {
         let (held, id) = asked(&f, form("frm_1", true)).await;
-        let offers = actions(&f).await;
+        let offers = actions(&f);
         let first = told(&f, &id, "k", "neither").await;
         let again = told(&f, &id, "k", "neither").await;
         let late = told(&f, &id, "other", "both").await.0;
@@ -1492,7 +1494,7 @@ fn keeps_a_question_only_the_screen_answers_open_while_its_hook_is_held_and_take
             .await
         });
         assert!(until(|| !open_items(&f).is_empty()).await, "never opened");
-        let offers = actions(&f).await;
+        let offers = actions(&f);
         let refused = told(&f, &open_items(&f)[0], "k", "neither").await.0;
         flushed(&f).await;
         let open = (open_items(&f).len(), held.is_finished());
@@ -1512,26 +1514,14 @@ fn keeps_a_question_only_the_screen_answers_open_while_its_hook_is_held_and_take
     );
 }
 
-/// What `/v1/state` offers for each open item, oldest first; it lists the closed ones too.
-async fn actions(f: &Fixture) -> Vec<Value> {
-    let response = crate::routes::state(
-        State(f.shared.clone()),
-        axum::Extension(crate::testing::caller(None)),
-    )
-    .await;
-    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
-        .await
-        .unwrap();
-    let state: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-    state["attention"]
-        .as_array()
-        .map_or_else(Vec::new, |items| {
-            items
-                .iter()
-                .filter(|item| item["state"] == "open")
-                .map(|item| item["actions"].clone())
-                .collect()
-        })
+/// What `/v1/state` offers for each open item, oldest first.
+fn actions(f: &Fixture) -> Vec<Value> {
+    let items = crate::agents_testing::items(&f.shared);
+    items
+        .iter()
+        .filter(|item| item.state == bazhen_protocol::mail::AttentionState::Open)
+        .map(|item| json!(item.actions))
+        .collect()
 }
 
 #[test]
@@ -1539,7 +1529,7 @@ fn refuses_an_answer_from_an_agent_and_to_an_id_that_names_no_item() {
     let f = fixture();
     let (by_agent, malformed, held) = runtime().block_on(async {
         let (hook, id) = asked(&f, event(call("ls", None), "PermissionRequest", None)).await;
-        let agent = crate::testing::caller(Some(f.agent.clone()));
+        let agent = crate::agents_testing::caller(Some(f.agent.clone()));
         let by_agent = answered_by(&f, id.as_str(), "k", "allow", agent).await.0;
         let malformed = answered(&f, "attn_none", "k2", "allow").await.0;
         let held = f.shared.hooks.approvals.held(&id);
@@ -1578,33 +1568,5 @@ fn keeps_the_hook_held_and_the_item_open_when_its_answer_cant_be_recorded() {
     assert_eq!(
         (refused, held, allowed),
         (500, (true, true), Some("allow".to_owned()))
-    );
-}
-
-#[test]
-fn refuses_an_agents_answer_over_http_and_keeps_its_hook_held_for_the_humans() {
-    use tower::ServiceExt;
-    let f = fixture();
-    let (by_agent, held, allowed) = runtime().block_on(async {
-        let (hook, id) = asked(&f, event(call("ls", None), "PermissionRequest", None)).await;
-        let allow = crate::guard::allowlists(7900, &[], &[]);
-        let http = crate::routes::http_router(&f.shared, allow);
-        let body = json!({ "idempotencyKey": "k", "decision": "allow" }).to_string();
-        let request = axum::http::Request::post(format!("/v1/attention/{id}/answer"))
-            .header("host", "127.0.0.1:7900")
-            .header("content-type", "application/json")
-            .body(axum::body::Body::from(body))
-            .unwrap();
-        let by_agent = http.oneshot(request).await.unwrap().status().as_u16();
-        let held = (
-            f.shared.hooks.approvals.held(&id),
-            open_items(&f) == [id.clone()],
-        );
-        answered(&f, id.as_str(), "k2", "allow").await;
-        (by_agent, held, behavior(reply(hook).await))
-    });
-    assert_eq!(
-        (by_agent, held, allowed),
-        (401, (true, true), Some("allow".to_owned()))
     );
 }

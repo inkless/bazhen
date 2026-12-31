@@ -46,12 +46,7 @@ pub(super) fn following(
     deadline: Duration,
 ) -> Following {
     let stop = CancellationToken::new();
-    let task = TaskTracker::new().spawn(follow(
-        f.shared.for_agents.clone(),
-        source,
-        deadline,
-        stop.clone(),
-    ));
+    let task = TaskTracker::new().spawn(follow(f.shared.clone(), source, deadline, stop.clone()));
     Following { stop, task }
 }
 

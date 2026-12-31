@@ -752,7 +752,7 @@ mod tests {
             title: None,
             updated_at: "2026-12-01T09:30:00.000Z".to_owned(),
         }]);
-        let f = crate::agents::tests::stubbed(&stub);
+        let f = crate::testing::agents::stubbed(&stub);
         let shared = crate::routes::Shared::new(
             &"f".repeat(64),
             crate::routes::Stop::default(),
@@ -795,7 +795,7 @@ mod tests {
         };
         let ask = |offers: Result<Vec<bazhen_harness::Model>, LaunchError>, harness: &str| {
             let stub = StubHarness::new(pull()).offering(offers);
-            let f = crate::agents::tests::stubbed(&stub);
+            let f = crate::testing::agents::stubbed(&stub);
             let mut shared = crate::routes::Shared::new(
                 &"f".repeat(64),
                 crate::routes::Stop::default(),
@@ -920,8 +920,8 @@ mod tests {
     fn lists_the_launchers_config_names() {
         let stub =
             crate::testing::stub_harness::StubHarness::new(crate::testing::stub_harness::pull());
-        let f = crate::agents::tests::behind_gateway(&stub);
-        crate::agents::tests::name_defaults(&f, "big[1m]", "high");
+        let f = crate::testing::agents::behind_gateway(&stub);
+        crate::testing::agents::name_defaults(&f, "big[1m]", "high");
         let shared = crate::routes::Shared::new(
             &"f".repeat(64),
             crate::routes::Stop::default(),
@@ -943,7 +943,7 @@ mod tests {
                     "models": [],
                     "remote": false,
                     "started": "no",
-                    "digest": crate::agents::tests::gateway_digest(&["wrapper", "claude"]),
+                    "digest": crate::testing::agents::gateway_digest(&["wrapper", "claude"]),
                     "problem": null,
                 }],
                 "harnesses": [
@@ -959,7 +959,7 @@ mod tests {
         use crate::testing::stub_harness::{StubHarness, pull};
 
         let stub = StubHarness::new(pull()).silent_of_models();
-        let f = crate::agents::tests::stubbed(&stub);
+        let f = crate::testing::agents::stubbed(&stub);
         let run = crate::commands::Commands::new(crate::env::Env::default());
         let asked = crate::testing::paused().block_on(async {
             let start = tokio::time::Instant::now();

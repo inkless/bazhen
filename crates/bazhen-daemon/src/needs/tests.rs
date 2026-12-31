@@ -3,7 +3,8 @@ use bazhen_store::AppendError;
 use serde_json::{Value, json};
 
 use super::*;
-use crate::mail::tests::{Fixture, fixture, pull};
+use crate::testing::mail::fixture;
+use crate::testing::{Daemon as Fixture, pull};
 
 /// The status and body of `response`.
 fn seen(f: &Fixture, response: Response) -> (u16, Value) {

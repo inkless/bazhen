@@ -307,7 +307,7 @@ impl Own {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::TempDir;
+    use crate::agents_testing::TempDir;
 
     fn reading(dir: &TempDir) -> Own {
         std::fs::create_dir(dir.path().join("prompts")).unwrap();

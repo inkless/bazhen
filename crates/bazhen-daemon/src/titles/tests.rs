@@ -15,17 +15,17 @@ use bazhen_store::{AgentChange, AppendError, NewEvent, StoredEvent, Waiting};
 
 use super::*;
 use crate::agents::{AgentsDeps, prompts};
+use crate::agents_shared::AgentsShared;
+use crate::agents_testing::fake::Acts as _;
+use crate::agents_testing::fake::recorded_at;
+use crate::agents_testing::stub_harness::{StubHarness, pull};
+use crate::agents_testing::{TempDir, runtime, within};
 use crate::budget::Budget;
 use crate::budget::{Machine, roomy};
 use crate::hooks::Hooks;
 use crate::mail::PushTo;
 use crate::readiness::{Source, StoreSource, follow};
-use crate::routes::{Shared, Stop};
 use crate::terminals::fake::Fake;
-use crate::testing::fake::Acts as _;
-use crate::testing::fake::recorded_at;
-use crate::testing::stub_harness::{StubHarness, pull};
-use crate::testing::{TempDir, runtime, within};
 use crate::tokens::AgentTokens;
 use crate::writer::{Thread, Writer};
 use tokio_util::task::TaskTracker;
@@ -65,7 +65,7 @@ impl PushPort for Ran {
 /// A Codex agent starting on thread [`THREAD`] in a terminal of the fake runtime, its start
 /// recorded, and the daemon serving it with the Codex adapter.
 struct Fixture {
-    shared: Shared,
+    shared: AgentsShared,
     agent: AgentId,
     terminal: TerminalId,
     fake: Arc<Fake>,
@@ -104,7 +104,7 @@ fn agents_over(
         home: dir.path().join("home").to_string_lossy().into_owned(),
         socket: "/run/b.sock".to_owned(),
         tracker: TaskTracker::new(),
-        told: crate::testing::told(),
+        told: crate::agents_testing::told(),
         folders: bazhen_folders::Folders::default(),
         also_told: crate::promised::AlsoTold::default(),
         places: crate::promised::Places::default(),
@@ -180,9 +180,7 @@ fn fixture() -> Fixture {
     });
     let agents = Arc::new(agents_over(&store, &dir, served, &hooks, &fake));
     let ran = Arc::new(Ran::default());
-    let mut shared = Shared::new(&"f".repeat(64), Stop::default(), store)
-        .with_hooks(hooks)
-        .with_agents(agents);
+    let mut shared = crate::agents_testing::serving(store, agents);
     shared.push = Some(PushTo(Arc::clone(&ran) as Arc<dyn PushPort>));
     let terminal = shared
         .store
@@ -250,15 +248,12 @@ impl Fixture {
     fn follow_by(&self, source: impl Source + 'static) {
         let tracker = TaskTracker::new();
         tracker.spawn(follow(
-            self.shared.for_agents.clone(),
+            self.shared.clone(),
             source,
             LATER,
             self.stop.clone(),
         ));
-        tracker.spawn(super::follow(
-            self.shared.for_agents.clone(),
-            self.stop.clone(),
-        ));
+        tracker.spawn(super::follow(self.shared.clone(), self.stop.clone()));
     }
 
     fn record(&self, change: AgentChange) {
@@ -478,7 +473,7 @@ fn watches_no_terminal_of_a_start_once_its_agent_has_exited() {
     let due = runtime().block_on(async {
         // Times the start alone, so nothing but the test takes what is due.
         TaskTracker::new().spawn(follow(
-            f.shared.for_agents.clone(),
+            f.shared.clone(),
             StoreSource::new(f.shared.store.clone()),
             LATER,
             f.stop.clone(),
@@ -526,7 +521,7 @@ fn keeps_the_terminal_of_an_agent_up_watched_for_its_follow_clock() {
     let due = runtime().block_on(async {
         // Times the start alone, so nothing but the test takes what is due.
         TaskTracker::new().spawn(follow(
-            f.shared.for_agents.clone(),
+            f.shared.clone(),
             StoreSource::new(f.shared.store.clone()),
             LATER,
             f.stop.clone(),
@@ -575,7 +570,7 @@ fn reads_no_title_of_a_running_agents_terminal_and_hands_its_change_to_the_follo
     };
     let reads = runtime().block_on(async {
         // The title reader alone: no start is timed, so nothing else is watched.
-        TaskTracker::new().spawn(super::follow(f.shared.for_agents.clone(), f.stop.clone()));
+        TaskTracker::new().spawn(super::follow(f.shared.clone(), f.stop.clone()));
         titles.watch(f.terminal.clone(), watch);
         titles.told(&f.terminal);
         tokio::time::sleep(Duration::from_millis(300)).await;
@@ -624,7 +619,7 @@ fn lets_the_mail_held_at_start_go_once_its_agent_has_exited() {
     follows.boot(&f.agent);
     let held = runtime().block_on(async {
         TaskTracker::new().spawn(follow(
-            f.shared.for_agents.clone(),
+            f.shared.clone(),
             StoreSource::new(f.shared.store.clone()),
             LATER,
             f.stop.clone(),

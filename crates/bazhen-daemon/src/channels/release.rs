@@ -610,7 +610,7 @@ mod tests {
         let releases = Releases::default();
         releases.serve(codex.clone());
         let agent = AgentId::mint(0, [0; 16]);
-        let waited = crate::testing::paused().block_on(async {
+        let waited = crate::agents_testing::paused().block_on(async {
             let mut waited = Vec::new();
             for server in [ServerId::own(HarnessId::ClaudeCode), codex] {
                 let from = Instant::now();

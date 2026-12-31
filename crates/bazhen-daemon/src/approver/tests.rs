@@ -9,11 +9,11 @@ use bazhen_store::NewDevice;
 use serde_json::json;
 
 use super::Own;
+use crate::agents_shared::AgentsShared;
 use crate::commands::Commands;
 use crate::config::ApproverSettings;
 use crate::in_force::{InForce, Live};
 use crate::launchers::Launchers;
-use crate::routes::Shared;
 use crate::writer::Writer;
 
 /// How the approver is set up beside the stand-in.
@@ -45,11 +45,11 @@ pub(crate) fn prints(result: &str) -> String {
 /// `shared` with the approver switched on by a phone, its config folder `dir`, and on its `PATH` a
 /// `claude` that does `does`, or none at all.
 pub(crate) async fn put_on(
-    shared: &Shared,
+    shared: &AgentsShared,
     dir: &Path,
     does: Option<&str>,
     setup: Setup,
-) -> Shared {
+) -> AgentsShared {
     let bin = dir.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
     if let Some(does) = does {
@@ -73,9 +73,9 @@ pub(crate) async fn put_on(
         Arc::new(Commands::new(env)),
     );
     switched(&shared.store, true).await;
+    let mut shared = shared.clone();
+    shared.own = Some(Arc::new(own.within(Duration::from_secs(setup.seconds))));
     shared
-        .clone()
-        .with_own_approver(own.within(Duration::from_secs(setup.seconds)))
 }
 
 /// Has a phone put the switch `on`, or off.
@@ -88,7 +88,7 @@ pub(crate) async fn switched(store: &Writer, on: bool) {
 async fn phone(store: &Writer) -> DeviceId {
     let phone = NewDevice {
         name: "Phone".to_owned(),
-        public_key: crate::testing::a_key(),
+        public_key: crate::agents_testing::a_key(),
         origin: "https://h".to_owned(),
     };
     let paired = store.run(move |store| store.pair_device(&phone)).await;

@@ -421,7 +421,7 @@ mod tests {
     }
 
     fn reminders(at: RemindAt) -> Reminders {
-        Reminders::new(crate::testing::reminding(at), Reminds::nothing())
+        Reminders::new(crate::agents_testing::reminding(at), Reminds::nothing())
     }
 
     /// A reading of `tokens` that tells no share.
@@ -527,7 +527,7 @@ mod tests {
     #[test]
     fn goes_by_a_size_set_since_as_a_daemon_started_with_it_would() {
         let r = reminders(RemindAt::Tokens(AT));
-        let set = |at| r.live.replace(crate::testing::in_force(at));
+        let set = |at| r.live.replace(crate::agents_testing::in_force(at));
         let small = || r.reading(&agent(), "s", measure(&r), of(0, Some(1_000)));
         let before = nearly_full(&r, "s", [0, AT]);
         set(RemindAt::Tokens(AT + 100));
