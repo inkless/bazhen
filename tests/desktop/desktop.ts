@@ -521,6 +521,79 @@ export async function boxes(app: ElectronApplication) {
   return () => app.evaluate(() => globalThis.went);
 }
 
+/** What the bar that finds words in a page is called, in the app and to whoever can't see it. */
+export const BAR = "Find in this page";
+
+interface BarAt {
+  /** Which page of the app's it is. */
+  id: number;
+  place: Electron.Rectangle;
+}
+/**
+ * Where the bar is in the window, wherever among its views; null while it is in none. It isn't looked
+ * for among all pages of the app: a test asks main by a debugger, which can come in while Electron
+ * makes a page, and one half made ends the app as it is asked for its title.
+ */
+export const barAt = ({ app }: Desktop) =>
+  app.evaluate(({ BaseWindow, WebContentsView }, title) => {
+    const within = (view: Electron.View, left: number, top: number): BarAt | null => {
+      const { x, y, width, height } = view.getBounds();
+      const at = { x: left + x, y: top + y, width, height };
+      if (view instanceof WebContentsView && view.webContents.getTitle() === title) {
+        return { id: view.webContents.id, place: at };
+      }
+      for (const child of view.children) {
+        const found = within(child, at.x, at.y);
+        if (found !== null) return found;
+      }
+      return null;
+    };
+    const window = BaseWindow.getAllWindows()[0];
+    return window === undefined ? null : within(window.contentView, 0, 0);
+  }, BAR);
+
+/** Whether the window has the bar, seen or not. */
+export const hasBar = async (running: Desktop) => (await barAt(running)) !== null;
+
+/**
+ * How much of what the bar has drawn is on the screen where the bar is, from 0 to 1. The screen is
+ * asked, as a view that lies under another works all the same: it has the keyboard, it finds, and
+ * Electron says that it is visible. On X11 alone, where any program may look at the screen.
+ */
+export async function barInSight(running: Desktop): Promise<number> {
+  const at = await barAt(running);
+  if (at === null) return 0;
+  return running.app.evaluate(
+    async ({ BaseWindow, desktopCapturer, screen, webContents }, { id, place }) => {
+      const window = BaseWindow.getAllWindows()[0];
+      const bar = webContents.fromId(id);
+      if (window === undefined || bar === undefined) return 0;
+      const { x, y } = window.getContentBounds();
+      const [shown] = await desktopCapturer.getSources({
+        types: ["screen"],
+        thumbnailSize: screen.getPrimaryDisplay().size,
+      });
+      const drawn = (await bar.capturePage()).toBitmap();
+      const seen = shown?.thumbnail.crop({ ...place, x: x + place.x, y: y + place.y }).toBitmap();
+      if (seen === undefined || drawn.length === 0 || seen.length !== drawn.length) return 0;
+      // Its ground, just within its edge. A page may have the same: only what is drawn on it tells.
+      const ground = (28 * place.width + 11) * 4;
+      const differs = (one: number, other: Buffer, from: number) =>
+        [0, 1, 2].some(
+          (side) => Math.abs((drawn[one + side] ?? 0) - (other[from + side] ?? 0)) > 24,
+        );
+      let [marks, there] = [0, 0];
+      for (let one = 0; one < drawn.length; one += 4) {
+        if (drawn[one + 3] !== 255 || !differs(one, drawn, ground)) continue;
+        marks += 1;
+        if (!differs(one, seen, one)) there += 1;
+      }
+      return marks === 0 ? 0 : there / marks;
+    },
+    at,
+  );
+}
+
 /** Where a session's windows open, as the servers in playwright.config.ts said. */
 function displayOf(session: DesktopOptions["session"]): Record<string, string> {
   const name = process.env[session === "x11" ? "BAZHEN_TEST_X11" : "BAZHEN_TEST_WAYLAND"];

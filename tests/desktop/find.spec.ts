@@ -4,6 +4,8 @@ import {
   type Launcher,
   ONCE,
   type StandIn,
+  barInSight,
+  hasBar,
   expect,
   standIn,
   test,
@@ -67,14 +69,6 @@ async function opened(desktop: Launcher) {
 const hasKeyboard = ({ app }: Desktop) =>
   app.evaluate(({ webContents }) => webContents.fromId(1)?.isFocused() ?? false);
 
-/** How many bars are over the window's page. */
-const bars = ({ app }: Desktop) =>
-  app.evaluate(({ BaseWindow }) =>
-    (BaseWindow.getAllWindows()[0]?.contentView.children ?? [])
-      .map(({ children }) => children.length)
-      .reduce((sum, one) => sum + one, 0),
-  );
-
 /** Has the page ask for the bar, and gives the bar's own page. */
 async function barOf({ app, page }: Desktop): Promise<Page> {
   const made = app.waitForEvent("window");
@@ -114,11 +108,20 @@ test(
     );
 
     await press(running, "Escape");
-    await expect.poll(() => bars(running)).toBe(0);
+    await expect.poll(() => hasBar(running)).toBe(false);
     await expect.poll(() => hasKeyboard(running)).toBe(true);
     expect(await running.page.evaluate(() => globalThis.asked.at(-1))).toBe("done true");
   },
 );
+
+test("draws the bar over the page, and nothing of it once it closes", ONCE, async ({ desktop }) => {
+  const running = await opened(desktop);
+  expect(await barInSight(running)).toBe(0);
+  await barOf(running);
+  await expect.poll(() => barInSight(running)).toBeGreaterThan(0.9);
+  await press(running, "Escape");
+  await expect.poll(() => barInSight(running)).toBe(0);
+});
 
 test(
   "opens no bar for a page that says no place, or that hasn't the keyboard",
@@ -135,7 +138,7 @@ test(
     await expect.poll(() => hasKeyboard(running)).toBe(false);
     await page.evaluate((what) => globalThis.tells(what), PLACE);
     await expect.poll(refused).toBe(2);
-    expect(await bars(running)).toBe(0);
+    expect(await hasBar(running)).toBe(false);
   },
 );
 
@@ -148,11 +151,11 @@ test(
     const words = bar.getByRole("textbox", { name: "Find in this page" });
     await words.fill("needle");
     await running.page.reload();
-    await expect.poll(() => bars(running)).toBe(0);
+    await expect.poll(() => hasBar(running)).toBe(false);
     await expect.poll(() => hasKeyboard(running)).toBe(true);
 
     await running.page.evaluate((what) => globalThis.tells(what), PLACE);
-    await expect.poll(() => bars(running)).toBe(1);
+    await expect.poll(() => hasBar(running)).toBe(true);
     await expect(words).toHaveValue("needle");
     await press(running, "Return");
     await expect(bar.getByRole("status")).toHaveText("1 of 2");
@@ -171,7 +174,7 @@ test(
       app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0]?.isFocused() ?? false);
     await expect.poll(inFront).toBe(false);
     await page.evaluate((what) => globalThis.tells(what), PLACE);
-    await expect.poll(() => bars(running)).toBe(0);
+    await expect.poll(() => hasBar(running)).toBe(false);
     expect(await inFront()).toBe(false);
   },
 );
@@ -193,7 +196,7 @@ test("keeps a held Escape from the page until it is let go", ONCE, async ({ desk
     shown?.sendInputEvent(escape);
   });
   await expect.poll(() => page.evaluate(() => globalThis.keys)).toEqual(["F9", "Escape"]);
-  await expect.poll(() => bars(running)).toBe(0);
+  await expect.poll(() => hasBar(running)).toBe(false);
 });
 
 test(
@@ -207,7 +210,7 @@ test(
     await app.evaluate(({ webContents }) => webContents.fromId(1)?.focus());
     await expect.poll(() => hasKeyboard(running)).toBe(true);
     await page.evaluate(() => globalThis.tells({ is: "gone" }));
-    await expect.poll(() => bars(running)).toBe(0);
+    await expect.poll(() => hasBar(running)).toBe(false);
     await expect.poll(() => page.evaluate(() => globalThis.asked.at(-1))).toBe("done false");
   },
 );

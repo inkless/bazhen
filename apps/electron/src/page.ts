@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { type Session, WebContentsView, app, shell } from "electron";
+import { type Session, app, shell } from "electron";
 import { type Asks, type Bridge, bridgeTo } from "./bridge.ts";
 import { type Home, findPage } from "./find.ts";
 import { findInPage } from "./find-in-page.ts";
@@ -10,6 +10,7 @@ import { whereTo } from "./navigation.ts";
 import { noticePage, noticeSays } from "./notice.ts";
 import { type Bazhen, opening } from "./opening.ts";
 import { type Asked, askedBy, isOwn } from "./own-page.ts";
+import { type Pane, paneOf } from "./pane.ts";
 import { ask } from "./ask.ts";
 import { isApi, passFrom, withPass } from "./pass.ts";
 import { type Clock, newest } from "./newest.ts";
@@ -77,7 +78,7 @@ function openOutside(url: string): void {
 }
 
 /**
- * A view for one computer's page. The page gets what it gets in a browser and no more, but for
+ * A pane for one computer's page. The page gets what it gets in a browser and no more, but for
  * what `side` has preloaded: main reads its title, its colour and its address.
  */
 export function pageView(side: Side, tells: Tells) {
@@ -86,7 +87,7 @@ export function pageView(side: Side, tells: Tells) {
   let route = "/";
   let leavesNotice = false;
 
-  const view = new WebContentsView({
+  const pane = paneOf({
     webPreferences: {
       sandbox: true,
       contextIsolation: true,
@@ -100,7 +101,7 @@ export function pageView(side: Side, tells: Tells) {
       ...(side.preload !== null && { preload: side.preload }),
     },
   });
-  const page = view.webContents;
+  const page = pane.webContents;
 
   const load = (url: string) => {
     // A load that fails is `did-fail-load`'s to answer, below.
@@ -115,7 +116,7 @@ export function pageView(side: Side, tells: Tells) {
     // It fails for a page that is gone, which has no use for it.
     give: (event) => void page.mainFrame.executeJavaScript(event).catch(() => undefined),
   });
-  const finder = findInPage(view);
+  const finder = findInPage(pane);
   const outside = (url: string) => {
     if (side.mayOpenOutside()) openOutside(url);
   };
@@ -221,7 +222,7 @@ export function pageView(side: Side, tells: Tells) {
   page.on("page-title-updated", (_event, title) => titled(title));
 
   return {
-    view,
+    pane,
     /** Gives it the keyboard, or the bar that finds words in it, where that had it last. */
     focus: () => finder.focus(),
     /** Whether Bazhen's page is in the view, or on its way there, and no page of the app's own. */
@@ -251,7 +252,7 @@ export interface HomeTells extends Omit<Tells, "asked"> {
 
 /** This computer's page, and the bridge to it. */
 export interface HomePage extends Pick<Bridge, "tell" | "open" | "drop"> {
-  readonly view: WebContentsView;
+  readonly pane: Pane;
   readonly focus: () => void;
   /**
    * Turns messages with the computer `daemonId` off in Bazhen here, where they are on. Where it can't
@@ -296,7 +297,7 @@ export function openHome(
     () => socket,
     () => performance.now(),
   );
-  const { view, focus, open, say, origin, hasPage } = pageView(
+  const { pane, focus, open, say, origin, hasPage } = pageView(
     {
       session: null,
       spellcheck,
@@ -313,7 +314,7 @@ export function openHome(
     },
     { ...tells, asked: ({ what }) => said?.pressed(what) },
   );
-  const page = view.webContents;
+  const page = pane.webContents;
   const bridge = bridgeTo(page, origin, asks, {
     appVersion: app.getVersion(),
     isOld: () => tells.isOld(),
@@ -387,7 +388,7 @@ export function openHome(
   };
   void look();
   return {
-    view,
+    pane,
     focus,
     // Before the first look there is neither.
     notice: () => (hasPage() ? null : (said?.says ?? noticeSays("absent"))),

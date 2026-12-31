@@ -10,10 +10,20 @@ import {
   readlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Page } from "@playwright/test";
-import { type Launcher, expect, quit, test as desktopTest } from "./desktop.ts";
+import type { Locator, Page } from "@playwright/test";
+import {
+  BAR,
+  type Desktop,
+  type Launcher,
+  barAt,
+  barInSight,
+  hasBar,
+  expect,
+  quit,
+  test as desktopTest,
+} from "./desktop.ts";
 
 /** The release builds that `make test-desktop` makes first: a Bazhen that carries its page, as installs do. */
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -305,4 +315,88 @@ test("@real says that a login shell hangs, and runs all the same once the app is
   await expect(said).toContainText("gave no environment");
   await press(page, "Open Bazhen");
   await isBazhens(page);
+});
+
+/** Two files with the word twice, which Bazhen's page draws in itself and in a closed frame. */
+const FILES: Readonly<Record<string, string>> = {
+  "plan.md": "# The plan\n\nA needle here.\n\nAnd a needle there.\n",
+  "site.html": "<!doctype html><title>A site</title><p>one needle</p><p>two nee<b>dle</b>s</p>",
+};
+/**
+ * Presses `keyCode` in the window's page, or in the bar over it, as main hears a person's press: what
+ * is held goes down first, as the app then asks the page which keys it takes.
+ */
+async function keyed(desktop: Desktop, to: "page" | "bar", keyCode: string, ...held: Held[]) {
+  const id = to === "page" ? 1 : (await barAt(desktop))?.id;
+  if (id === undefined) throw new Error("there is no bar to press a key in");
+  const sends = (type: "keyDown" | "char" | "keyUp", code: string, modifiers: Held[]) =>
+    desktop.app.evaluate(
+      ({ webContents }, sent) => webContents.fromId(sent.id)?.sendInputEvent(sent),
+      {
+        id,
+        type,
+        keyCode: code,
+        modifiers,
+      },
+    );
+  for (const [at, one] of held.entries()) await sends("keyDown", one, held.slice(0, at + 1));
+  await sends("keyDown", keyCode, held);
+  if (keyCode.length === 1 && held.length === 0) await sends("char", keyCode, held);
+  await sends("keyUp", keyCode, held);
+  for (const [at, one] of held.entries()) await sends("keyUp", one, held.slice(at + 1));
+}
+type Held = "control" | "shift";
+const EITHER_KEY: readonly Held[][] = [["control", "shift"], ["control"]];
+/** Whether the focus is in `region`, or in the frame of a web page there. */
+const hasFocus = (region: Locator) =>
+  region.evaluate((one) => one.contains(document.activeElement));
+
+// Bazhen's own page and the app as they are installed, which every other test of the bar has one of.
+test("@real finds words in the file that is open, in the Notebook and in Details", async ({
+  desktop,
+  person,
+}) => {
+  const shown = await desktop.launch(undefined, person.installsTheApp());
+  const { app, page } = shown;
+  await press(page, "Set up");
+  await isBazhens(page);
+  await says(page, "Welcome to Bazhen");
+  const starts = ["--launch", "claude-code", "--dir", person.home];
+  const about = ["--title", "A task with files", "--brief", "Two files."];
+  const made = person.bazhen("tasks", "create", ...about, ...starts);
+  expect(made, made.said).toMatchObject({ status: 0 });
+  // Details show the files of what the agent is on, and the Notebook has them too.
+  const [task] = JSON.parse(person.bazhen("tasks", "--json").stdout).tasks;
+  const notebook = join(person.home, ".local/share/bazhen/notebook");
+  const at = /^folder: (.+)$/m.exec(person.bazhen("tasks", "show", task.id).stdout)?.[1] ?? "";
+  const folder = relative(notebook, at);
+  for (const [name, text] of Object.entries(FILES))
+    writeFileSync(join(notebook, folder, name), text);
+
+  for (const place of ["/notebook", `/agents/${task.agents[0].id}/files`]) {
+    for (const name of Object.keys(FILES)) {
+      const { origin } = new URL(page.url());
+      await page.goto(`${origin}${place}/${folder}/${name}`);
+      const pane = page.getByRole("region", { name, exact: true });
+      await pane.click();
+      await expect.poll(() => hasFocus(pane)).toBe(true);
+      for (const held of EITHER_KEY) {
+        await keyed(shown, "page", "F", ...held);
+        await expect.poll(() => barInSight(shown)).toBeGreaterThan(0.9);
+        const bar = app.windows().find((one) => one.url().includes(encodeURIComponent(BAR)));
+        if (bar === undefined) throw new Error("the bar has no page");
+        const count = bar.getByRole("status");
+        await expect(bar.getByRole("textbox")).toBeFocused();
+        for (const letter of "needle") await keyed(shown, "bar", letter);
+        await expect(count).toHaveText("1 of 2");
+        await keyed(shown, "bar", "Return");
+        await expect(count).toHaveText("2 of 2");
+        await keyed(shown, "bar", "Return", "shift");
+        await expect(count).toHaveText("1 of 2");
+        await keyed(shown, "bar", "Escape");
+        await expect.poll(() => hasBar(shown)).toBe(false);
+        await expect.poll(() => hasFocus(pane)).toBe(true);
+      }
+    }
+  }
 });

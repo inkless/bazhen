@@ -1,10 +1,11 @@
-import { type Session, type WebContentsView, session } from "electron";
+import { type Session, session } from "electron";
 import { type Kept, greetedAs } from "./computers.ts";
 import { follow } from "./follow.ts";
 import { leave } from "./leave.ts";
 import { otherNoticePage } from "./notice.ts";
 import { withRules } from "./page-rules.ts";
 import { type Tells, pageView } from "./page.ts";
+import type { Pane } from "./pane.ts";
 import { presses } from "./presses.ts";
 import { type Door, openDoor } from "./remote/door.ts";
 import { type State, type World, lineTo } from "./remote/line.ts";
@@ -17,8 +18,8 @@ export interface OtherTells extends Tells {
   stands(state: State): void;
   /** What is to be kept of it now. */
   keeps(computer: Kept): void;
-  /** Its page closed itself, and is in another view now than in `old`. */
-  moved(old: WebContentsView): void;
+  /** Its page closed itself, and is in another pane now than in `old`. */
+  moved(old: Pane): void;
 }
 
 /** What only its own address reaches: whatever it asks of any other is stopped, and it saves no file. */
@@ -86,7 +87,7 @@ export async function openOther(
       },
       tells,
     );
-    const page = one.view.webContents;
+    const page = one.pane.webContents;
     page.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
     // Of the page and of each frame in it, while `input-event` is of the page alone.
     page.on("before-mouse-event", (_event, { type }) => {
@@ -107,7 +108,7 @@ export async function openOther(
   let current = made();
   const renew = () => {
     if (isClosed) return;
-    const old = current.view;
+    const old = current.pane;
     current = made();
     tells.moved(old);
     following.stopped();
@@ -167,14 +168,14 @@ export async function openOther(
     if (!current.page.isDestroyed()) current.page.close();
   };
   return {
-    /** The view its page is in now. */
-    view: () => current.view,
+    /** The pane its page is in now. */
+    pane: () => current.pane,
     focus: () => current.focus(),
     hasPage: () => current.hasPage(),
     computer: () => computer,
     show(isSeen: boolean) {
       isShown = isSeen;
-      current.view.setVisible(isSeen);
+      current.pane.view.setVisible(isSeen);
       line.show(isSeen);
     },
     /** The person named it, or left it to go by its own name again. */
