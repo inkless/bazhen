@@ -2,6 +2,7 @@ import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import type { SizeClass } from "../../shell/Shell.tsx";
 import { LEAD, presetDefinition, presetsAnswer } from "../../subjects/presets.fixture.ts";
 import { START_TEXTS } from "../../subjects/start-texts.fixture.ts";
+import { RELEASE_NOTE, RELEASE_NOTE_WHOLE, skillsAnswer } from "../../subjects/skills.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { PresetsScreen, type TodaysPage } from "./PresetsScreen.tsx";
 
@@ -25,6 +26,8 @@ const Over = ({ show, size = "large", files = [] }: OverProps) => (
   <FakeApp
     presets={PRESETS}
     answer={(path) => {
+      if (path === "/v1/skills") return skillsAnswer({ skills: [RELEASE_NOTE] });
+      if (path === "/v1/skills/release-note") return RELEASE_NOTE_WHOLE;
       if (path !== "/v1/presets/texts") return presetsAnswer(PRESETS, { files });
       return { ...START_TEXTS, own: files.includes("AGENTS.md") ? OWN : "" };
     }}
@@ -53,6 +56,14 @@ export const Reminders = () => (
 
 /** The tools of the harness that offers fewer where an agent only reads. */
 export const Tools = () => <Over show={{ of: "tools", harness: "codex" }} />;
+
+/** A skill of the person's, less what heads its file. */
+export const Skill = () => <Over show={{ of: "skill", name: "release-note" }} />;
+
+/** The same in a compact window, without the list. */
+export const SkillCompact = () => (
+  <Over show={{ of: "skill", name: "release-note" }} size="compact" />
+);
 
 /** The list by itself, as a compact window shows it. */
 export const List = () => <Over size="compact" />;
