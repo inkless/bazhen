@@ -29,6 +29,7 @@ import { keepInputAtCursor, placeInputAtCursor, watchSize } from "./input-at-cur
 import { type KeyMap, matchKey } from "./keymap.ts";
 import { type LeadOf, type LinkShown, attachLinks } from "./links.ts";
 import { keepLastRoom } from "./last-room.ts";
+import { pastedText } from "./pasted-text.ts";
 import { FOCUS_IN, trackPresence } from "./presence.ts";
 import { swallowAnswered } from "./queries.ts";
 import { followRoom } from "./room.ts";
@@ -332,13 +333,14 @@ export function openSession(
     early.keep(typed);
     return true;
   };
-  const pasteEarly = (event: ClipboardEvent) => {
-    const text = event.clipboardData?.getData("text/plain") ?? "";
-    if (!keepEarly({ text, isPaste: true })) return;
+  // In place of xterm.js's own listener, which reads a paste's text and never its links.
+  const paste = (event: ClipboardEvent) => {
     event.preventDefault();
     event.stopImmediatePropagation();
+    const text = pastedText(event);
+    if (!keepEarly({ text, isPaste: true })) term.paste(text);
   };
-  host.addEventListener("paste", pasteEarly, { capture: true });
+  host.addEventListener("paste", paste, { capture: true });
   /** Sends what was typed before the view could take it, or says that it won't be. */
   const sendEarly = (typed: TypedEarly) => {
     const { all, isUntold } = typed.end();
@@ -537,7 +539,7 @@ export function openSession(
     releaseInput();
     early?.drop();
     unwatchPage();
-    host.removeEventListener("paste", pasteEarly, { capture: true });
+    host.removeEventListener("paste", paste, { capture: true });
     typed.dispose();
     binary.dispose();
     stream.close();

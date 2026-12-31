@@ -95,6 +95,20 @@ describe("typeForShell", () => {
     ]);
   });
 
+  it("keeps a link copied without a text", async () => {
+    const agent = agentsTerminal();
+    const since = pressesNow();
+    const typed = typeForShell();
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/uri-list", "https://example.com/1");
+    agent.input.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true }));
+    typed.for("new");
+    focusShell("new", { since });
+    const shell = drawShell("new");
+    await told();
+    expect([agent.reached, shell.got()]).toEqual([[], "https://example.com/1"]);
+  });
+
   it("gives nothing to another shell, though it takes the first one's place", async () => {
     const agent = agentsTerminal();
     typeForShell().for("first");
