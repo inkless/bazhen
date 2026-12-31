@@ -57,7 +57,11 @@ export function cardKeys(card: NeedCard, stop: Stop): PartKeys<ListKeyRow["id"]>
     ...(stop === CARD && { "cursor.take": fromCard }),
     // On a link it opens a tab of its own.
     "answer.send":
-      stop === LINK ? undefined : stop === CARD ? { presses: "send", run: send } : send,
+      stop === LINK
+        ? undefined
+        : stop === CARD || on !== null
+          ? { presses: "send", run: send }
+          : send,
     "need.terminal": card.open,
     // An answer has Space for itself, as a box to tick does.
     "need.page": on === null ? (at) => card.readOn(at === 0 ? 1 : -1) : undefined,

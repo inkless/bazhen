@@ -63,8 +63,8 @@ const caretOf = (field: Element) =>
     ? `${field.selectionStart} ${field.selectionEnd}`
     : undefined;
 
-/** What the browser presses itself by Enter and Space, whatever else is held. */
-const PRESSED = "button, a[href]";
+/** What Enter and Space press by themselves, whatever else is held. A link is none: it answers nothing. */
+const PRESSED = "button";
 const presses = ({ key }: KeyboardEvent, on: Element) =>
   (key === "Enter" || key === " ") && on.matches(PRESSED);
 
@@ -124,13 +124,18 @@ export function usePart<Id extends string>(
     };
     const doing = (id: string) => {
       const stop = target.closest<HTMLElement>("[data-stop]")?.dataset["stop"] ?? null;
+      let part: Element | null | undefined = currentTarget;
       for (const { current } of inside) {
         const keys = current.keysAt(stop, target);
         const unlisted = Object.keys(keys).find((key) => !table.some((row) => row.id === key));
         if (unlisted !== undefined)
           throw new Error(`The key "${unlisted}" isn't in the table of keys.`);
         const does = keys[id];
-        if (does !== undefined) return typeof does === "function" ? { run: does } : does;
+        if (typeof does === "function") return { run: does, pressed: target };
+        // One that isn't there, as a button that can't be pressed now, is none to ask about.
+        if (does !== undefined)
+          return { run: does.run, pressed: (part && stopIn(part, does.presses)) ?? target };
+        part = part?.parentElement?.closest("[data-part]");
       }
       return undefined;
     };
@@ -144,8 +149,7 @@ export function usePart<Id extends string>(
         return;
       }
       take();
-      const pressed = "presses" in does ? stopIn(currentTarget, does.presses) : undefined;
-      if (row.waits === true && !mayPress(pressed ?? target)) return;
+      if (row.waits === true && !mayPress(does.pressed)) return;
       if (event.repeat && row.repeats !== true) return;
       const before = document.activeElement;
       does.run(at);

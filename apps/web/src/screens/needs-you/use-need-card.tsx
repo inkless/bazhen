@@ -6,7 +6,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Stop } from "../../shell/keys/part.ts";
-import { isBelow, putOn, readOn, stopIn, stopsIn } from "../../shell/keys/stops.ts";
+import { isBelow, isInSight, putOn, readOn, stopIn, stopsIn } from "../../shell/keys/stops.ts";
 import { navigate } from "../../shell/router.tsx";
 import type { AskedPageRow } from "../../subjects/asked-pages.ts";
 import {
@@ -119,6 +119,10 @@ export function useNeedCard(row: NeedRow, ended: boolean, page: AskedPageRow | u
     if (to !== null) putOn(to);
     return to;
   };
+  const shows = (stop: Stop) => {
+    const to = element.current && stopIn(element.current, stop ?? CARD);
+    return to ? isInSight(to) : false;
+  };
   const write = (at: number) => {
     // Drawn at once, so the press that asked for the box can focus it: a phone's keyboard opens
     // only then.
@@ -222,6 +226,7 @@ export function useNeedCard(row: NeedRow, ended: boolean, page: AskedPageRow | u
     /** What was written of a reason, and put away: the plain answers don't send it. */
     isKept: denies && !boxed && text.trim() !== "",
     goTo,
+    shows,
     /** Whether its last stop is below what is in sight, so that not all can have been read. */
     isUnread: () => {
       const last = element.current && stopsIn(element.current).at(-1);

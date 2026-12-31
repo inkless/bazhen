@@ -594,7 +594,8 @@ the shortcut list names them all.
   and "Too early, not taken" stands beside the heading: the first of two quick presses may have closed
   the card before it. Those keys are the rows of the table that `waits`, and Enter and Space on a button.
 - They press only what is in sight, all of it. Else the first press goes to that button or answer, and
-  the half second begins: so A and D go to the end of a long card before they answer it.
+  the half second begins: so A and D go to the end of a long card before they answer it, and ↓ reads such
+  a card on before it goes past its text.
 - It begins too as Enter comes to Send from the last of several questions, but not at each question, as
   a pick can be changed until it is sent.
 - As the card with focus leaves, focus goes to where the one that followed it begins

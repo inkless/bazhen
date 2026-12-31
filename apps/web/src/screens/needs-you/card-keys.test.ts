@@ -334,6 +334,30 @@ describe("a card longer than the screen", () => {
     await pressSlowly("ArrowDown", "Enter");
     expect([read, page.posted().length]).toEqual([["a card", 1, []], 1]);
   });
+
+  it.each(["ArrowDown", "j"])(
+    "is read by %s from itself, which goes to Allow only once that is in sight",
+    async (key) => {
+      const page = screen([approval("a")]);
+      act(() => page.element.querySelector<HTMLElement>("[data-need=a]")?.focus());
+      const by = vi.spyOn(Element.prototype, "scrollBy").mockImplementation(() => {});
+      stands(".bz-scroll-pane", 0, 500);
+      stands("[data-stop=allow]", 900, 40);
+      await pressSlowly(key, "Enter");
+      const read = [at(), by.mock.calls.length, page.posted().length];
+      stands("[data-stop=allow]", 400, 40);
+      await pressSlowly(key);
+      expect([read, at()]).toEqual([["a card", 1, 0], "a Allow"]);
+    },
+  );
+
+  it("goes by an arrow from an answer to the next though that is out of sight, as nothing is between", async () => {
+    screen([one("a")]);
+    stands(".bz-scroll-pane", 0, 500);
+    stands("[data-stop=answer-0-1]", 600, 40);
+    await pressSlowly("ArrowDown", "ArrowDown");
+    expect(at()).toBe("a 2");
+  });
 });
 
 describe("what a key is not for", () => {
@@ -434,18 +458,33 @@ describe("a card that was scrolled out of sight", () => {
   );
 });
 
-describe("Ctrl and Enter from the card itself", () => {
-  it("goes to a Send that isn't in sight, and only then sends", async () => {
+describe("a Send that isn't in sight", () => {
+  it.each([
+    ["ctrl+Enter", "the card", "[data-need=a]"],
+    ["ctrl+Enter", "an answer", "[data-stop=answer-0-0]"],
+    ["ctrl+Enter", "the box", "textarea"],
+    ["Enter", "an answer", "[data-stop=answer-0-0]"],
+  ])("is gone to by %s from %s, and pressed by the next", async (key, _from, selector) => {
     const page = screen([one("a")]);
     await press("1");
-    act(() => page.element.querySelector<HTMLElement>("[data-need=a]")?.focus());
     stands(".bz-scroll-pane", 0, 500);
     stands("[data-stop=send]", 600, 40);
-    await pressSlowly("ctrl+Enter");
+    act(() => page.element.querySelector<HTMLElement>(selector)?.focus());
+    await pressSlowly(key);
     const first = [at(), page.posted().length];
     stands("[data-stop=send]", 400, 40);
-    await pressSlowly("ctrl+Enter");
-    expect([first, page.posted().length]).toEqual([["a Send", 0], 1]);
+    await press(key);
+    const quick = page.posted().length;
+    await pressSlowly(key);
+    expect([first, quick, page.posted().length]).toEqual([["a Send", 0], 0, 1]);
+  });
+
+  it("is gone to by the Enter that picks the answer too", async () => {
+    const page = screen([one("a")]);
+    stands(".bz-scroll-pane", 0, 500);
+    stands("[data-stop=send]", 600, 40);
+    await pressSlowly("ArrowDown", "Enter");
+    expect([at(), page.posted().length]).toEqual(["a Send", 0]);
   });
 });
 
@@ -474,12 +513,12 @@ describe("a denial's reason put away", () => {
     const written = says();
     await act(async () => page.element.querySelector<HTMLElement>("[data-stop=cancel]")?.click());
     expect([written, says()]).toEqual([
-      ["Deny, with your words", "Cancel", "Open terminal"],
+      ["Deny, with your words", "Cancel", "Open terminal, agent api"],
       [
         "Allow, without your words",
         "Deny, without your words",
         "Deny with a reason",
-        "Open terminal",
+        "Open terminal, agent api",
       ],
     ]);
   });

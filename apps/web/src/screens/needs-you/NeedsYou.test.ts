@@ -29,10 +29,13 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
-/** What `element` says, without the keys its buttons show beside their words. */
+/** What `element` shows, without the keys its buttons have beside their words. */
 function wordsIn(element: Element) {
   const copy = document.importNode(element, true);
-  for (const key of copy.querySelectorAll(".button-kbd, .button-kbd + [hidden]")) key.remove();
+  for (const key of copy.querySelectorAll(
+    ".button-kbd, .button-kbd + [hidden], .button-label .visually-hidden",
+  ))
+    key.remove();
   return copy.textContent?.trim();
 }
 
@@ -483,9 +486,8 @@ describe("NeedsYouScreen", () => {
       ["Allow", "Deny", "Deny with a reason", "Open terminal"],
       [],
     ]);
-    expect(buttonIn(row("a"), "Open terminal").getAttribute("aria-label")).toBe(
-      "Open terminal, agent api",
-    );
+    const label = buttonIn(row("a"), "Open terminal").querySelector(".button-label");
+    expect(label?.textContent).toBe("Open terminal, agent api");
     await press("Open terminal", row("a"));
     expect(window.location.pathname).toBe(`/agents/${id}`);
   });
@@ -736,8 +738,8 @@ describe("NeedsYouScreen", () => {
     act(() => row("b").focus());
     await act(async () => void pressKey("a"));
     expect([names("a"), names("b"), posted(fake.sent)]).toEqual([
-      ["Open terminal"],
-      ["Deny", "Deny with a reason", "Open terminal"],
+      ["Open terminal, agent api"],
+      ["Deny", "Deny with a reason", "Open terminal, agent api"],
       [],
     ]);
   });

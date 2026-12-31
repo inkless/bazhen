@@ -48,7 +48,12 @@ function Page({ keysAt, onEarly, inner }: PageProps) {
     createElement(
       "section",
       part,
-      createElement("div", { id: "page" }, createElement("button", { id: "beside" }), inner),
+      createElement(
+        "div",
+        { id: "page" },
+        createElement("button", { id: "beside", "data-stop": "aside" }),
+        inner,
+      ),
     ),
   );
 }
@@ -62,6 +67,7 @@ function Song({ keysAt, onPress }: { keysAt: KeysAt; onPress: () => void }) {
     "article",
     { id: "song", tabIndex: -1, ...part },
     createElement(Button, { ...PLAY, onPress }),
+    createElement("a", { id: "link", href: "#", onClick: onPress }),
     createElement("input", { id: "name" }),
     createElement("textarea", { id: "words", "data-stop": "words" }),
     createElement("select", { id: "speed" }),
@@ -194,6 +200,24 @@ describe("a part of a page", () => {
       ["early", "early", "early"],
       "pressed",
     ]);
+  });
+
+  it("leaves a link its Enter at once, as it answers nothing", () => {
+    songs(() => ({}));
+    pressOn("beside", "x");
+    expect(pressOn("link", "Enter", {}, 10).defaultPrevented).toBe(false);
+  });
+
+  it("looks for what a key presses in the part whose key it is, also with focus in one inside it", () => {
+    const { press } = songs((did) => ({
+      page: { "song.rate": { presses: "aside", run: () => did("rated") } },
+    }));
+    document.getElementById("page")?.classList.add("bz-scroll-pane");
+    stands("page", 0, 100);
+    stands("beside", 200, 20);
+    const first = [press("song", "1"), document.activeElement?.id];
+    stands("beside", 20, 20);
+    expect([first, press("song", "1")]).toEqual([["", "beside"], "rated"]);
   });
 
   it("presses nothing out of sight by a key that answers, but goes there, and waits from then", () => {

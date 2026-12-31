@@ -1009,7 +1009,7 @@ return (
 - **A row that `waits` is one that answers,** and so may a press of the browser's own, by Enter or Space on
   a button. Neither counts for half a second after focus came to another part (`shell/keys/wait.ts`),
   whatever took it there, so each thing that can be answered is a part of its own. Nor do they press what
-  isn't in sight: they go there first. A key that presses another button than the one with focus names it:
+  isn't in sight: they go there first. A link answers nothing, so its Enter waits for nothing. A key that presses another button than the one with focus names it:
   `{ presses: "allow", run }`. The outermost part keeps the wait for all in it, and tells `onEarly` of a
   key it held.
 - A key that isn't in the table is an error, in its types and as it is pressed.

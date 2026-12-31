@@ -45,14 +45,16 @@ test("lists what needs the person in the daemon's order, each with only its acti
     )
     .toEqual(order);
   const row = (text: string) => open.getByRole("listitem").filter({ hasText: text });
+  // It says whose to a screen reader.
+  const terminal: unknown = expect.stringMatching(/^Open terminal, agent /);
   expect([
     await row("release-one").locator(".button-label").allTextContents(),
     await row("release-two").locator(".button-label").allTextContents(),
     await row("Which database?").locator(".button-label").allTextContents(),
   ]).toEqual([
-    ["Allow", "Deny", "Deny with a reason", "Open terminal"],
-    ["Allow", "Deny", "Deny with a reason", "Open terminal"],
-    ["Open terminal"],
+    ["Allow", "Deny", "Deny with a reason", terminal],
+    ["Allow", "Deny", "Deny with a reason", terminal],
+    [terminal],
   ]);
   await expect(row("Which database?")).toContainText("Answer it in the agent's terminal.");
 
@@ -80,7 +82,8 @@ test("reaches a row by J from the page's own focus, and its agent's terminal by 
   const asked = rows.filter({ hasText: "Which colour?" });
   await expect(asked).toBeVisible();
   await page.getByRole("region", { name: "Open and closed needs" }).focus();
-  // It goes on from there to the first card by itself, and J through what each offers.
+  // J goes on from there to the first card, and then through what each offers.
+  await page.keyboard.press("j");
   await expect(rows.first().locator(":focus")).toHaveCount(1);
   while ((await asked.locator(":focus").count()) === 0) await page.keyboard.press("j");
   await expect(asked.getByRole("button", { name: /^Open terminal/ })).toBeFocused();
@@ -480,7 +483,7 @@ for (const size of SIZES) {
 
     await line.cut();
     const centre = page.getByRole("main");
-    const banner = centre.getByRole("status");
+    const banner = centre.getByRole("status").filter({ hasText: /Bazhen/ });
     await expect(banner).toHaveText("Can't reach Bazhen. Showing what it last said.");
     const head = page.getByRole("heading", { name: "Needs you", level: 1 });
     const pane = centre.getByRole("region", { name: "Open and closed needs" });
@@ -493,9 +496,9 @@ for (const size of SIZES) {
     // The list is long enough to scroll at all: its last row starts out of view.
     await expect(rows.last()).not.toBeInViewport();
 
-    // Alt+F6, to the centre from anywhere, lands on the first card, and Page Down scrolls from it.
+    // Alt+F6, to the centre from anywhere, lands on the list, and Page Down scrolls it with no Tab.
     await page.keyboard.press("Alt+F6");
-    await expect(rows.first().locator(":focus")).toHaveCount(1);
+    await expect(pane).toBeFocused();
     await page.keyboard.press("PageDown");
     await expect.poll(() => pane.evaluate((list) => list.scrollTop)).toBeGreaterThan(0);
 

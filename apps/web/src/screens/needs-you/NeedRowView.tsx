@@ -289,10 +289,12 @@ export const NeedRowView = memo(function NeedRowView({
               data-stop="terminal"
               kbd={partChord("need.terminal")}
               variant="quiet"
-              aria-label={`Open terminal, ${row.agentLabel === null ? quoted(row) : saidAgent(row.agentLabel)}`}
               onPress={open}
             >
               Open terminal
+              <span className="visually-hidden">
+                {`, ${row.agentLabel === null ? quoted(row) : saidAgent(row.agentLabel)}`}
+              </span>
             </Button>
           )}
           {offers("dismiss") && isLast && button("dismiss")}

@@ -89,8 +89,8 @@ never press **Allow**, **Dismiss** or a **Deny** without a reason.
 
 For half a second after the cursor comes to another item, no key answers it, so a key pressed twice
 answers one item, not two. The page then says "Too early, not taken". An item longer than the window
-is read first: Enter or Space reads on. **A** and **D** only press a button that is in sight. If it isn't,
-the first press goes to it, and the next one answers.
+is read first: Enter, Space or ↓ reads on. A key only presses a button that is in sight. If it isn't, the first press
+goes to it, and the next one answers.
 
 ## What went wrong
 

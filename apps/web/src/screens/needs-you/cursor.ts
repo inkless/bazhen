@@ -1,5 +1,5 @@
 import type { PartKeys } from "../../shell/keys/part.ts";
-import { beyond, isTall, putOn, stopIn, stopsIn } from "../../shell/keys/stops.ts";
+import { beyond, isBelow, isTall, putOn, readOn, stopIn, stopsIn } from "../../shell/keys/stops.ts";
 import { isBox } from "./card-stops.ts";
 
 const cardOf = (on: Element) => on.closest<HTMLElement>("[data-need]");
@@ -29,7 +29,11 @@ export function screenKeys(
     const to = beyond(stops, on, by);
     const card = beside(by);
     if (card === undefined || (to !== undefined && cardOf(to) === cardOf(on))) {
-      if (to !== undefined) putOn(to);
+      if (to === undefined) return;
+      // From the card itself, or a link in it, what stands between is read before it is gone past.
+      if (by === 1 && cardOf(on) !== null && !on.matches("[data-stop]") && isBelow(to))
+        readOn(on, 1);
+      else putOn(to);
       return;
     }
     if (by === 1) beginOn(card);

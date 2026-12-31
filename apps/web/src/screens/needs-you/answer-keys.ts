@@ -18,6 +18,8 @@ export interface Answering {
   readonly cancel?: (() => void) | undefined;
   /** Goes to a stop, or to the part itself for one it doesn't have, and gives where it went. */
   readonly goTo: (stop: Stop) => HTMLElement | null;
+  /** Whether that stop is there and in sight now. */
+  readonly shows: (stop: Stop) => boolean;
 }
 
 /** Where the next question after `at` with no answer in `answers` begins, or Send where none is left. */
@@ -56,8 +58,10 @@ export function answerKeys(
     const isPicked = picks.includes(label);
     const now = isPicked ? answers : pick(label);
     if (ask?.many === true && !isPicked) return;
-    const to = goTo(nextStop(asked, now, at));
-    if (questions.length === 1) to?.click();
+    const next = nextStop(asked, now, at);
+    const isShown = asked.shows(next);
+    const to = goTo(next);
+    if (questions.length === 1 && isShown) to?.click();
   };
   const leave = () => {
     if (text.trim() !== "") goTo(nextStop(asked, answers, at));
