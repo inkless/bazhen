@@ -500,7 +500,7 @@ async function wentBackWithNothingRunning(): Promise<Left> {
 
 /** Has 0.2.0's database again that was left, as docs/upgrades.md has a person do it. */
 async function hadTheNewerAgain({ task, said }: Left): Promise<void> {
-  const aside = /The newer database is (\S+)/.exec(said)?.[1];
+  const aside = /The newer database is (\/\S+)/.exec(said)?.[1];
   need(aside !== undefined, "it doesn't name the newer database");
   need((await bazhen("tasks", "show", task)).code !== 0, "0.1.0 has the task that is lost");
   await updated();
