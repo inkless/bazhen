@@ -461,3 +461,16 @@ fn a_harness_s_defaults_count_at_once_for_starts_through_no_launcher_alone() {
     let listed: Vec<_> = listed.into_iter().map(|own| own.harness).collect();
     assert_eq!(listed, [claude, HarnessId::Codex]);
 }
+
+#[test]
+fn a_changed_name_for_branches_counts_at_once_and_a_wrong_one_changes_nothing() {
+    let home = Home::started_on("apply-branch", "");
+    let now = || home.now().worktree_branch.name("LK-1", "Fix it");
+    assert_eq!(now(), "LK-1");
+    let applied = home.applying("[worktrees]\nbranch = \"me/{task}-{slug}\"\n");
+    assert_eq!(applied, answer(&["worktrees.branch"], &[]));
+    assert_eq!(now(), "me/LK-1-fix-it");
+    let refused = home.applying("[worktrees]\nbranch = \"me/{slug}\"\n");
+    assert_eq!((refused.mistakes.len(), refused.applied.len()), (1, 0));
+    assert_eq!(now(), "me/LK-1-fix-it");
+}

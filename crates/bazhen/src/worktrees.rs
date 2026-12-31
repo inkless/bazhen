@@ -6,7 +6,8 @@ use std::time::Duration;
 use bazhen_protocol::short_ids::called;
 use bazhen_protocol::tasks::TaskDetail;
 use bazhen_protocol::worktrees::{
-    ListedWorktree, RemoveWorktreeRequest, RemoveWorktreeResponse, WorktreesResponse, WorktreesRoot,
+    BranchPattern, ListedWorktree, RemoveWorktreeRequest, RemoveWorktreeResponse,
+    WorktreesResponse, WorktreesRoot,
 };
 use bazhen_worktrees::{Git, Plain, to_its_end};
 use serde_json::json;
@@ -143,17 +144,22 @@ fn create(p: &Parsed, daemon: &Daemon) -> Step<String> {
     takes(p, "create", &["task"], 3)?;
     let folder = need(p.word(2), "the repository's folder")?;
     let task = match p.value("task") {
-        Some(task) => {
-            let path = format!("/v1/tasks/{}", encode_uri_component(task));
-            let task: TaskDetail = daemon.get(&path, CALL)?;
-            called(task.short_id.as_ref(), &task.id)
-        }
+        Some(task) => task.to_owned(),
         None => own_task(p, daemon)?,
     };
-    let WorktreesRoot { folder: root } = daemon.get("/v1/worktrees/root", CALL)?;
+    let path = format!("/v1/tasks/{}", encode_uri_component(&task));
+    let task: TaskDetail = daemon.get(&path, CALL)?;
+    let name = called(task.short_id.as_ref(), &task.id);
+    let WorktreesRoot {
+        folder: root,
+        branch,
+    } = daemon.get("/v1/worktrees/root", CALL)?;
+    let branch = BranchPattern::parse(&branch)
+        .map_err(|why| Stop::Refused(format!("worktrees.branch: {branch} {why}")))?
+        .name(&name, &task.title);
     let at =
         std::fs::canonicalize(folder).map_err(|err| Stop::Refused(format!("{folder}: {err}")))?;
-    let made = to_its_end(git().beside(&root, &task, &at.to_string_lossy()));
+    let made = to_its_end(git().beside(&root, &name, &branch, &at.to_string_lossy()));
     let (folder, notice) = made.map_err(|err| Stop::Refused(err.to_string()))?;
     if p.has("json") {
         return pretty(&json!({ "folder": folder, "notice": notice }));

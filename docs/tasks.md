@@ -77,8 +77,8 @@ An agent started on a task in a git repository gets a git worktree of its own, s
 other's way. Nothing keeps an agent in it, though.
 
 - It is `~/.bazhen/worktrees/LK-214/<repository>` (in `$BAZHEN_HOME` when that is set), on a new branch
-  `LK-214`, from the repository's main branch as its origin has it now, or, with no origin, from the commit
-  checked out there.
+  `LK-214` ([or as you name it](#what-its-branch-is-called)), from the repository's main branch as its
+  origin has it now, or, with no origin, from the commit checked out there.
 - The task's next agent goes on in the same one.
 - **Files git ignores aren't in it,** but for those that `.worktreeinclude`, in the repository's own
   folder, names in `.gitignore`'s form.
@@ -87,6 +87,27 @@ other's way. Nothing keeps an agent in it, though.
   new worktree from what is committed there.
 - **For a change in a second repository,** `bazhen worktrees create ~/src/other` gives the task a worktree
   there too, so one task can end in a pull request in each.
+
+### What its branch is called
+
+As the task, unless [`config.toml`](configuration.md#every-setting) says otherwise for every repository on
+this computer:
+
+```toml
+[worktrees]
+branch = "me/{task}-{slug}" # me/LK-214-fix-the-holders-restart
+```
+
+- **`{task}`** is the task's id, and has to be there, so no two tasks want one branch. The worktree's folder
+  is always called by the id alone.
+- **`{slug}`** is the task's title in small letters, digits and dashes, cut at a word after at most 40. It is
+  left out for a title without a letter from a to z or a digit.
+- **It counts for new worktrees,** once you reload `config.toml`. One that is there keeps its branch, whatever
+  the setting or the task's title says later.
+- **A branch in the way stops the start,** before anything is made: one of the same name, or one called `me`,
+  as git then can't make `me/…`.
+- **Bazhen notes the branch in the repository,** as the ref `refs/bazhen/made/LK-214`, so that it later
+  finds the branch it made and deletes no other; `git push --mirror` sends that ref along with every other.
 
 ### When they go
 

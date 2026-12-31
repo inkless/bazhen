@@ -16,6 +16,7 @@ use bazhen_protocol::names::{
 };
 use bazhen_protocol::plugins::{PLUGIN_NAME_MAX, is_plugin_name};
 use bazhen_protocol::text::is_origin;
+use bazhen_protocol::worktrees::BranchPattern;
 use toml::de::{DeTable, DeValue};
 use toml::value::Datetime;
 
@@ -833,6 +834,15 @@ fn permissions_table(permissions: &Table<'_, '_>, out: &mut FileConfig) {
     permissions.strict(&["deny_after_minutes"]);
 }
 
+/// Reads the `[worktrees]` table into `out`.
+fn worktrees_table(worktrees: &Table<'_, '_>, out: &mut FileConfig) {
+    out.worktree_branch = worktrees.field("branch", |value, path| {
+        let text = string(value, path, |_| None)?;
+        BranchPattern::parse(&text).or_else(|why| issue(path, format!("{text} {why}")))
+    });
+    worktrees.strict(&["branch"]);
+}
+
 /// Reads into `out` the tables in which a mistake stops no daemon, but `[keys]`.
 fn named_tables(top: &Table<'_, '_>, out: &mut FileConfig) {
     out.plugins = top
@@ -911,6 +921,9 @@ fn read(top: &Table<'_, '_>) -> FileConfig {
     if let Some(permissions) = top.table("permissions") {
         permissions_table(&permissions, &mut out);
     }
+    if let Some(worktrees) = top.table("worktrees") {
+        worktrees_table(&worktrees, &mut out);
+    }
     named_tables(top, &mut out);
     top.strict(&[
         "bank",
@@ -928,6 +941,7 @@ fn read(top: &Table<'_, '_>) -> FileConfig {
         "approver",
         "harnesses",
         "permissions",
+        "worktrees",
         PROGRAMS,
         PLUGINS,
         LAUNCHERS,

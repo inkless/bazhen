@@ -10,6 +10,7 @@ use bazhen_fs_trust::open_beneath;
 use super::base::{commits, reason};
 use super::claim::{Claim, going};
 use super::included::{NAMES, list};
+use super::record::short;
 use super::{ASK, Error, Git, HALF_MADE, Owner, entry, failed, leftover, word};
 
 /// Counts the looks at an origin, as two at once don't share a ref.
@@ -20,7 +21,7 @@ static LOOKS: AtomicU64 = AtomicU64::new(0);
 pub struct Place {
     /// The folder all of them are in, by its real path.
     pub root: String,
-    /// What it was made for, its branch's name too.
+    /// What it was made for.
     pub name: String,
     /// Its folder below that one.
     pub folder: String,
@@ -166,10 +167,17 @@ impl Git {
         }
         keeps.extend(self.changed(&checkout).await?);
         keeps.extend(self.differs(&standing.main, &checkout).await?);
-        let own = self.tip(&owner.shared, &branch(place)).await?;
+        let made = self.made_for(&owner.shared, &place.name).await?;
+        let own = match made.branch() {
+            Some(own) => self.tip(&owner.shared, own).await?,
+            None => None,
+        };
         let head = after("HEAD ").map(str::to_owned);
         let mut looked = Vec::new();
-        let at = [(own, place.name.as_str()), (head, "what is checked out")];
+        let at = [
+            (own, made.branch().map_or_default(short)),
+            (head, "what is checked out"),
+        ];
         for (commit, what) in at {
             let Some(commit) = commit.filter(|commit| !looked.contains(commit)) else {
                 continue;
@@ -180,9 +188,9 @@ impl Git {
         Ok(standing)
     }
 
-    /// Takes the worktree at `place` away, with its branch, if nothing of it would be lost, or,
-    /// `forced`, whatever is in it. `free` says whether anything else keeps it, asked once no
-    /// start can go there any more. It answers what is gone and what isn't.
+    /// Takes the worktree at `place` away, with the branch made for it, if nothing of it would be
+    /// lost, or, `forced`, whatever is in it. `free` says whether anything else keeps it, asked once
+    /// no start can go there any more. It answers what is gone and what isn't.
     ///
     /// # Errors
     ///
@@ -221,8 +229,15 @@ impl Git {
         self.changes(&owner.shared, &args, &going).await?;
         // No later start may come to delete them.
         self.clear_leftovers(&place.root, &place.name).await;
-        let (name, own) = (&place.name, branch(place));
-        let Some(tip) = self.tip(&owner.shared, &own).await? else {
+        let made = self.made_for(&owner.shared, &place.name).await?;
+        let Some(own) = made.branch() else {
+            return Ok(format!(
+                "Removed {checkout}. Which branch was made for it can't be told, so none is deleted."
+            ));
+        };
+        let name = short(own);
+        let Some(tip) = self.tip(&owner.shared, own).await? else {
+            self.forget_made(&owner.shared, &place.name).await?;
             return Ok(format!("Removed {checkout}."));
         };
         if let Some(why) = self.not_in(&owner.shared, &main, &tip, name).await? {
@@ -233,8 +248,9 @@ impl Git {
                 word(name)
             ));
         }
-        let args = ["update-ref", "-d", &own, &tip];
+        let args = ["update-ref", "-d", own, &tip];
         self.git(&owner.shared, &args, ASK).await?;
+        self.forget_made(&owner.shared, &place.name).await?;
         Ok(format!("Removed {checkout} and its branch {name}."))
     }
 
@@ -338,11 +354,6 @@ pub fn by_hand(place: &Place, owner: &Owner, setting: &str) -> String {
         word(&owner.shared),
         word(&place.checkout())
     )
-}
-
-/// The whole name of the branch made for the worktree at `place`.
-fn branch(place: &Place) -> String {
-    format!("refs/heads/{}", place.name)
 }
 
 /// Whether the regular file `below` is there in both folders with the same bytes. A link in the

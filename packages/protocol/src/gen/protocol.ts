@@ -966,7 +966,7 @@ export type ViewRow = z.infer<typeof ViewRow>;
 export const WaitVerdict = z.enum(["met", "never", "bounced", "pending"]);
 export type WaitVerdict = z.infer<typeof WaitVerdict>;
 
-export const WorktreesRoot = z.object({ folder: z.string() });
+export const WorktreesRoot = z.object({ branch: z.string(), folder: z.string() });
 export type WorktreesRoot = z.infer<typeof WorktreesRoot>;
 
 export const Activity = z.object({ confidence: z.number().min(0).max(1), detail: z.string().max(200).optional(), observedAt: Timestamp, resetsAt: Timestamp.optional(), source: ActivitySource, value: ActivityValue });

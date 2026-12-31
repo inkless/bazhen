@@ -406,9 +406,10 @@ pub struct Naming<A> {
     /// The agent's name, or none for the one the launch would take. It is refused as any other is,
     /// one in use too.
     pub name: Option<AgentName>,
-    /// Whether the agent gets a worktree of its own made where none of its name is there. An agent
-    /// not named here gets none.
-    pub worktree: bool,
+    /// The title of what a worktree of the agent's own is for, whose branch may be named by it: one
+    /// is made where none of the agent's name is there. None, and none is made, nor for an agent not
+    /// named here.
+    pub worktree: Option<String>,
     /// What to run once the agent is recorded, which alone can label it.
     pub also: A,
 }

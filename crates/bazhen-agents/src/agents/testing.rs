@@ -274,7 +274,7 @@ pub async fn launched_in_worktree(
     let naming = |_: &bazhen_store::Writer<'_>, _: &str| {
         Ok(Naming {
             name: AgentName::parse("LK-1").ok(),
-            worktree: true,
+            worktree: Some("Fix it".to_owned()),
             also: |_: &bazhen_store::Writer<'_>, _: &AgentId| Ok::<(), Infallible>(()),
         })
     };

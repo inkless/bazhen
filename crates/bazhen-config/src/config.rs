@@ -26,6 +26,7 @@ use bazhen_protocol::agents::{HarnessDefaults, HarnessId};
 use bazhen_protocol::names::{LauncherName, ModelName};
 use bazhen_protocol::stream::HISTORY_LINES;
 use bazhen_protocol::text::{is_origin, is_plain_remote};
+use bazhen_protocol::worktrees::BranchPattern;
 use toml::de::DeTable;
 
 pub use check::line;
@@ -109,6 +110,8 @@ pub struct Config {
     /// `permissions.deny_after_minutes`: how long the human is asked about a permission request
     /// before the answer is no. None, and they are asked until they answer.
     pub deny_after: Option<Duration>,
+    /// `worktrees.branch`: how the branch of a new worktree is named.
+    pub worktree_branch: BranchPattern,
 }
 
 /// `[approver]`: who the automatic approver is, and how it is asked.
@@ -275,6 +278,8 @@ pub struct FileConfig {
     pub approver: ApproverSettings,
     /// `permissions.deny_after_minutes`.
     pub deny_after_minutes: Option<u32>,
+    /// `worktrees.branch`.
+    pub worktree_branch: Option<BranchPattern>,
 }
 
 /// A configuration the daemon can't start with; the message names the file or variable, and the
@@ -506,6 +511,7 @@ pub fn resolve_config(
         deny_after: file
             .deny_after_minutes
             .map(|minutes| Duration::from_mins(minutes.into())),
+        worktree_branch: file.worktree_branch.clone().unwrap_or_default(),
     })
 }
 

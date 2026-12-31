@@ -13,7 +13,7 @@ impl Repo {
     /// The worktree LK-1 gets of the repository `at` is in, below this one's own folder.
     fn beside(&self, at: &str) -> Result<(String, String), Error> {
         let (trees, at) = (self.at("trees"), self.at(at));
-        let made = self.git.beside(&trees, "LK-1", &at);
+        let made = self.git.beside(&trees, "LK-1", "LK-1", &at);
         at_once(made).map(|(folder, said)| {
             let below = format!("{}/", self.dir.display());
             (folder.replace(&below, ""), said.replace(&below, ""))

@@ -11,5 +11,8 @@ bazhen-fs-trust = { workspace = true }
 bazhen-harness = { workspace = true }
 thiserror = { workspace = true }
 
+[dev-dependencies]
+bazhen-protocol = { workspace = true }
+
 [lints]
 workspace = true

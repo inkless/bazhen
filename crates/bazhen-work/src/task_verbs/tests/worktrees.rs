@@ -563,3 +563,32 @@ fn a_task_in_no_project_or_in_one_without_a_folder_starts_where_its_start_is() {
         assert!(!said.contains("--dir"), "{said}");
     }
 }
+
+#[test]
+fn a_task_s_branch_is_named_by_the_pattern_and_title_of_its_first_start() {
+    let (f, home) = in_a_repository();
+    f.try_name_branches("me/{task}-{slug}").unwrap();
+    let task = made_titled(&f, "c", "Fix the holder's restart", "b");
+    let answer = start(&f, &task, "s", &json!({}));
+    let cwd = folder(&f, &answer);
+    let branch = "me/T-1-fix-the-holders-restart";
+    let told = prompt(&f, &assignee(&f, &answer));
+    assert_eq!(cwd, home.join("worktrees/T-1/repo"));
+    assert_eq!(git(&cwd, &["branch", "--show-current"]), branch);
+    assert!(
+        told.contains(&format!("on the new branch {branch}, from ")),
+        "{told}"
+    );
+
+    commit(&cwd, "work");
+    free_again(&f, &task, &assignee(&f, &answer), "k");
+    git(
+        &home.join("repo"),
+        &["worktree", "remove", cwd.to_str().unwrap()],
+    );
+    f.try_name_branches("{task}").unwrap();
+    let again = start(&f, &task, "s2", &json!({}));
+    assert_eq!(again.0, 200, "{}", again.1);
+    assert_eq!(git(&cwd, &["branch", "--show-current"]), branch);
+    assert!(cwd.join("work").exists());
+}

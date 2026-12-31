@@ -360,6 +360,8 @@ impl Starting {
                     Some(asked) => asked,
                     None => start.launch.worktree_from.is_some() || gives_worktrees(tx, project)?,
                 };
+                let titled = TaskReads(tx).task(&given.task)?.map(|task| task.title);
+                let worktree = titled.filter(|_| worktree);
                 let also =
                     move |tx: &LayerTx<'_>, agent: &AgentId| start.give(tx, given, agent, &folders);
                 Ok(Naming {

@@ -533,7 +533,7 @@ fn unnamed<A, E>(also: A) -> impl FnOnce(&LayerTx<'_>, &str) -> Result<Naming<A>
     |_, _| {
         Ok(Naming {
             name: None,
-            worktree: false,
+            worktree: None,
             also,
         })
     }
@@ -4483,7 +4483,7 @@ mod tests {
             };
             Ok(Naming {
                 name: AgentName::parse(named).ok(),
-                worktree: true,
+                worktree: Some("Fix it".to_owned()),
                 also,
             })
         };
@@ -4573,7 +4573,7 @@ mod tests {
                 let also = |_: &LayerTx<'_>, _: &AgentId| Ok::<(), String>(());
                 Ok(Naming {
                     name: AgentName::parse("T-1").ok(),
-                    worktree: false,
+                    worktree: None,
                     also,
                 })
             };
