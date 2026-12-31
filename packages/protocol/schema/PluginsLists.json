@@ -114,6 +114,24 @@
               "null"
             ]
           },
+          "madeByOthers": {
+            "items": {
+              "properties": {
+                "page": {
+                  "type": "string"
+                },
+                "plugin": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "page",
+                "plugin"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
           "pages": {
             "items": {
               "type": "string"
@@ -219,6 +237,7 @@
           "leadsTo",
           "besideUnused",
           "pages",
+          "madeByOthers",
           "parts",
           "confirmation",
           "wontRun"

@@ -101,18 +101,46 @@ describe("the plugins in Settings", () => {
     ]);
   });
 
-  it("names the plugin that makes a page this one makes too", async () => {
-    const rows = [["board"], ["board", "status"]].map((behind, at) =>
-      pluginRow({
-        id: `p${at}`,
-        pages: ["a/x.html"],
-        parts: [pluginPart({ name: "page", behind })],
-      }),
+  it("doesn't say where to write a page once it is written, or can't be made as it is", async () => {
+    const page = [pluginPart({ name: "page", run: "page.sh" })];
+    await open(
+      pluginsBody([
+        confirmedPlugin({ id: "a", parts: page, state: "changed", changed: ["pages"] }),
+        confirmedPlugin({
+          id: "b",
+          parts: page,
+          state: "unusable",
+          problem: "no project is called webiste",
+        }),
+        confirmedPlugin({ id: "c", parts: page, state: "changed", changed: ["files"] }),
+      ]),
     );
-    await open(pluginsBody(rows));
-    expect(words("li p").filter((text) => text?.includes("makes too"))).toEqual([
-      "A page that board makes too is made by board, as it is first by name.",
-      "A page that board or status makes too is made there, as they are first by name.",
+    expect(words("li p").filter((text) => text?.includes("no page"))).toEqual([
+      expect.stringContaining("[plugins.c]"),
+    ]);
+  });
+
+  it("names each page that another plugin makes, and which does", async () => {
+    await open(
+      pluginsBody([
+        confirmedPlugin({
+          pages: ["a/x.html", "a/y.html", "a/z.html", "a/mine.html"],
+          madeByOthers: [
+            { page: "a/x.html", plugin: "board" },
+            { page: "a/y.html", plugin: "notes" },
+          ],
+        }),
+        confirmedPlugin({
+          id: "week",
+          pages: ["a/x.html", "a/y.html", "a/z.html"],
+          madeByOthers: ["a/x.html", "a/z.html"].map((page) => ({ page, plugin: "board" })),
+        }),
+      ]),
+    );
+    expect(words("li p").filter((text) => text?.includes("by name"))).toEqual([
+      "a/x.html is made by board, which comes first by name.",
+      "a/y.html is made by notes, which comes first by name.",
+      "a/x.html, a/z.html are made by board, which comes first by name.",
     ]);
   });
 

@@ -254,13 +254,13 @@ export const Pages = () => (
       confirmedPlugin({
         ...STATUS,
         pages: ["website/status.html", "website/week.html"],
+        madeByOthers: [{ page: "website/status.html", plugin: "board" }],
         parts: [
           pluginPart({
             name: "page",
             run: "status.py",
             timeLimitSeconds: 120,
             lastRun: RAN,
-            behind: ["board"],
           }),
         ],
       }),

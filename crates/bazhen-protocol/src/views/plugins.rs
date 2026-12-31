@@ -99,6 +99,9 @@ pub struct PluginRow {
     pub beside_unused: bool,
     /// The files it makes, as `config.toml` names them.
     pub pages: Vec<String>,
+    /// Those of them that another plugin makes, as that one comes before it by name. Only while it runs,
+    /// and of those that run.
+    pub made_by_others: Vec<PluginPageMaker>,
     /// What runs of it, or would once it is confirmed.
     pub parts: Vec<PluginPartRow>,
     /// The confirmation in force; none when nothing runs under this name.
@@ -110,6 +113,17 @@ pub struct PluginRow {
     /// Why what was confirmed doesn't run.
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub wont_run: Option<String>,
+}
+
+/// A page of one plugin that another makes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "PluginPageMaker")]
+pub struct PluginPageMaker {
+    /// As `config.toml` names it for the one that doesn't make it.
+    pub page: String,
+    /// The plugin that makes it.
+    pub plugin: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -180,6 +194,7 @@ crate::object::objects!(
     PluginsFields,
     PluginsLists,
     PluginRow,
+    PluginPageMaker,
     PluginPartRow,
     PluginRun,
     PluginConfirmation,

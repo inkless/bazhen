@@ -86,6 +86,11 @@ function Plugin({ plugin, heading }: PluginProps) {
   const actions = usePluginActions();
   const [isOpen, setOpen] = useState(false);
   const { id: name, title, folder, leadsTo, besideUnused, pages, parts, confirmation } = plugin;
+  const lacksPages =
+    pages.length === 0 &&
+    plugin.problem === null &&
+    !plugin.changed.includes("pages") &&
+    parts.some((part) => part.name === "page");
   const { said, read } = pluginStanding(plugin);
   const stop = useStop(
     () => actions.stop(name),
@@ -118,7 +123,7 @@ function Plugin({ plugin, heading }: PluginProps) {
       {parts.map((part) => (
         <Part key={part.name} part={part} runs={confirmation !== null && plugin.wontRun === null} />
       ))}
-      {pages.length === 0 && parts.some((part) => part.name === "page") && (
+      {lacksPages && (
         <p>
           It makes no page yet. Say where in config.toml, as{" "}
           <code>pages = [&quot;website/status.html&quot;]</code> under <code>[plugins.{name}]</code>
@@ -127,15 +132,10 @@ function Plugin({ plugin, heading }: PluginProps) {
       )}
       {pages.length > 0 && (
         <p>
-          {pages.length === 1 ? "Its page" : "Its pages"}:{" "}
-          {pages.map((page, at) => (
-            <span key={page}>
-              {at > 0 && ", "}
-              <code>{page}</code>
-            </span>
-          ))}
+          {pages.length === 1 ? "Its page" : "Its pages"}: <Pages pages={pages} />
         </p>
       )}
+      <MadeByOthers made={plugin.madeByOthers} />
       <div className="settings-actions">
         {read !== null && (
           <Button
@@ -158,6 +158,28 @@ function Plugin({ plugin, heading }: PluginProps) {
   );
 }
 
+const Pages = ({ pages }: { readonly pages: readonly string[] }) =>
+  pages.map((page, at) => (
+    <span key={page}>
+      {at > 0 && ", "}
+      <code>{page}</code>
+    </span>
+  ));
+
+/** Which plugin makes a page that this one names too: each is made by one alone. */
+function MadeByOthers({ made }: { readonly made: PluginRow["madeByOthers"] }) {
+  const makers = [...new Set(made.map(({ plugin }) => plugin))];
+  return makers.map((maker) => {
+    const pages = made.filter(({ plugin }) => plugin === maker).map(({ page }) => page);
+    return (
+      <p key={maker}>
+        <Pages pages={pages} /> {pages.length === 1 ? "is" : "are"} made by <code>{maker}</code>,
+        which comes first by name.
+      </p>
+    );
+  });
+}
+
 interface PartProps {
   readonly part: PluginRow["parts"][number];
   /** Whether Bazhen may run it now. */
@@ -174,7 +196,7 @@ function Part({ part, runs }: PartProps) {
   );
 }
 
-/** Who gets what this part wants too: one plugin alone sends the alerts, and each link and page goes to one. */
+/** Who gets what this part wants too: one plugin alone sends the alerts, and each link goes to one. */
 function Behind({ part: { name, behind } }: Pick<PartProps, "part">) {
   const [first] = behind;
   if (first === undefined) return null;
@@ -191,21 +213,6 @@ function Behind({ part: { name, behind } }: Pick<PartProps, "part">) {
       <code>{other}</code>
     </span>
   ));
-  if (name === "page") {
-    return (
-      <p>
-        A page that {others} makes too is made{" "}
-        {behind.length === 1 ? (
-          <>
-            by <code>{first}</code>, as it is
-          </>
-        ) : (
-          "there, as they are"
-        )}{" "}
-        first by name.
-      </p>
-    );
-  }
   return (
     <p>
       A link that {others} wants too goes there, as {behind.length === 1 ? "it is" : "they are"}{" "}

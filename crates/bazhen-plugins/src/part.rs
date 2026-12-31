@@ -24,8 +24,8 @@ pub struct PluginPart {
     /// Whether the tables of two plugins, each one that `check` takes, can both want the same thing,
     /// which then goes to the first by name alone.
     pub both_want: fn(&toml::Table, &toml::Table) -> bool,
-    /// For a part that makes the pages `config.toml` gives a plugin: where one leads. Two plugins whose
-    /// pages lead to the same want the same, as `both_want` says of their tables.
+    /// For a part that makes the pages `config.toml` gives a plugin: where one leads. Of two
+    /// plugins with pages that lead to the same, the first by name alone makes it.
     pub leads_to: Option<LeadsTo>,
 }
 

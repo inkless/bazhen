@@ -1411,6 +1411,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/PluginOffer.json"),
     ),
     (
+        "PluginPageMaker.json",
+        include_str!("../../../../packages/protocol/schema/PluginPageMaker.json"),
+    ),
+    (
         "PluginPart.json",
         include_str!("../../../../packages/protocol/schema/PluginPart.json"),
     ),

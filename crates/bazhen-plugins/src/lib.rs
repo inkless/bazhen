@@ -240,17 +240,12 @@ impl Held {
         Self { confirmed, read }
     }
 
-    /// Whether a page of it leads where one of `other` does: a disk may take capitals and small letters
+    /// Whether it runs and has a page that leads to `place`: a disk may take capitals and small letters
     /// for the same.
-    fn shares_a_page(&self, other: &Self) -> bool {
-        let places = |held: &Self| {
-            let pages = held.confirmed.plugin.pages.iter();
-            pages
-                .map(|page| page.leads_to.to_lowercase())
-                .collect::<Vec<_>>()
-        };
-        let others = places(other);
-        places(self).iter().any(|place| others.contains(place))
+    fn makes(&self, place: &str) -> bool {
+        let mut pages = self.confirmed.plugin.pages.iter();
+        !self.parts().is_empty()
+            && pages.any(|page| page.leads_to.to_lowercase() == place.to_lowercase())
     }
 
     fn is_altered(&self) -> bool {

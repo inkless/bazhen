@@ -262,7 +262,7 @@ Then press **Reload** in Settings, read the plugin there and confirm it. The nex
 A plugin with `[page]` makes a web page of the [notebook](notebook.md), such as an overview of a project. Its
 script prints the page, and Bazhen puts it in the file.
 
-**Say where** in `config.toml`, then press **Reload**:
+**Say where** in `config.toml`, press **Reload**, then confirm the plugin:
 
 ```toml
 [plugins.status]
@@ -271,15 +271,16 @@ pages = ["website/status.html"]
 
 - Each page is a project, by its name, and a file in that project's folder of the notebook. It can be in a
   folder there, such as a task's: `website/tasks/WEB-12/status.html`. That folder must be there already.
-- Its name ends in `.html`. No name on the way starts with a dot, and none is a link.
+- Its name ends in `.html`, in at most 250 bytes. No name on the way starts with a dot or has a `\` in it, and
+  none is a link.
 - A plugin makes at most 16 pages. Where one can't be made as it is written, as when there is no such project,
   Settings says why, and the plugin can't be confirmed. Mend it, then press **Reload**.
-- `pages` are part of what you confirm. After a change in `config.toml` the old ones count until you confirm
-  the new.
+- `pages` are part of what you confirm, each with where it is in the notebook. After a change in `config.toml`
+  the old ones count until you confirm the new.
 - Where two plugins name the same file, the first by name makes it, and Settings says so at the later one.
 
 **When it is made:** as you confirm the plugin or a change of it, Bazhen makes each of its pages whose file isn't
-there yet, once. One that is there stays as it is.
+there yet, once. One that is there stays as it is, also one that comes before the script has ended.
 
 **The whole file is replaced at each run.** What you or an agent wrote in it is gone then, also when that file
 was there before the plugin was. Keep notes of your own in a second file, outside the plugin's folder and beside
@@ -302,8 +303,8 @@ It gets one line of JSON on its stdin:
 - A plugin with more pages runs once for each, one after the other.
 
 **A run fails** when the script exits with another code than 0, takes longer than its time limit, or prints
-nothing or more than 10 MiB. The page from before then stays as it was. Settings says how the run ended, with
-what the script printed on stderr. It isn't tried again by itself.
+nothing, more than 10 MiB or what isn't UTF-8. The page from before then stays as it was. Settings says how the
+run ended, with what the script printed on stderr. It isn't tried again by itself.
 
 ### A script to copy
 
@@ -345,7 +346,7 @@ def rows(lines):
 
 
 agents = [
-    f"{agent['name']}: {agent['activity'] or agent['state']}"
+    f"{agent['name'] or 'No name'}: {agent['activity'] or agent['state']}"
     for agent in bazhen("agents", "list")["agents"]
     if agent["project"] == project
 ]

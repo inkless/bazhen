@@ -335,7 +335,7 @@ fn a_later_row_names_each_that_runs_before_it_and_can_want_the_same() {
 }
 
 #[test]
-fn the_later_by_name_is_behind_for_a_shared_place() {
+fn each_page_that_another_makes_is_said_with_the_first_by_name_that_does() {
     let names = ["a", "b", "c", "d"];
     let w = Fixture::new("plugins-share-a-page", &names);
     for name in names {
@@ -343,25 +343,36 @@ fn the_later_by_name_is_behind_for_a_shared_place() {
     }
     w.name_each(&[
         ("a", None, &["x/one.html", "x/two.html"]),
-        ("b", None, &["x/TWO.html"]),
+        ("b", None, &["x/TWO.html", "x/four.html"]),
         ("c", None, &["x/three.html"]),
-        ("d", None, &["x/three.html", "x/one.html"]),
+        (
+            "d",
+            None,
+            &["x/three.html", "x/four.html", "x/Two.html", "x/five.html"],
+        ),
     ]);
     for name in ["a", "b", "d"] {
         w.confirm_what_is_shown(name);
     }
-    let behind = |name| -> Vec<String> {
-        let mut parts = w.row(name).parts.into_iter();
-        parts.find(|part| part.name == "links").unwrap().behind
+    let others = |name| {
+        let made = w.row(name).made_by_others.into_iter();
+        let made = made.map(|made| format!("{} by {}", made.page, made.plugin));
+        made.collect::<Vec<_>>()
     };
-    let a = || vec!["a".to_owned()];
-    let at_once = ["a", "b", "d"].map(behind);
+    let at_once = ["a", "b", "d"].map(others);
+    // What c is given waits, so it makes none yet.
+    let of_d = ["x/four.html by b", "x/Two.html by a"];
+    assert_eq!(at_once[0], Vec::<String>::new());
+    assert_eq!(at_once[1..], [vec!["x/TWO.html by a"], of_d.to_vec()]);
+    w.stop("a").unwrap();
     w.read();
-    // What c is given waits, so it is before nobody.
     assert_eq!(
-        (at_once, names.map(behind)),
-        ([vec![], a(), a()], [vec![], a(), vec![], a()])
+        names.map(others)[3],
+        ["x/four.html by b", "x/Two.html by b"]
     );
+    let mut parts = w.row("d").parts.into_iter();
+    let links = parts.find(|part| part.name == "links").unwrap();
+    assert_eq!(links.behind, Vec::<String>::new());
 }
 
 #[test]

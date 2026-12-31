@@ -603,6 +603,9 @@ export type PluginChanged = z.infer<typeof PluginChanged>;
 export const PluginFile = z.object({ isProgram: z.boolean(), path: z.string(), text: z.string() });
 export type PluginFile = z.infer<typeof PluginFile>;
 
+export const PluginPageMaker = z.object({ page: z.string(), plugin: z.string() });
+export type PluginPageMaker = z.infer<typeof PluginPageMaker>;
+
 export const PluginPart = z.object({ name: z.string(), run: z.string(), timeLimitSeconds: z.number().int().min(0).max(4294967295) });
 export type PluginPart = z.infer<typeof PluginPart>;
 
@@ -1656,7 +1659,7 @@ export type ListedTask = z.infer<typeof ListedTask>;
 export const NeedsYouLists = z.object({ closed: z.array(NeedRow), open: z.array(NeedRow) });
 export type NeedsYouLists = z.infer<typeof NeedsYouLists>;
 
-export const PluginRow = z.object({ besideUnused: z.boolean(), changed: z.array(PluginChanged), confirmation: PluginConfirmation.nullable(), folder: z.string().nullable(), id: z.string(), leadsTo: z.string().nullable(), pages: z.array(z.string()), parts: z.array(PluginPartRow), problem: z.string().nullable(), state: PluginState, title: z.string().nullable(), wontRun: z.string().nullable() });
+export const PluginRow = z.object({ besideUnused: z.boolean(), changed: z.array(PluginChanged), confirmation: PluginConfirmation.nullable(), folder: z.string().nullable(), id: z.string(), leadsTo: z.string().nullable(), madeByOthers: z.array(PluginPageMaker), pages: z.array(z.string()), parts: z.array(PluginPartRow), problem: z.string().nullable(), state: PluginState, title: z.string().nullable(), wontRun: z.string().nullable() });
 export type PluginRow = z.infer<typeof PluginRow>;
 
 export const RecentFoldersView = z.object({ fields: RecentFoldersFields, lists: RecentFoldersLists });

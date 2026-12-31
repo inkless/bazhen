@@ -62,8 +62,8 @@ pub use keys::{
 };
 pub use plugins::{
     PLUGIN_CHANGES_SHOWN, PLUGINS, PluginChangeRow, PluginChanged, PluginConfirmation,
-    PluginPartRow, PluginRow, PluginRun, PluginState, PluginsArgs, PluginsFields, PluginsLists,
-    PluginsView,
+    PluginPageMaker, PluginPartRow, PluginRow, PluginRun, PluginState, PluginsArgs, PluginsFields,
+    PluginsLists, PluginsView,
 };
 pub use recent_folders::{
     FOLDERS_LISTED, RECENT_FOLDER_MAX_BYTES, RECENT_FOLDERS, RecentFolder, RecentFoldersArgs,
