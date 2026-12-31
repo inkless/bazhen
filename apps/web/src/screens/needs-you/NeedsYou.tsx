@@ -18,7 +18,7 @@ import { useAgentTasks } from "../../subjects/fleet.ts";
 import { CLOSED_STEP, type NeedsYou, useNeedsYou } from "../../subjects/needs-you.ts";
 import { useClock, useShown } from "../live.ts";
 import { ClosedRowView, NeedRowView } from "./NeedRowView.tsx";
-import { bringBack, screenKeys } from "./cursor.ts";
+import { screenKeys } from "./cursor.ts";
 import { useDrawnRows } from "./drawn-rows.ts";
 import { useKeptFocus } from "./kept-focus.ts";
 import { Welcome } from "./Welcome.tsx";
@@ -89,14 +89,11 @@ export function NeedsYouScreen({ now }: { now?: number }) {
   const clock = useClock(TICK_MS, now);
   const drawn = useDrawnRows(shown);
   const [isEarly, tooEarly] = useTooEarly();
-  const kept = useKeptFocus(drawn, tasks, tooEarly);
+  const kept = useKeptFocus(drawn, tasks);
   const screen = kept.screen.ref;
   const { part, inside } = usePart(
-    (_, on) => (screen.current === null ? {} : screenKeys(screen.current, on, kept.moved)),
-    {
-      hold: (event) =>
-        kept.hold(event) || (event.target instanceof HTMLElement && bringBack(event.target)),
-    },
+    (_, on) => (screen.current === null ? {} : screenKeys(screen.current, on)),
+    { onEarly: tooEarly },
   );
   const isPhone = useSizeClass() === "compact";
   useEffect(() => {
@@ -119,7 +116,7 @@ export function NeedsYouScreen({ now }: { now?: number }) {
             </span>
           )}
           <p className="needs-you-scope">
-            <span role="status">{isEarly && "Too early, not taken. This is another card."}</span>
+            <span role="status">{isEarly && "Too early, not taken."}</span>
             {!isEarly && "All projects, most urgent first"}
           </p>
           <NotifyControl />

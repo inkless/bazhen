@@ -1,18 +1,9 @@
-import {
-  type FocusEvent,
-  type KeyboardEvent,
-  type UIEvent,
-  useCallback,
-  useLayoutEffect,
-  useRef,
-} from "react";
+import { type FocusEvent, type UIEvent, useCallback, useLayoutEffect, useRef } from "react";
 import { scrollPaneIn } from "../../shell/ScrollPane.tsx";
+import { SETTLE_MS } from "../../shell/keys/wait.ts";
 import { type NamedTask, taskName } from "../../subjects/tasks.ts";
 import { beginOn } from "./cursor.ts";
 import type { DrawnRow } from "./drawn-rows.ts";
-
-/** How long a row ignores an answer nobody can have meant for it: as long as a double click may take. */
-export const SETTLE_MS = 500;
 
 const idOf = (element: Element) =>
   element.closest("[data-need]")?.getAttribute("data-need") ?? undefined;
@@ -56,43 +47,31 @@ function refocus(
  * Keeps focus on the screen as the row holding it leaves `rows`: it goes to the row that followed,
  * else to the one before, else to the scroll pane. Focus that has gone elsewhere is left there.
  * `screen` goes on the screen's element. `rows` is undefined until the list has loaded; `tasks`
- * has the task of each agent, by the agent's id. `onEarly` is told of each key kept from a row.
+ * has the task of each agent, by the agent's id.
  *
- * A key that answers, pressed twice, could so answer a row the person hasn't read, if the first press
- * closed the row before it. So `hold` keeps each of those from every row until `SETTLE_MS` have
- * passed since a row was given focus, since the person `moved` to another, or since the last one it
- * kept. Other keys go on working, and end the wait no sooner.
- *
- * A second click could likewise land on a row that has just moved under the pointer, as the list
- * or a task's title changed, or its pane scrolled with it. `early` says whether a click or tap on
- * row `id` comes within `SETTLE_MS` of that, or of the last one it said so of. The two waits
- * restart apart.
+ * A second click could land on a row that has just moved under the pointer, as the list or a task's
+ * title changed, or its pane scrolled with it. `early` says whether a click or tap on row `id` comes
+ * within `SETTLE_MS` of that, or of the last one it said so of. The keys have a wait of their own
+ * (`wait.ts`), which begins as focus comes to a row; the two restart apart.
  */
 export function useKeptFocus(
   rows: readonly DrawnRow[] | undefined,
   tasks: ReadonlyMap<string, NamedTask>,
-  onEarly: () => void,
 ) {
   const screen = useRef<HTMLElement>(null);
   const held = useRef<string>(undefined);
   const drawn = useRef<readonly Drawn[]>(undefined);
-  const settling = useRef(-Infinity);
   const shifted = useRef<ReadonlySet<string>>(new Set());
   const movedAt = useRef(-Infinity);
   // Where the pane was last seen scrolled to, so a draw that scrolls it is known.
   const scrolled = useRef(0);
-
-  const moved = useCallback(() => {
-    settling.current = performance.now();
-  }, []);
 
   /** Goes on from the pane to where the first row begins, for a person at a keyboard. */
   const enter = useCallback(() => {
     const first = screen.current?.querySelector<HTMLElement>("[data-need]");
     if (!first || document.activeElement?.matches(":focus-visible") !== true) return;
     beginOn(first);
-    moved();
-  }, [moved]);
+  }, []);
 
   useLayoutEffect(() => {
     if (rows === undefined || screen.current === null) return;
@@ -111,7 +90,6 @@ export function useKeptFocus(
       held.current = undefined;
       if (document.activeElement === document.body) {
         refocus(screen.current, left, before, now);
-        moved();
       }
     }
     // Read after focus has moved, which may itself scroll the pane.
@@ -128,7 +106,7 @@ export function useKeptFocus(
       ...rowsMoved.map(({ id }) => id),
     ]);
     movedAt.current = at;
-  }, [rows, tasks, enter, moved]);
+  }, [rows, tasks, enter]);
 
   const early = useCallback((id: string) => {
     const at = performance.now();
@@ -137,21 +115,8 @@ export function useKeptFocus(
     return true;
   }, []);
 
-  /** Whether the key of `event`, one that waits, comes too early to be taken. */
-  const hold = useCallback(
-    ({ timeStamp }: KeyboardEvent) => {
-      if (timeStamp - settling.current >= SETTLE_MS) return false;
-      settling.current = timeStamp;
-      onEarly();
-      return true;
-    },
-    [onEarly],
-  );
-
   return {
     early,
-    moved,
-    hold,
     screen: {
       ref: screen,
       onFocus: (event: FocusEvent) => {

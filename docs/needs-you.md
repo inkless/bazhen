@@ -71,25 +71,26 @@ development. Otherwise Codex refuses the question before it reaches Bazhen.
 
 Every item can be answered without a mouse. The buttons show their keys, and the answers their numbers.
 
-| Key                                                   | What it does                                                                                 |
-| ----------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| ↓ ↑, or J K                                           | Goes through an item's answers and buttons, and on to the next item. J and K pass a text box |
-| Tab, Shift+Tab                                        | The next item, or the one before                                                             |
-| Enter                                                 | Does what the cursor is on: presses that button, or picks that answer and sends it           |
-| 1 to 9                                                | Picks that answer, or ticks it. It sends nothing. The number after the last goes to the box  |
-| R                                                     | Goes to the box for your own words, or for why you deny                                      |
-| ⌘Enter on a Mac, iPad or iPhone, Ctrl+Enter elsewhere | Sends what you picked and wrote, or goes to the question that has no answer yet              |
-| Esc                                                   | Stops writing, and goes to **Send** if you wrote something. R writes on                      |
-| A, D                                                  | **Allow**; **Deny** or **Dismiss**                                                           |
-| O                                                     | Opens the agent's terminal                                                                   |
-| Space, Shift+Space                                    | A page down, or up                                                                           |
+| Key                                                   | What it does                                                                                                                                                       |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| ↓ ↑, or J K                                           | Goes through an item's answers and buttons, and on to the next item. J and K pass a text box                                                                       |
+| Tab, Shift+Tab                                        | The next item, or the one before                                                                                                                                   |
+| Enter                                                 | Presses the button the cursor is on. On an answer it picks it and sends; with several questions it goes to the next, and where you can tick more than one it ticks |
+| 1 to 9                                                | Picks that answer, or ticks it. It sends nothing. The number after the last goes to the box                                                                        |
+| R                                                     | Goes to the box for your own words, or for why you deny                                                                                                            |
+| ⌘Enter on a Mac, iPad or iPhone, Ctrl+Enter elsewhere | Sends what you picked and wrote, or goes to the question that has no answer yet                                                                                    |
+| Esc                                                   | Stops writing, and goes to **Send** if you wrote something. R writes on                                                                                            |
+| A, D                                                  | **Allow**; **Deny** or **Dismiss**                                                                                                                                 |
+| O                                                     | Opens the agent's terminal                                                                                                                                         |
+| Space, Shift+Space                                    | A page down, or up                                                                                                                                                 |
 
 In a text box Enter starts a new line. ⌘Enter and Ctrl+Enter send your answer beside a page too. They
 never press **Allow**, **Dismiss** or a **Deny** without a reason.
 
 For half a second after the cursor comes to another item, no key answers it, so a key pressed twice
 answers one item, not two. The page then says "Too early, not taken". An item longer than the window
-is read first: Enter or Space reads on, and A goes to **Allow** before it allows.
+is read first: Enter or Space reads on. **A** and **D** only press a button that is in sight. If it isn't,
+the first press goes to it, and the next one answers.
 
 ## What went wrong
 

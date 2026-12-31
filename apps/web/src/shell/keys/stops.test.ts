@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { beyond, isAway, isBelow, isTall, putOn, readOn, stopIn, stopsIn } from "./stops.ts";
+import { beyond, isBelow, isInSight, isTall, putOn, readOn, stopIn, stopsIn } from "./stops.ts";
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -99,12 +99,46 @@ describe("the stops of a part", () => {
     ]);
   });
 
+  it("are in sight where a part or a text box shows some of itself, and a button all", () => {
+    page();
+    get("#b").append(made("textarea", { id: "words" }));
+    const seen = ["#words", "#b", "[data-stop=save]"].map((selector) =>
+      [280, 301].map((top) => {
+        const on = get(selector);
+        on.getBoundingClientRect = () => new DOMRect(0, top, 10, 400);
+        return isInSight(on);
+      }),
+    );
+    expect(seen).toEqual([
+      [true, false],
+      [true, false],
+      [false, false],
+    ]);
+  });
+
+  it("scroll into sight with what fits around them, and by themselves where their part holds the pane", () => {
+    page(400);
+    const [save, pane] = [get("[data-stop=save]"), get(".bz-scroll-pane")];
+    const question = made("div", { id: "question" });
+    save.replaceWith(question);
+    question.append(save);
+    const more = made("button", { id: "more", "data-stop": "more" });
+    const list = made("div", {}, made("div", { style: "display: contents" }, more));
+    Object.defineProperty(list, "clientHeight", { value: 900 });
+    pane.append(list);
+    document.body.append(made("section", { "data-part": "" }, pane));
+    const into = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+    putOn(save);
+    putOn(more);
+    expect(into.mock.contexts.map(nameOf)).toEqual(["question", "more"]);
+  });
+
   it("are below what is in sight past the pane's edge, and the pane reads on by most of its height", () => {
     const pane = page();
     const stop = get("[data-stop=save]");
-    const below = [-11, -9, 299, 301].map((top) => {
+    const below = [-9, 0, 290, 299, 301].map((top) => {
       stop.getBoundingClientRect = () => new DOMRect(0, top, 10, 10);
-      return [isBelow(stop), isAway(stop)];
+      return [isBelow(stop), isInSight(stop)];
     });
     const by = vi.fn<(to?: ScrollToOptions) => void>();
     Object.assign(pane, { scrollBy: by });
@@ -112,10 +146,11 @@ describe("the stops of a part", () => {
     readOn(stop, -1);
     expect([below, by.mock.calls]).toEqual([
       [
+        [false, false],
+        [false, true],
         [false, true],
         [false, false],
-        [false, false],
-        [true, true],
+        [true, false],
       ],
       [[{ top: 255 }], [{ top: -255 }]],
     ]);

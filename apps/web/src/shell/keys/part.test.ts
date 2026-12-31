@@ -3,11 +3,12 @@ import { Button } from "@bazhen/web-ui/Button.tsx";
 import { type ReactNode, act, createElement, useState } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { createPortal, flushSync } from "react-dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppKeysProvider, useAppKey } from "./AppKeys.tsx";
 import { NOTHING_SERVED } from "./bindings.ts";
 import { PartContext, type PartKeys, type Stop, usePart } from "./part.ts";
 import type { PartKeyRow } from "./table.ts";
+import { SETTLE_MS } from "./wait.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -37,12 +38,18 @@ function Goto({ done }: { done: () => void }) {
   return null;
 }
 
-function Page({ keysAt, hold, inner }: { keysAt: KeysAt; hold: () => boolean; inner: ReactNode }) {
-  const { part, inside } = usePart(keysAt, { hold, table: TABLE });
+type PageProps = { keysAt: KeysAt; onEarly: () => void; inner: ReactNode };
+
+function Page({ keysAt, onEarly, inner }: PageProps) {
+  const { part, inside } = usePart(keysAt, { onEarly, table: TABLE });
   return createElement(
     PartContext,
     { value: inside },
-    createElement("section", part, createElement("button", { id: "beside" }), inner),
+    createElement(
+      "section",
+      part,
+      createElement("div", { id: "page" }, createElement("button", { id: "beside" }), inner),
+    ),
   );
 }
 
@@ -63,12 +70,20 @@ function Song({ keysAt, onPress }: { keysAt: KeysAt; onPress: () => void }) {
   );
 }
 
-/** Presses `key` on what has the id `id`, as a keyboard does: down, and up again if it was given it. */
-function pressOn(id: string, key: string, held: KeyboardEventInit = {}) {
+/** The page's clock, which only a test moves. */
+const clock = { at: 10_000 };
+beforeEach(() => {
+  vi.spyOn(performance, "now").mockImplementation(() => clock.at);
+});
+
+/** Presses `key` on what has the id `id`, as a keyboard does, down and up, `after` that time there. */
+function pressOn(id: string, key: string, held: KeyboardEventInit = {}, after = SETTLE_MS) {
   const on = document.getElementById(id);
   act(() => on?.focus());
+  clock.at += after;
   const init = { key, code: "", bubbles: true, cancelable: true, ...held };
   const down = new KeyboardEvent("keydown", init);
+  Object.defineProperty(down, "timeStamp", { value: clock.at });
   act(() => void on?.dispatchEvent(down));
   act(() => void on?.dispatchEvent(new KeyboardEvent("keyup", init)));
   return down;
@@ -82,15 +97,21 @@ function writeIn(id: string, value: string, at: number) {
   field.setSelectionRange(at, at);
 }
 
+/** Has what has the id `id` stand from `top` on, `height` high. */
+function stands(id: string, top: number, height: number) {
+  Object.defineProperty(document.getElementById(id), "getBoundingClientRect", {
+    value: () => new DOMRect(0, top, 9, height),
+    configurable: true,
+  });
+}
+
 /** A page of songs around the one that is on, each part with the keys given; `did` is what they did. */
-function songs(
-  keys: (did: (what: string) => void) => { page?: Keys; song?: Keys; hold?: () => boolean },
-) {
+function songs(keys: (did: (what: string) => void) => { page?: Keys; song?: Keys }) {
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
   const did: string[] = [];
   const add = (what: string) => void did.push(what);
-  const { page = {}, song = {}, hold = () => false } = keys(add);
+  const { page = {}, song = {} } = keys(add);
   const served = { ...NOTHING_SERVED, app: [{ id: "goto", chords: ["p"] }] };
   const draw = (isBound = false) =>
     act(() =>
@@ -101,16 +122,16 @@ function songs(
           createElement(Goto, { done: () => add("goto") }),
           createElement(Page, {
             keysAt: () => page,
-            hold,
+            onEarly: () => add("early"),
             inner: createElement(Song, { keysAt: () => song, onPress: () => add("pressed") }),
           }),
         ),
       ),
     );
   draw();
-  const pressed = (id: string, key: string, held?: KeyboardEventInit) => {
+  const pressed = (id: string, key: string, held?: KeyboardEventInit, after?: number) => {
     const before = did.length;
-    pressOn(id, key, held);
+    pressOn(id, key, held, after);
     return did.slice(before).join();
   };
   return { press: pressed, draw, did };
@@ -142,18 +163,76 @@ describe("a part of a page", () => {
   });
 
   it("holds a key that waits from the part and from its buttons, and no other", () => {
-    let isEarly = true;
     const { press } = songs((did) => ({
-      hold: () => isEarly,
       song: { "song.rate": () => did("rated"), "song.play": () => did("one") },
     }));
-    const all = () => [press("button", "Enter"), press("song", "2"), press("song", "p")];
-    const early = all();
-    isEarly = false;
-    expect([early, all()]).toEqual([
-      ["", "", "one"],
-      ["pressed", "rated", "one"],
+    const soon = [["button", "Enter"] as const, ["song", "2"] as const, ["song", "p"] as const].map(
+      ([id, key]) => {
+        press("beside", "x");
+        return press(id, key, {}, 10);
+      },
+    );
+    expect([soon, press("button", "Enter"), press("song", "2")]).toEqual([
+      ["early", "early", "one"],
+      "pressed",
+      "rated",
     ]);
+  });
+
+  it("holds Enter and Space on a button whatever else is held, as the browser presses it by them", () => {
+    const { press } = songs(() => ({}));
+    const chords: [string, KeyboardEventInit][] = [
+      ["Enter", { shiftKey: true }],
+      ["Enter", { altKey: true }],
+      [" ", { ctrlKey: true }],
+    ];
+    const did = chords.map(([key, held]) => {
+      press("beside", "x");
+      return press("button", key, held, 10);
+    });
+    expect([did, press("button", "Enter", { shiftKey: true })]).toEqual([
+      ["early", "early", "early"],
+      "pressed",
+    ]);
+  });
+
+  it("presses nothing out of sight by a key that answers, but goes there, and waits from then", () => {
+    const { press } = songs((did) => ({
+      song: {
+        "song.rate": { presses: "button", run: () => did("rated") },
+        "song.take": () => did("taken"),
+      },
+    }));
+    document.getElementById("page")?.classList.add("bz-scroll-pane");
+    stands("page", 0, 100);
+    stands("button", 90, 20);
+    const first = [press("song", "1"), document.activeElement?.id, press("button", "Enter")];
+    stands("button", 70, 20);
+    const soon = press("button", "1", {}, 10);
+    const taken = press("button", "Enter");
+    expect([first, soon, taken, press("button", "1")]).toEqual([
+      ["", "button", ""],
+      "early",
+      "taken",
+      "rated",
+    ]);
+  });
+
+  it("waits again as a key that answers has gone to a button, which it would press next", () => {
+    const { press } = songs(() => ({
+      song: { "song.rate": () => document.getElementById("button")?.focus() },
+    }));
+    const went = press("song", "1");
+    expect([went, press("button", "Enter", {}, 10), press("button", "Enter")]).toEqual([
+      "",
+      "early",
+      "pressed",
+    ]);
+  });
+
+  it("says of no key that does nothing there that it came too early", () => {
+    const { press } = songs(() => ({}));
+    expect([press("song", "1", {}, 10), press("song", "Enter", {}, 10)]).toEqual(["", ""]);
   });
 
   it("meets what the last draw said, also right after one made at once, and names the stop", () => {
@@ -217,10 +296,14 @@ describe("a part of a page", () => {
     writeIn("words", "two\nlines", 5);
     act(() => void vi.runAllTimers());
     const moved = did.join();
+    // One held to get to the end stops there.
+    press("words", "ArrowDown", { repeat: true });
+    act(() => void vi.runAllTimers());
+    const held = did.join();
     press("words", "ArrowDown");
     act(() => void vi.runAllTimers());
     vi.useRealTimers();
-    expect([moved, did]).toEqual(["", ["0"]]);
+    expect([moved, held, did]).toEqual(["", "", ["0"]]);
   });
 
   it("tells a key's place among its row's, a digit's up to the last the table has", () => {
@@ -238,6 +321,9 @@ describe("a part of a page", () => {
     const held = [{ repeat: true }, { ctrlKey: true }, { shiftKey: true }, { isComposing: true }];
     const did = held.map((one) => press("song", "p", one));
     expect([did, press("song", "ArrowDown", { repeat: true })]).toEqual([["", "", "", ""], "move"]);
+    // The browser would press a plain button again and again.
+    const onButton = [{}, { repeat: true }].map((one) => pressOn("beside", "Enter", one));
+    expect(onButton.map(({ defaultPrevented }) => defaultPrevented)).toEqual([false, true]);
   });
 
   it("takes the key of Apple's keyboards there, and the others' elsewhere", () => {

@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import { NeedsYouScreen } from "./NeedsYou.tsx";
-import { SETTLE_MS } from "./kept-focus.ts";
+import { SETTLE_MS } from "../../shell/keys/wait.ts";
 import { askedPage, mounted, needRow, needsBody } from "./needs.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -71,7 +71,7 @@ function stands(selector: string, top: number, height: number) {
   element.getBoundingClientRect = () => new DOMRect(0, top, 100, height);
 }
 
-/** The screen with `rows` open and focus on the first. */
+/** The screen with `rows` open and focus on the first, which has been read. */
 function screen(rows: Rows) {
   const { fake, element, render } = mount();
   render(createElement(NeedsYouScreen, { now: 0 }));
@@ -80,6 +80,7 @@ function screen(rows: Rows) {
     act(() => element.querySelector<HTMLElement>(`[data-need="${id}"]`)?.focus());
   show(rows);
   focus(rows[0]?.id ?? "");
+  clock.at += SETTLE_MS;
   /** Has the row `id` ask about a page of the notebook, as the daemon says beside the list. */
   const asksPage = (id: string) =>
     act(() =>
@@ -234,6 +235,7 @@ describe("an answer by keys", () => {
   it("goes on by Enter to the next question with none, and from the last to Send, which sends all", async () => {
     const page = screen([question("a", asks("Which?"), asks("When?"))]);
     expect(await path("2", "Enter", "Enter")).toEqual(["a 2", "a 3", "a Send"]);
+    await press("Enter");
     expect(page.posted()).toEqual([]);
     await pressSlowly("Enter");
     expect(page.posted()).toHaveLength(1);
@@ -304,8 +306,20 @@ describe("a card longer than the screen", () => {
     await pressSlowly("a");
     expect([at(), page.posted()]).toEqual(["a Allow", []]);
     stands("[data-stop=allow]", 400, 40);
+    await press("a");
+    const quick = page.posted().length;
     await pressSlowly("a");
-    expect(page.posted()).toHaveLength(1);
+    expect([quick, page.posted().length]).toEqual([0, 1]);
+  });
+
+  it("begins on itself and not on Allow, which one Enter would press unread", async () => {
+    screen([approval("a"), approval("b")]);
+    Object.defineProperty(document.querySelector("[data-need=b]"), "clientHeight", { value: 900 });
+    Object.defineProperty(document.querySelector(".bz-scroll-pane"), "clientHeight", {
+      value: 500,
+    });
+    await pressSlowly("Tab");
+    expect(at()).toBe("b card");
   });
 
   it("is read by Enter, which at its end answers nothing before the cursor is moved", async () => {
@@ -344,11 +358,7 @@ describe("what a key is not for", () => {
     const early = status();
     act(() => void vi.runAllTimers());
     vi.useRealTimers();
-    expect([before, early, status()]).toEqual([
-      "",
-      "Too early, not taken. This is another card.",
-      "",
-    ]);
+    expect([before, early, status()]).toEqual(["", "Too early, not taken.", ""]);
   });
 
   it("answers by no letter from Send, where it may be meant as a word, but writes on by R", async () => {
@@ -400,23 +410,57 @@ describe("Ctrl and Enter in a box", () => {
 });
 
 describe("a card that was scrolled out of sight", () => {
-  it("is answered by no key before it is back, by A, D or Enter", async () => {
-    const seen: unknown[] = [];
-    for (const key of ["a", "d", "Enter"]) {
+  it.each([
+    ["a", "allow", "a Allow"],
+    ["d", "deny", "a Deny"],
+    ["Enter", "allow", "a Allow"],
+  ])(
+    "is only brought back by %s, while its button isn't all in sight, and not answered by one more at once",
+    async (key, button, there) => {
       const page = screen([approval("a"), approval("b")]);
       await pressSlowly("j");
       stands(".bz-scroll-pane", 0, 500);
-      stands("[data-stop=allow]", -300, 40);
       const back = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+      // A pixel of it is left to see.
+      stands(`[data-stop=${button}]`, -39, 40);
       await pressSlowly(key);
-      const kept = [at(), page.posted().length, back.mock.calls.length];
-      stands("[data-stop=allow]", 100, 40);
+      const brought = [at(), back.mock.calls.length];
+      stands(`[data-stop=${button}]`, 100, 40);
+      await press(key);
+      const quick = page.posted().length;
       await pressSlowly(key);
-      seen.push([kept, page.posted().length]);
-      back.mockRestore();
-      unmount();
-    }
-    expect(seen).toEqual(["a", "d", "Enter"].map(() => [["a Allow", 0, 1], 1]));
+      expect([brought, quick, page.posted().length]).toEqual([[there, 1], 0, 1]);
+    },
+  );
+});
+
+describe("Ctrl and Enter from the card itself", () => {
+  it("goes to a Send that isn't in sight, and only then sends", async () => {
+    const page = screen([one("a")]);
+    await press("1");
+    act(() => page.element.querySelector<HTMLElement>("[data-need=a]")?.focus());
+    stands(".bz-scroll-pane", 0, 500);
+    stands("[data-stop=send]", 600, 40);
+    await pressSlowly("ctrl+Enter");
+    const first = [at(), page.posted().length];
+    stands("[data-stop=send]", 400, 40);
+    await pressSlowly("ctrl+Enter");
+    expect([first, page.posted().length]).toEqual([["a Send", 0], 1]);
+  });
+});
+
+describe("a card that focus comes to by no key of the page", () => {
+  it("is answered by none at once, as after the browser's own Shift and Tab from a box", async () => {
+    const page = screen([approval("a"), question("b")]);
+    await pressSlowly("Tab", "r");
+    const inBox = at();
+    act(() =>
+      page.element.querySelector<HTMLElement>("[data-need=a] [data-stop=terminal]")?.focus(),
+    );
+    await press("d");
+    const quick = page.posted().length;
+    await pressSlowly("d");
+    expect([inBox, quick, page.posted().length]).toEqual(["b box", 0, 1]);
   });
 });
 

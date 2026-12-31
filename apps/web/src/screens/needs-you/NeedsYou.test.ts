@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import { tasksBody } from "../fleet/fleet.fixture.ts";
 import { failureOf } from "../../subjects/refusal.ts";
+import { SETTLE_MS } from "../../shell/keys/wait.ts";
 import { NeedsYouScreen } from "./NeedsYou.tsx";
 import {
   NOTICE,
@@ -185,10 +186,21 @@ async function point(
   });
 }
 
-/** Presses `key` where focus is, giving the open row focus is on after, if it is on one. */
-function pressKey(key: string, held: KeyboardEventInit = {}) {
+/** The page's clock, which only a test moves. */
+const clock = { at: 10_000 };
+beforeEach(() => {
+  vi.spyOn(performance, "now").mockImplementation(() => clock.at);
+});
+
+/**
+ * Presses `key` where focus is, `after` that time, which is that of somebody who reads first, giving
+ * the open row focus is on after, if it is on one.
+ */
+function pressKey(key: string, held: KeyboardEventInit = {}, after = SETTLE_MS) {
+  clock.at += after;
   const init = { key, bubbles: true, cancelable: true, ...held };
   const event = new KeyboardEvent("keydown", init);
+  Object.defineProperty(event, "timeStamp", { value: clock.at });
   act(() => void document.activeElement?.dispatchEvent(event));
   return document.activeElement?.getAttribute("data-need");
 }
@@ -335,7 +347,7 @@ describe("NeedsYouScreen", () => {
     act(() => row("a").focus());
     await act(async () => void pressKey("a"));
     act(() => fake.view(sub(1), needsBody(rows.slice(1))));
-    await act(async () => void pressKey("a"));
+    await act(async () => void pressKey("a", {}, 0));
     expect([row("b").contains(document.activeElement), posted(fake.sent)]).toEqual([
       true,
       [["/v1/attention/a/answer", { decision: "allow" }]],
@@ -2034,8 +2046,8 @@ const body = (words: string) => ({ body: words });
 
 describe("Enter with Ctrl", () => {
   const CTRL = { ctrlKey: true };
-  const sendBy = (held: KeyboardEventInit = {}) =>
-    act(async () => void pressKey("Enter", { ...CTRL, ...held }));
+  const sendBy = (held: KeyboardEventInit = {}, after?: number) =>
+    act(async () => void pressKey("Enter", { ...CTRL, ...held }, after));
 
   it("sends what is written, from its box, and Enter alone doesn't", async () => {
     const { fake, row } = choosing([question("a")]);
@@ -2096,10 +2108,10 @@ describe("Enter with Ctrl", () => {
     typeInto(row("a"), "Go on.");
     act(() => row("a").focus());
     await sendBy();
-    await sendBy();
+    await sendBy({}, 0);
     act(() => fake.view(sub(1), needsBody(rows.slice(1))));
-    await act(async () => void pressKey("Control", CTRL));
-    await sendBy();
+    await act(async () => void pressKey("Control", CTRL, 0));
+    await sendBy({}, 0);
     expect([row("b").contains(document.activeElement), posted(fake.sent)]).toEqual([
       true,
       [["/v1/attention/a/reply", body("Go on.")]],

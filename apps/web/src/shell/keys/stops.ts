@@ -36,10 +36,20 @@ export function isBelow(stop: Element): boolean {
   return pane !== undefined && stop.getBoundingClientRect().top > pane.bottom;
 }
 
-/** Whether nothing of `on` is in sight in its pane, as after it was scrolled away. */
-export function isAway(on: Element): boolean {
-  const pane = paneOf(on)?.getBoundingClientRect();
-  return pane !== undefined && (isBelow(on) || on.getBoundingClientRect().bottom < pane.top);
+/** What is read or written in, which can be too tall to show whole, rather than pressed. */
+const READ = "[data-part], textarea";
+
+/**
+ * Whether `stop` is in sight in its pane: all of what is pressed, and some of what is read or written in,
+ * as a part itself is.
+ */
+export function isInSight(stop: Element): boolean {
+  const pane = paneOf(stop)?.getBoundingClientRect();
+  if (pane === undefined) return true;
+  const { top, bottom } = stop.getBoundingClientRect();
+  if (stop.matches(READ)) return top <= pane.bottom && bottom >= pane.top;
+  // A pixel of it may be lost to rounding.
+  return top >= pane.top - 1 && bottom <= pane.bottom + 1;
 }
 
 /** Reads on in the pane `on` is in, down (1) or up (-1), by most of its height. */
@@ -48,10 +58,22 @@ export function readOn(on: Element, by: 1 | -1): void {
   pane?.scrollBy({ top: by * 0.85 * pane.clientHeight });
 }
 
-/** Puts focus on `stop`, or on a part itself, with all of the part in sight where there is room. */
+/** The most around `stop` that its pane can show at once, up to its part: a question with its answers, say. */
+function around(stop: Element): Element {
+  const [part, pane] = [partOf(stop), paneOf(stop)];
+  let most = stop;
+  for (let next: Element | null = stop; next !== null && next !== pane; next = next.parentElement) {
+    if (isTall(next)) break;
+    // One with no box of its own can't be scrolled to.
+    if (getComputedStyle(next).display !== "contents") most = next;
+    if (next === part) break;
+  }
+  return most;
+}
+
+/** Puts focus on `stop`, or on a part itself, with as much around it in sight as there is room for. */
 export function putOn(stop: HTMLElement): void {
-  const part = partOf(stop) ?? stop;
   stop.focus({ preventScroll: true });
-  if (isTall(part)) stop.scrollIntoView({ block: stop === part ? "start" : "nearest" });
-  else part.scrollIntoView({ block: "nearest" });
+  const isLong = stop === partOf(stop) && isTall(stop);
+  around(stop).scrollIntoView({ block: isLong ? "start" : "nearest" });
 }

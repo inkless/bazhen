@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 import { type KeyboardEvent, act, createElement, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { usePart } from "../../shell/keys/part.ts";
+import { PartContext, usePart } from "../../shell/keys/part.ts";
 import type { NamedTask } from "../../subjects/tasks.ts";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import type { NeedRow } from "../../subjects/needs-you.ts";
-import { SETTLE_MS, useKeptFocus } from "./kept-focus.ts";
+import { SETTLE_MS } from "../../shell/keys/wait.ts";
+import { useKeptFocus } from "./kept-focus.ts";
 import { mounted, needRow } from "./needs.fixture.ts";
 
 const { mount, unmount } = mounted();
@@ -14,37 +15,47 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** The keys that answer, which wait; what each does is left to the row it reaches. */
+/** The keys that answer, which wait. */
 const TABLE = ["a", "d", "enter"].map((key) => ({ id: key, chords: [key], waits: true as const }));
-const nothing = () => {};
 const NO_TASKS = new Map<string, NamedTask>();
 
 type ScreenProps = {
   open: readonly NeedRow[] | undefined;
-  onKeyDown?: (event: KeyboardEvent) => void;
+  onKeyDown?: (event: Pick<KeyboardEvent, "key">) => void;
   hook?: (early: (id: string) => boolean) => void;
 };
 
 const NONE: readonly NeedRow[] = [];
 const rowsOf = (open: readonly NeedRow[]) => open.map((row) => ({ row, ended: false }));
 
+/** A row that takes each of those keys itself: `onKeyDown` is told of them and of all others. */
+function Row({ id, onKeyDown }: { id: string; onKeyDown: ScreenProps["onKeyDown"] | undefined }) {
+  const does = (key: string) => () => onKeyDown?.({ key });
+  const { part } = usePart(() => ({ a: does("a"), d: does("d"), enter: does("enter") }), {
+    table: TABLE,
+  });
+  return createElement(
+    "div",
+    { "data-need": id, id, tabIndex: -1, onKeyDown, ...part },
+    createElement("button", { id: `${id}-button` }),
+  );
+}
+
 function Screen({ open = NONE, onKeyDown, hook, ...rest }: ScreenProps & { loading?: boolean }) {
   const [drawn, setDrawn] = useState({ open, rows: rowsOf(open) });
   if (drawn.open !== open) setDrawn({ open, rows: rowsOf(open) });
-  const kept = useKeptFocus(rest.loading === true ? undefined : drawn.rows, NO_TASKS, nothing);
-  const { part } = usePart(() => ({}), { hold: kept.hold, table: TABLE });
+  const kept = useKeptFocus(rest.loading === true ? undefined : drawn.rows, NO_TASKS);
+  const { part, inside } = usePart(() => ({}), { table: TABLE });
   hook?.(kept.early);
-  const rows = open.map(({ id }) =>
-    createElement(
-      "div",
-      { key: id, "data-need": id, id, tabIndex: -1, onKeyDown },
-      createElement("button", { id: `${id}-button` }),
-    ),
-  );
+  const rows = open.map(({ id }) => createElement(Row, { key: id, id, onKeyDown }));
   return createElement(
     "section",
     { ...kept.screen, ...part },
-    createElement(ScrollPane, { label: "Rows" }, rows),
+    createElement(
+      PartContext,
+      { value: inside },
+      createElement(ScrollPane, { label: "Rows" }, rows),
+    ),
   );
 }
 
@@ -52,7 +63,7 @@ function Screen({ open = NONE, onKeyDown, hook, ...rest }: ScreenProps & { loadi
 function screen() {
   const { render } = mount();
   const got: string[] = [];
-  const onKeyDown = (event: KeyboardEvent) => {
+  const onKeyDown = (event: Pick<KeyboardEvent, "key">) => {
     got.push(event.key);
   };
   const show = (...ids: string[]) => {
@@ -89,7 +100,7 @@ describe("useKeptFocus", () => {
     const { show, got } = screen();
     show("a", "b");
     focus("a");
-    press("a", performance.now());
+    press("a", performance.now() + SETTLE_MS);
     show("b");
     const given = performance.now();
     const beats = [0.5, 1, 1.5].map((n) => given + n * SETTLE_MS - 10);
@@ -162,7 +173,7 @@ function pressed() {
   vi.spyOn(performance, "now").mockImplementation(() => clock.at);
   const { render, element } = mount();
   const got: string[] = [];
-  const onKeyDown = (event: KeyboardEvent) => {
+  const onKeyDown = (event: Pick<KeyboardEvent, "key">) => {
     got.push(event.key);
   };
   const given: ((id: string) => boolean)[] = [];

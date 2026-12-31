@@ -319,7 +319,7 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
   { action: "config.reload", label: "Reload config.toml", group: "View", chords: [] },
 ];
 
-/** A key of a part of a page, which the part takes itself while focus is in it (`part-keys.ts`). */
+/** A key of a part of a page, which the part takes itself while focus is in it (`part.ts`). */
 export interface PartKeyRow<Id extends string = string> {
   readonly id: Id;
   readonly chords: readonly string[];

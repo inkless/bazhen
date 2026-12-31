@@ -32,9 +32,8 @@ export function cardKeys(card: NeedCard, stop: Stop): PartKeys<ListKeyRow["id"]>
     card.press(action);
   };
   const pressed = Object.fromEntries(
-    [...actions].map(([key, action]) => [key, () => decide(action)]),
+    [...actions].map(([key, action]) => [key, { presses: action, run: () => decide(action) }]),
   );
-  const allow = actions.get("need.allow");
 
   const send = () => {
     // From another button it does nothing, nor sends a reason out of its sight.
@@ -56,10 +55,9 @@ export function cardKeys(card: NeedCard, stop: Stop): PartKeys<ListKeyRow["id"]>
     ...pressed,
     ...answerKeys(asked, stop),
     ...(stop === CARD && { "cursor.take": fromCard }),
-    // Nobody allows what they haven't seen: the first A goes to the end of a card that long.
-    ...(allow !== undefined && card.isUnread(allow) && { "need.allow": () => void goTo(allow) }),
     // On a link it opens a tab of its own.
-    "answer.send": stop === LINK ? undefined : send,
+    "answer.send":
+      stop === LINK ? undefined : stop === CARD ? { presses: "send", run: send } : send,
     "need.terminal": card.open,
     // An answer has Space for itself, as a box to tick does.
     "need.page": on === null ? (at) => card.readOn(at === 0 ? 1 : -1) : undefined,

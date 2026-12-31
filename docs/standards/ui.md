@@ -590,14 +590,16 @@ the shortcut list names them all.
 - A key that answers does what the button does whose key it is, and puts focus on that button. Nothing
   answers by the first press of a number: it picks, and Enter sends.
 - A held key counts once, but for a step.
-- A card given focus takes none of the keys that answer for half a second, and says "Too early, not
-  taken" beside the heading: the first of two quick presses may have closed the card before it. They are
-  the rows of the table that `waits`.
-- Nor does one that was scrolled out of sight take them: the first brings it back.
+- A card that focus has come to, whatever took it there, takes no key that answers for half a second,
+  and "Too early, not taken" stands beside the heading: the first of two quick presses may have closed
+  the card before it. Those keys are the rows of the table that `waits`, and Enter and Space on a button.
+- They press only what is in sight, all of it. Else the first press goes to that button or answer, and
+  the half second begins: so A and D go to the end of a long card before they answer it.
+- It begins too as Enter comes to Send from the last of several questions, but not at each question, as
+  a pick can be changed until it is sent.
 - As the card with focus leaves, focus goes to where the one that followed it begins
   (`apps/web/src/screens/needs-you/kept-focus.ts`): on what is left to send, else its first answer or
-  button. One too tall to be seen at once has it on the card itself, to be read first, and A goes to
-  Allow before it allows.
+  button. One too tall to be seen at once has it on the card itself, to be read first.
 - Enter with ⌘, or Ctrl off Apple's platforms, does what Send does, from the card, its answers and its
   box. From another button it does nothing. Beside a page it is `apps/web/src/screens/send-key.ts`.
 

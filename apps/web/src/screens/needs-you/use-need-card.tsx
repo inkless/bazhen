@@ -222,11 +222,10 @@ export function useNeedCard(row: NeedRow, ended: boolean, page: AskedPageRow | u
     /** What was written of a reason, and put away: the plain answers don't send it. */
     isKept: denies && !boxed && text.trim() !== "",
     goTo,
-    /** Whether the stop `name`, or the last, is below what is in sight, so that not all can have been read. */
-    isUnread: (name?: string) => {
-      const card = element.current;
-      const stop = card && (name === undefined ? stopsIn(card).at(-1) : stopIn(card, name));
-      return stop ? isBelow(stop) : false;
+    /** Whether its last stop is below what is in sight, so that not all can have been read. */
+    isUnread: () => {
+      const last = element.current && stopsIn(element.current).at(-1);
+      return last ? isBelow(last) : false;
     },
     readOn: (by: 1 | -1) => {
       if (element.current !== null) readOn(element.current, by);
