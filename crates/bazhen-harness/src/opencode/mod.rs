@@ -11,6 +11,7 @@ mod rules;
 #[cfg(test)]
 mod tests;
 
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -206,6 +207,17 @@ fn asks_on_screen(state: &Js, elsewhere: bool) -> Option<Observed> {
     Some(Observed::AskedOnScreen(asked.take(ASKS_MAX).collect()))
 }
 
+/// Where `state` says that the server of an agent `elsewhere` is: on this computer's own loopback, or
+/// it isn't one a launcher's command may name.
+fn seen_at(state: &Js, elsewhere: bool) -> Option<Observed> {
+    let text = |name: &str| state.field(name).and_then(Js::as_str);
+    let at = text("at").and_then(|at| at.parse::<SocketAddr>().ok());
+    let at = at.filter(|at| at.ip().is_loopback());
+    let folder = text("folder").filter(|folder| folder.starts_with('/'));
+    let seen = at.zip(folder.map(str::to_owned));
+    elsewhere.then_some(Observed::SeenAt(seen))
+}
+
 /// What says that an agent's session is there, and its screen with it.
 fn began() -> Vec<Observed> {
     let sign = ReadySign::OpencodeStarter;
@@ -389,6 +401,7 @@ impl Harness for Opencode {
                 let facts = facts.chain(mail::taken(&said));
                 let facts = facts
                     .chain(asks_on_screen(&said, context.elsewhere))
+                    .chain(seen_at(&said, context.elsewhere))
                     .collect();
                 (facts, Reply::Now(taken()), Gate::Owner)
             }

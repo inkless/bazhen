@@ -41,7 +41,8 @@ minutes, and when Bazhen stops. It must:
 - end with an exit code other than 0 when it can't, with the reason on stderr
 
 What `connect` leaves running serves one computer for its whole life. It may close each connection
-after one answer. It must pass on the folder that a request names, in its query or its body: behind a
+after one answer, but one that becomes a WebSocket must stay open, as an agent sends its messages over
+one. It must pass on the folder that a request names, in its query or its body: behind a
 connection that doesn't, opencode makes each new session in the folder its server was started in.
 Bazhen compares the two, and where they differ no agent starts, and it says which folder opencode
 would work in: start the agent in that one, or have the connection pass the folder on.
@@ -90,9 +91,28 @@ the way is lost. The agent then says "no connection", with why in its Details an
 it, and joins the session again once `look` finds the way. Connecting once brings back every agent
 there.
 
+## Its messages
+
+Such an agent takes messages like any other: yours, from its page or by `bazhen agents send`, and
+those of the agents beside it. While the way is lost they wait here, and it gets them once it is back.
+
+There is no `bazhen` command on the other computer, so Bazhen lends the session a tool in its place,
+over a connection it opens from here: `send`, a message to an agent of the same project, on this
+computer alone. A few lines among the session's instructions tell it so; they are taken out again when
+the agent is closed. One that an agent starts is in that agent's project. Where you start it yourself,
+name its project, with `--project`: its folder isn't here, so Bazhen can't tell by that, and one in no
+project gets messages but sends none.
+
+opencode lends tools to a folder, and a connection there may take one folder for every request. An
+agent whose session is in another folder than that gets messages, and has no tool to answer them
+with. So does the first of two agents that reach one server by two launchers.
+
+A message sent just as the way is lost may have arrived although the agent was told that the
+connection closed, so now and then one comes twice.
+
 ## What it doesn't do
 
-- It takes no messages, tasks or preset (`--as`) from Bazhen yet.
+- It takes no task and no preset (`--as`) from Bazhen yet.
 - Bazhen shows no changes and opens no shell for it, as its folder isn't on this computer.
 - opencode's own terminals don't work on its screen.
 - Bazhen sees only the sessions that are agents here, and of those only what they do.

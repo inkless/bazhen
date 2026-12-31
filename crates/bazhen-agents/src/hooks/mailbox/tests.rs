@@ -506,6 +506,24 @@ fn hands_mail_at_once_to_a_new_waiter_of_a_harness_that_asks_for_no_wait() {
 }
 
 #[test]
+fn hands_an_agent_on_another_computer_its_first_mail_only_once_it_was_told_how_to_answer() {
+    let f = taking(long());
+    let place = bazhen_lent::Place {
+        session: "ses_session-1".to_owned(),
+        at: ([127, 0, 0, 1], 1).into(),
+        folder: "/work".to_owned(),
+    };
+    f.shared.lent.put(&f.agent, Some(place.clone()));
+    let held = f.hold(&json!({ "session_id": "ses_session-1" }));
+    f.send("hello");
+    f.sleep(Duration::from_secs(1));
+    assert!(!held.is_finished(), "it was handed over too soon");
+    f.shared.lent.told(&f.agent, &place);
+    let (offered, _) = woken(&f, held, Instant::now()).unwrap();
+    assert_eq!(offered, 1);
+}
+
+#[test]
 fn requeues_mail_its_hook_never_wrote_and_offers_it_again_as_a_possible_redelivery() {
     let f = fixture(Deadlines {
         ack: SHORT,

@@ -49,6 +49,10 @@ struct Held {
     version: Option<&'static str>,
     links: Vec<TcpStream>,
     away: bool,
+    /// What the sessions were prompted with.
+    prompts: Vec<Value>,
+    /// Whether the way there is cut over the next prompt, before it is read.
+    loses_prompt: bool,
     /// Requests whose path holds this are answered with 500.
     breaks: Option<&'static str>,
     /// Whether each connection is closed after one answer.
@@ -175,6 +179,10 @@ impl Server {
             if path.starts_with("/api/event") {
                 return self.events(stream);
             }
+            if path.ends_with("/prompt") && std::mem::take(&mut self.held().loses_prompt) {
+                self.cut();
+                return Ok(());
+            }
             let (status, said) = self.answer(method, path, &body)?;
             if path == "/api/session/ses_one" {
                 let mut held = self.held();
@@ -272,6 +280,11 @@ impl Server {
                 if more.is_empty() {
                     return ok(json!({ "data": session }));
                 }
+                if (method, more) == ("POST", "prompt") {
+                    held.prompts.push(serde_json::from_slice(body)?);
+                    held.active = vec![id.to_owned()];
+                    return ok(json!({}));
+                }
                 let waits = held.waits.get(rest).cloned();
                 ok(json!({ "data": waits.unwrap_or_else(|| json!([])) }))
             }
@@ -353,7 +366,8 @@ impl Scene {
 
     /// One that goes on with `session`, or makes one in `/work/app`.
     fn plan(&self, session: Option<&str>) -> Join {
-        let [told, there] = ["told", "there"].map(|it| self.0.join(it).display().to_string());
+        let [told, there, mail, waits, left] = ["told", "there", "mail", "waits", "left"]
+            .map(|it| self.0.join(it).display().to_string());
         Join {
             program: self.0.join("opencode").display().to_string(),
             launcher: "devbox".to_owned(),
@@ -365,9 +379,11 @@ impl Scene {
             title: "a title".to_owned(),
             model: None,
             effort: None,
-            // It keeps each report as a line and answers it, but for the wait, which it holds.
+            // It keeps each report as a line and answers it, but for the wait, which it holds until
+            // there is mail. As the real one does, it says the mail before it counts as taken: one
+            // that is let go of can't, and leaves it there.
             hook: Some(format!(
-                "f() {{ if [ \"$1\" = wait ]; then n=0; while [ -e '{there}' ] && [ $n -lt 1200 ]; do n=$((n+1)); sleep 0.05; done; else echo \"$1 $(cat)\" >>'{told}'; echo ok; fi; }}; f"
+                "f() {{ if [ \"$1\" = wait ]; then echo wait >>'{waits}'; n=0; while [ -e '{there}' ] && [ ! -e '{mail}' ] && [ $n -lt 1200 ]; do n=$((n+1)); sleep 0.05; done; if [ -e '{mail}' ]; then if cat '{mail}'; then mv '{mail}' '{mail}.'$$; else echo left >>'{left}'; fi; fi; else echo \"$1 $(cat)\" >>'{told}'; echo ok; fi; }}; f"
             )),
         }
     }
@@ -1167,6 +1183,92 @@ fn tells_only_what_its_own_session_and_those_it_started_do() -> Res<()> {
     events.sort_unstable();
     events.dedup();
     assert_eq!(events, ["SessionStart", "State"]);
+    Ok(())
+}
+
+/// The mail `ids`, as the daemon hands it over.
+fn mail(ids: &[&str]) -> Vec<Value> {
+    let prompt = |id: &&str| json!({ "id": id, "text": "words", "delivery": "steer" });
+    ids.iter().map(prompt).collect()
+}
+
+#[test]
+fn tells_where_its_server_is_and_gives_it_the_mail_and_says_that_it_has_it() -> Res<()> {
+    let (scene, server) = (Scene::new("mail")?, Server::start()?);
+    server.holds("ses_one", None);
+    scene.leads_to(&server, None)?;
+    let _screen = scene.open(scene.plan(Some("ses_one")))?;
+    let at = json!(server.at.to_string());
+    wait_for("address told", || scene.last()["at"] == at)?;
+    assert_eq!(scene.last()["folder"], json!("/work/app"));
+    let sent = mail(&["msg_one", "msg_two"]);
+    scene.write("mail", &json!(sent).to_string())?;
+    let ids = json!(["msg_one", "msg_two"]);
+    let told = || {
+        let states = scene.states().into_iter();
+        states.filter(|state| state["messages"] == ids).collect()
+    };
+    wait_for("mail told", || !Vec::is_empty(&told()))?;
+    assert_eq!(server.held().prompts, sent);
+    let told: Vec<Value> = told();
+    assert_eq!(told.len(), 1);
+    assert_eq!(told[0]["active"], json!(["ses_one"]));
+    Ok(())
+}
+
+#[test]
+fn takes_no_mail_while_its_server_is_away_and_takes_it_once_it_is_back() -> Res<()> {
+    let (scene, server) = (Scene::new("held")?, Server::start()?);
+    server.holds("ses_one", None);
+    scene.leads_to(&server, None)?;
+    let _screen = scene.open(scene.plan(Some("ses_one")))?;
+    wait_for("wait for mail", || !scene.read("waits").is_empty())?;
+    let asked = scene.read("asked");
+    server.cut();
+    scene.is_away("")?;
+    assert_eq!(scene.last().get("at"), None);
+    // The wait held before is let go of before the way is looked for.
+    wait_for("look for the way", || scene.read("asked") != asked)?;
+    scene.write("mail", &json!(mail(&["msg_one"])).to_string())?;
+    let is_taken = || !scene.0.join("mail").exists();
+    wait_for("end of that wait", || {
+        is_taken() || !scene.read("left").is_empty()
+    })?;
+    // Time for another wait to begin, which none does.
+    thread::sleep(Duration::from_secs(3));
+    assert!(!is_taken(), "it was taken");
+    server.back();
+    wait_for("mail told", || {
+        let mut states = scene.states().into_iter();
+        states.any(|state| state["messages"] == json!(["msg_one"]))
+    })?;
+    assert_eq!(server.held().prompts, mail(&["msg_one"]));
+    Ok(())
+}
+
+#[test]
+fn gives_mail_again_that_the_way_was_lost_over() -> Res<()> {
+    let (scene, server) = (Scene::new("lost-mail")?, Server::start()?);
+    server.holds("ses_one", None);
+    scene.leads_to(&server, None)?;
+    let _screen = scene.open(scene.plan(Some("ses_one")))?;
+    wait_for("wait for mail", || !scene.read("waits").is_empty())?;
+    let waits = scene.read("waits");
+    server.held().loses_prompt = true;
+    scene.write("mail", &json!(mail(&["msg_one"])).to_string())?;
+    wait_for("way lost", || server.held().away)?;
+    scene.is_away("")?;
+    server.back();
+    // What was taken is told before more is waited for.
+    wait_for("next wait for mail", || scene.read("waits") != waits)?;
+    let told = scene.states().into_iter();
+    let told = told.filter(|state| state["messages"] == json!(["msg_one"]));
+    assert!(
+        told.count() > 0,
+        "it wasn't given again: {:?}",
+        server.held().prompts
+    );
+    assert_eq!(server.held().prompts, mail(&["msg_one"]));
     Ok(())
 }
 

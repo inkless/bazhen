@@ -1,6 +1,8 @@
 //! Agents on the sessions of another computer's opencode: its server is a second real one, on a
 //! home and a model of its own, which only the way a launcher's command names leads to.
 
+mod lent;
+
 use std::fs;
 use std::path::PathBuf;
 
@@ -42,30 +44,39 @@ struct There {
     here: FakeChat,
 }
 
+/// What the launcher's command says: that `way` leads to the computer `on`.
+fn says(way: &Way, on: &str) -> String {
+    json!({ "url": format!("http://{}", way.at), "box": on }).to_string()
+}
+
+/// Another computer's opencode, which has the models `fake/one`, its own, and `fake/two`, the
+/// launcher's, and `more` in its settings.
+fn far(name: &str, more: Value) -> Res<Far> {
+    let dir = std::env::temp_dir().join(format!("bz-far-{name}-{}", std::process::id()));
+    fs::create_dir_all(dir.join(".config/opencode"))?;
+    fs::create_dir_all(dir.join("project"))?;
+    let model = FakeChat::start()?;
+    let mut settings = with(model.opencode_settings(), more);
+    let models = settings.pointer_mut("/provider/fake/models");
+    let models = models.and_then(Value::as_object_mut).ok_or("no models")?;
+    let one = models.get("one").cloned().ok_or("no model")?;
+    models.insert("two".to_owned(), with(one, json!({ "name": "Two" })));
+    fs::write(
+        dir.join(".config/opencode/opencode.json"),
+        settings.to_string(),
+    )?;
+    Far::start(OPENCODE, dir, model)
+}
+
 impl There {
-    /// The other computer's opencode has the models `fake/one`, its own, and `fake/two`, the
-    /// launcher's, and `more` in its settings.
+    /// `more` is in the other computer's settings.
     fn new(name: &str, more: Value) -> Res<Self> {
-        let dir = std::env::temp_dir().join(format!("bz-far-{name}-{}", std::process::id()));
-        fs::create_dir_all(dir.join(".config/opencode"))?;
-        fs::create_dir_all(dir.join("project"))?;
-        let model = FakeChat::start()?;
-        let mut settings = with(model.opencode_settings(), more);
-        let models = settings.pointer_mut("/provider/fake/models");
-        let models = models.and_then(Value::as_object_mut).ok_or("no models")?;
-        let one = models.get("one").cloned().ok_or("no model")?;
-        models.insert("two".to_owned(), with(one, json!({ "name": "Two" })));
-        fs::write(
-            dir.join(".config/opencode/opencode.json"),
-            settings.to_string(),
-        )?;
-        let far = Far::start(OPENCODE, dir, model)?;
+        let far = far(name, more)?;
         let way = Way::to(&far)?;
         let here = FakeChat::start()?;
         let mut daemon = unstarted(&here)?;
         let found = daemon.home.join("found");
-        let says = json!({ "url": format!("http://{}", way.at), "box": "one" });
-        fs::write(&found, says.to_string())?;
+        fs::write(&found, says(&way, "one"))?;
         daemon.write_config(&format!(
             "[launchers.devbox]\ntool = \"opencode\"\nlook = [\"cat\", {:?}]\n\
              connect = [\"mv\", {:?}, {:?}]\nremote = true\nmodel = \"fake/two\"\n",
@@ -489,12 +500,12 @@ fn is_all_done_by_command_by_an_agent_in_auto_and_by_no_other() {
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn takes_no_task_and_no_message_and_leaves_nothing_of_them() {
+fn takes_no_task_and_leaves_nothing_of_it() {
     bazhen_test_signal::require_sandbox().unwrap();
     let there = There::new("plain", json!({})).unwrap();
     let run = || -> Res<_> {
         there.far.makes("ses_a")?;
-        let launched = there.goes_on("ses_a")?;
+        there.goes_on("ses_a")?;
         let create = ["tasks", "create", "--title", "t", "--brief", "b"];
         let through: [&[&str]; 3] = [
             &["--launch", "devbox"],
@@ -505,26 +516,14 @@ fn takes_no_task_and_no_message_and_leaves_nothing_of_them() {
             .iter()
             .map(|through| there.daemon.bazhen(&[&create[..], through].concat()))
             .collect::<Res<_>>()?;
-        let words = [
-            "agents",
-            "send",
-            launched.agent_id.as_str(),
-            "the words sent",
-        ];
-        let sent = there.daemon.bazhen(&words)?;
         let state = there.daemon.state()?;
-        Ok((task, sent, state.tasks.len(), state.agents.len()))
+        Ok((task, state.tasks.len(), state.agents.len()))
     };
-    let (task, sent, tasks, agents) = shown(&there.daemon, run()).unwrap();
+    let (task, tasks, agents) = shown(&there.daemon, run()).unwrap();
     assert!(
         task.iter()
             .all(|one| one.code != Some(0) && one.stderr.contains("can't be given a task")),
         "{task:?}"
-    );
-    assert_ne!(sent.code, Some(0), "{sent:?}");
-    assert!(
-        sent.stderr.contains("works on another computer"),
-        "{sent:?}"
     );
     assert_eq!((tasks, agents), (0, 1));
 }

@@ -828,6 +828,33 @@ pub(crate) fn count_spent(
     }
 }
 
+/// Has `agent`, on `session`, be lent its tools by the server it was `seen` at, or by none. What was
+/// said as it ended comes after its end was taken in, so its state is read once this is.
+async fn seen_at(
+    shared: &AgentsShared,
+    agent: &AgentId,
+    session: Option<&str>,
+    seen: Option<(std::net::SocketAddr, String)>,
+) -> Result<(), String> {
+    let place = seen
+        .zip(session)
+        .map(|((at, folder), session)| bazhen_lent::Place {
+            session: session.to_owned(),
+            at,
+            folder,
+        });
+    let is_there = place.is_some();
+    shared.lent.put(agent, place);
+    if is_there {
+        let binding = binding_of(&shared.store, agent).await?;
+        let state = binding.as_ref().map(|binding| binding.state.as_str());
+        if !matches!(state, Some("starting" | "running" | "unknown")) {
+            shared.lent.ended(agent);
+        }
+    }
+    Ok(())
+}
+
 /// Takes in that a hook on `session` said how many tokens `agent`'s context holds, and of what
 /// window of its model's, and reminds the agent when that calls for it.
 async fn filled_by(shared: &AgentsShared, agent: &AgentId, session: Option<&str>, fact: &Observed) {
@@ -1114,23 +1141,18 @@ impl Hooks {
                 }
                 Observed::PromptStarted { .. }
                 | Observed::TurnEnded { .. }
+                | Observed::TurnFailed { .. }
                 | Observed::MailTaken { .. } => {
                     self.mail_read(shared, agent, &keyed.fact).await?;
+                    continue;
+                }
+                Observed::SeenAt(seen) => {
+                    seen_at(shared, agent, session, seen.clone()).await?;
                     continue;
                 }
                 Observed::TurnStarted => {
                     let agent = agent.clone();
                     write(&shared.store, move |w| w.turn_started(&agent)).await?;
-                    continue;
-                }
-                Observed::TurnFailed { prompt_id, error } => {
-                    let prompt = prompt_id.as_deref();
-                    self.mailbox.turn_ended(shared, agent, prompt, true).await?;
-                    let (agent, error) = (agent.clone(), error.clone());
-                    write(&shared.store, move |w| {
-                        w.turn_failed(&agent, error.as_deref())
-                    })
-                    .await?;
                     continue;
                 }
                 Observed::MessageObserved { use_id, sent } => {
@@ -1213,6 +1235,16 @@ impl Hooks {
             Observed::TurnEnded { prompt_id } => {
                 let prompt = prompt_id.as_deref();
                 mailbox.turn_ended(shared, agent, prompt, false).await
+            }
+            Observed::TurnFailed { prompt_id, error } => {
+                let prompt = prompt_id.as_deref();
+                mailbox.turn_ended(shared, agent, prompt, true).await?;
+                let (agent, error) = (agent.clone(), error.clone());
+                write(&shared.store, move |w| {
+                    w.turn_failed(&agent, error.as_deref())
+                })
+                .await
+                .map(drop)
             }
             Observed::MailTaken { message_id } => mailbox.taken(shared, agent, message_id).await,
             _ => Ok(()),

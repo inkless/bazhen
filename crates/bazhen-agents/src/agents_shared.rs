@@ -32,6 +32,8 @@ pub struct AgentsShared {
     /// What a harness that takes mail by push is handed it through; with none, its mail stays
     /// queued. No harness this daemon serves takes mail by push yet.
     pub push: Option<crate::mail::PushTo>,
+    /// Where the agents on another computer's servers are, which are lent tools there.
+    pub lent: bazhen_lent::Lent,
 }
 
 impl AgentsShared {
@@ -48,6 +50,7 @@ impl AgentsShared {
             on_items: crate::promised::OnItems::default(),
             own: None,
             push: None,
+            lent: bazhen_lent::Lent::default(),
         }
     }
 }

@@ -141,8 +141,6 @@ pub enum Sending {
         agent: String,
         state: String,
     },
-    /// It works on another computer, where Bazhen hands it nothing yet.
-    Remote(AgentId),
     ToSelf,
     /// The human wrote to an agent on another computer.
     HumanAway,
@@ -173,11 +171,6 @@ impl std::fmt::Display for Sending {
             }
             Self::Unnamed(reference) => write!(f, "no agent {reference} by that name"),
             Self::Gone { agent, state } => write!(f, "agent {agent} is {state} and takes no mail"),
-            Self::Remote(agent) => write!(
-                f,
-                "agent {agent} works on another computer, where it takes no messages or tasks from \
-                 Bazhen yet: write to it on its own screen"
-            ),
             Self::ToSelf => f.write_str("you can't send to yourself"),
             Self::TooLong(length) => write!(
                 f,
@@ -688,9 +681,6 @@ pub fn queue_written(
     let delivery = harness.capabilities().delivery;
     if delivery == Delivery::None {
         return Err(takes_none());
-    }
-    if binding.elsewhere {
-        return Err(Sending::Remote(agent.clone()));
     }
     if GONE.contains(&binding.state.as_str()) {
         return Err(Sending::Gone {
@@ -1351,7 +1341,7 @@ pub fn refusal(err: &Sending) -> Response {
         Sending::Unnamed(_) | Sending::Elsewhere(_) | Sending::NoAgent(_) | Sending::NotAway(_) => {
             (StatusCode::NOT_FOUND, ErrorCode::NotFound)
         }
-        Sending::Gone { .. } | Sending::Remote(_) | Sending::Once(OnceError::Conflict(_)) => {
+        Sending::Gone { .. } | Sending::Once(OnceError::Conflict(_)) => {
             (StatusCode::CONFLICT, ErrorCode::Conflict)
         }
         Sending::ToSelf | Sending::HumanAway => (StatusCode::FORBIDDEN, ErrorCode::Forbidden),

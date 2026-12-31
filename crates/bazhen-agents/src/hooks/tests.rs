@@ -287,6 +287,20 @@ fn answers_a_report_at_once_with_all_its_harness_says_to_it() {
 }
 
 #[test]
+fn lends_nothing_to_an_agent_whose_last_report_comes_after_its_end() {
+    let f = fixture();
+    let seen = ("127.0.0.1:1".parse().unwrap(), "/work".to_owned());
+    let reported = |state: &'static str| {
+        f.set_state(state);
+        let told = seen_at(&f.shared, &f.agent, Some("ses_a"), Some(seen.clone()));
+        runtime().block_on(told).unwrap();
+        f.shared.lent.waits(&f.agent).is_some()
+    };
+    let lent = ["running", "exited", "starting", "closed"].map(reported);
+    assert_eq!(lent, [true, false, true, false]);
+}
+
+#[test]
 fn records_what_the_agents_own_session_says_it_is_doing_and_not_another_sessions() {
     let f = fixture();
     let stop = |session: &str| json!({ "hook_event_name": "Stop", "session_id": session });

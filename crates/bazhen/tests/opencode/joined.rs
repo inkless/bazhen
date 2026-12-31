@@ -5,8 +5,10 @@
 
 use std::fs;
 use std::io::Write as _;
+use std::net::TcpStream;
 use std::path::PathBuf;
 use std::process::Command;
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -584,4 +586,98 @@ fn starter(mark: &str) -> Res<u32> {
         [one] => Ok(*one),
         others => Err(format!("{others:?}").into()),
     }
+}
+
+/// A client that lends the sessions of a folder the tool `send`, as Bazhen's daemon does, and
+/// answers each call with its own name.
+struct Lends {
+    /// The session each call was from, as opencode names it.
+    calls: Arc<Mutex<Vec<Option<String>>>>,
+}
+
+impl Lends {
+    fn open(far: &Far, way: &Way, name: &'static str) -> Res<Self> {
+        let folder = far.dir.join("project").display().to_string();
+        let path = bazhen_opencode::lending_path("bazhen", &folder);
+        let (mut socket, _) = tungstenite::client(
+            format!("ws://{}{path}", way.at),
+            TcpStream::connect(way.at)?,
+        )?;
+        let lends = Self {
+            calls: Arc::default(),
+        };
+        let calls = Arc::clone(&lends.calls);
+        let (listed, was_listed) = mpsc::channel();
+        thread::spawn(move || {
+            while let Ok(message) = socket.read() {
+                let text = message.into_text().unwrap_or_default();
+                let asked = serde_json::from_str::<Value>(&text).unwrap_or_default();
+                let at = |path: &str| asked.pointer(path).cloned().unwrap_or_default();
+                let method = at("/method");
+                let result = match method.as_str() {
+                    Some("initialize") => json!({
+                        "protocolVersion": at("/params/protocolVersion"),
+                        "capabilities": { "tools": {} },
+                        "serverInfo": { "name": "bazhen", "version": "1" },
+                    }),
+                    Some("tools/list") => json!({ "tools": [{
+                        "name": "send",
+                        "inputSchema": { "type": "object" },
+                        "_meta": { "ui": { "visibility": ["model"] } },
+                    }] }),
+                    Some("tools/call") => {
+                        let from = at("/params/_meta/ai.opencode~1sessionID");
+                        let mut calls = calls.lock().unwrap_or_else(PoisonError::into_inner);
+                        calls.push(from.as_str().map(str::to_owned));
+                        json!({ "content": [{ "type": "text", "text": name }] })
+                    }
+                    _ => continue,
+                };
+                let answer = json!({ "jsonrpc": "2.0", "id": at("/id"), "result": result });
+                if socket.send(answer.to_string().into()).is_err() {
+                    return;
+                }
+                if method == "tools/list" {
+                    let _ = listed.send(());
+                }
+            }
+        });
+        was_listed.recv_timeout(UP)?;
+        // They can be called a tenth of a second later.
+        thread::sleep(Duration::from_millis(500));
+        Ok(lends)
+    }
+
+    fn calls(&self) -> Vec<Option<String>> {
+        let calls = self.calls.lock();
+        calls.unwrap_or_else(PoisonError::into_inner).clone()
+    }
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_server_names_the_session_of_each_call_and_gives_it_to_the_newest_who_lends_the_tool() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let far = server_of("lent-far").unwrap();
+    let way = Way::to(&far).unwrap();
+    let calls = |id: &str, words: &str| {
+        let code = format!("return \"{words} by \" + await tools.bazhen.send({{}})");
+        let asks = json!({ "text": format!("[[fake:execute:{code}]]"), "delivery": "steer" });
+        far.call("POST", &format!("/api/session/{id}/prompt"), &asks)
+            .unwrap();
+    };
+    for id in ["ses_a", "ses_b"] {
+        far.makes(id).unwrap();
+    }
+    let first = Lends::open(&far, &way, "the first").unwrap();
+    calls("ses_a", "one");
+    assert!(within(UP, || asked(&far, &["one by the first"])));
+    let second = Lends::open(&far, &way, "the second").unwrap();
+    calls("ses_a", "two");
+    assert!(within(UP, || asked(&far, &["two by the second"])));
+    calls("ses_b", "three");
+    assert!(within(UP, || asked(&far, &["three by the second"])));
+    let from = |ids: &[&str]| -> Vec<_> { ids.iter().map(|id| Some((*id).to_owned())).collect() };
+    assert_eq!(first.calls(), from(&["ses_a"]));
+    assert_eq!(second.calls(), from(&["ses_a", "ses_b"]));
 }

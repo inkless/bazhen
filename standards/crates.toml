@@ -232,6 +232,9 @@ bazhen-folders = """\
 bazhen-host-guard = """\
   the daemon's signal chokepoint: its bounded runs wait on a child under tokio, as only the daemon \
   does"""
+bazhen-lent = """\
+  the tools lent to agents on another computer's server: a WebSocket to it under tokio, which only \
+  the daemon holds"""
 bazhen-plugins = """\
   the plugins a person confirmed: they are kept in the store and run under tokio, through the host \
   guard's bounded runs, as only the daemon does; axum comes with bazhen-answers, whose refusal of a \
@@ -268,6 +271,7 @@ bazhen-work = """\
 # harness is added there alone. A new crate is blind until it is listed here.
 [HARNESS_CRATES]
 bazhen-harness = "the adapters: where each harness is named and read"
+bazhen-lent = "the tools lent over an opencode server's own socket, which no other harness has"
 bazhen-opencode = "an adapter's program: what runs in an opencode agent's terminal"
 bazhen-peer = "caller identity's process-tree marks, a Codex app-server among them: a security edge"
 bazhen-protocol = "the wire, which names each harness and its vocabulary"
@@ -498,6 +502,7 @@ bazhen-core = "the daemon's rules over sessions, with no I/O"
 bazhen-access = "the connections to the daemon, and whether they may be made: callers' processes, paired devices, passes and tokens"
 bazhen-answers = "how a request is answered that is refused or fails, and what a route reads of one before it answers"
 bazhen-channel = "the daemon's connection to a harness's own server, whatever is said over it"
+bazhen-lent = "the tools the daemon lends to agents on another computer's server, over a socket it opens there"
 bazhen-config = "what the person has set, and what of it is in force: the daemon's settings"
 bazhen-terminals = "the daemon's terminals and shells: the holder each runs on, its live views and the budget they share"
 bazhen-secret = "how the daemon makes a token, what it keeps of one and how it compares two"
@@ -612,6 +617,7 @@ bazhen-agents.deps = [
   "bazhen-harness",
   "bazhen-host-guard",
   "bazhen-json",
+  "bazhen-lent",
   "bazhen-peer",
   "bazhen-protocol",
   "bazhen-secret",
@@ -649,6 +655,9 @@ bazhen-answers.never = "a caller, a route or a database: it says how a request i
 bazhen-channel.deps = ["bazhen-config", "bazhen-harness", "bazhen-json", "bazhen-protocol", "tokio"]
 bazhen-channel.taken_by = ["bazhen-agents", "bazhen-daemon"]
 bazhen-channel.never = "an agent, a task or a terminal: it carries what an adapter says to its harness's server and back, not whose it is or what it means"
+bazhen-lent.deps = ["bazhen-json", "bazhen-opencode", "bazhen-protocol", "tokio"]
+bazhen-lent.taken_by = ["bazhen-agents", "bazhen-daemon"]
+bazhen-lent.never = "a route, a database, a task or an agent's life: it finds which agent's session a call is from and hands it on, not what the agent may do or what a tool does"
 bazhen-terminals.deps = [
   "bazhen-client",
   "bazhen-config",

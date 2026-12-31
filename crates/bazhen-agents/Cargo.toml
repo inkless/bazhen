@@ -23,6 +23,7 @@ bazhen-folders = { workspace = true }
 bazhen-harness = { workspace = true }
 bazhen-host-guard = { workspace = true, features = ["holders"] }
 bazhen-json = { workspace = true }
+bazhen-lent = { workspace = true }
 bazhen-peer = { workspace = true }
 bazhen-protocol = { workspace = true }
 bazhen-secret = { workspace = true }

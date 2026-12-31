@@ -93,7 +93,7 @@ workspace crate it takes, and each of `HEAVY_CRATES`, with the line it never cro
 holds the manifest to exactly that, so code that needs more goes in a crate above it. An entry may
 also name, in `taken_by`, the only crates that take it, their tests aside: `bazhen-away` and
 `bazhen-plugins` are the daemon's alone; `bazhen-agents` the daemon's and `bazhen-away`'s;
-`bazhen-access` theirs and `bazhen-agents`'; `bazhen-channel`, `bazhen-folders` and
+`bazhen-access` theirs and `bazhen-agents`'; `bazhen-channel`, `bazhen-folders`, `bazhen-lent` and
 `bazhen-terminals` the daemon's and `bazhen-agents`'; and `bazhen-config`, which holds the person's
 environment, theirs and the daemon's program's alone. What only one of the crates that take another
 may name of it, `NAMED_BY_ONE` lists: who may make a caller, which is the daemon alone. Another crate
@@ -174,7 +174,9 @@ The crates this gives, by what builds them:
   whose errors a route answers with as they are. It knows no caller, no route and no database. `bazhen-secret`, how the daemon makes a token, what it keeps of
   one and how it compares two, for each crate of the daemon's that keeps or compares one.
   `bazhen-channel`, the connection to a harness's own server, for a harness that runs one. It knows no
-  agent, no task and no terminal. `bazhen-terminals`, the terminals and shells: the holder each runs
+  agent, no task and no terminal. `bazhen-lent`, the tools lent to agents whose session is on another
+  computer's opencode server, over a socket the daemon opens there: it finds whose session a call is
+  from, and knows no route, no database and no task. `bazhen-terminals`, the terminals and shells: the holder each runs
   on, its live views, and the budget they share. It knows no route, no caller and no agent's life.
   `bazhen-folders`, the folder whose files the daemon serves: what is in it, listed and read, and the
   part of it each project's agents may use. It knows no route, no caller, no database and no agent's

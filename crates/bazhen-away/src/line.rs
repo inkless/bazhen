@@ -846,6 +846,10 @@ fn take(
     let Some(to) = to.and_then(|to| bazhen_protocol::ids::AgentId::parse(&to)) else {
         return refused("no_agent");
     };
+    // It could not answer: what it is lent writes to no other computer.
+    if w.reads().works_elsewhere(to.as_str())? {
+        return refused("no_mail");
+    }
     let text = wording.word(&PeerMail {
         from: &message.from.id,
         name: message.from.name.as_ref().map_or("", AgentName::as_str),
@@ -866,7 +870,7 @@ fn take(
     let queued = match queue_written(w, agents.harnesses(), &to, mail, fresh) {
         Ok(queued) => queued,
         Err(Sending::Gone { .. }) => return refused("agent_gone"),
-        Err(Sending::NoAgent(_) | Sending::Remote(_)) => return refused("no_mail"),
+        Err(Sending::NoAgent(_)) => return refused("no_mail"),
         Err(err) => return Err(err),
     };
     w.away_took(computer, id, &queued.message_id, message.heard.as_ref())?;

@@ -154,12 +154,16 @@ fn takes_the_state_of_one_elsewhere_on_no_session_yet_for_its_start_and_of_no_ot
     let started = Observed::SessionStarted { compacted: false };
     let idle = || Observed::Activity(HarnessActivity::of(ActivityValue::Idle));
     let nothing = || Observed::AskedOnScreen(Vec::new());
+    let nowhere = || Observed::SeenAt(None);
     assert_eq!(
         of_state(None, true),
-        [ready, started, idle(), nothing()],
+        [ready, started, idle(), nothing(), nowhere()],
         "its start was lost"
     );
-    assert_eq!(of_state(Some("ses_one"), true), [idle(), nothing()]);
+    assert_eq!(
+        of_state(Some("ses_one"), true),
+        [idle(), nothing(), nowhere()]
+    );
     assert_eq!(of_state(None, false), [idle()]);
 }
 

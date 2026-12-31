@@ -6,6 +6,7 @@
 //!   gets a text reply.
 //! - `[[fake:background:<command>]]`: the same, with the command left running in the background.
 //! - `[[fake:execute:<code>]]`: the same, of its `execute` tool running the JavaScript `<code>`.
+//! - `[[fake:subagent:<code>]]`: the same, of a subagent, which runs `<code>` in its `execute` tool.
 //! - `[[fake:slow:<ms>]]`: the reply, sent `<ms>` milliseconds late.
 //! - opencode's own request for a summary, as it compacts a conversation: `SUMMARY`.
 //! - Anything else: a short text reply.
@@ -119,6 +120,15 @@ fn reply_to(path: &str, body: &[u8], requests: &Mutex<Vec<String>>) -> Reply {
         .copied()
         .zip(offered(&["execute"]))
         .map(|(code, tool)| call(tool, &json!({ "code": code })));
+    let subagent = markers(&user, "subagent")
+        .last()
+        .copied()
+        .zip(offered(&["subagent"]))
+        .map(|(code, tool)| {
+            let prompt = format!("[[fake:execute:{code}]]");
+            let asked = json!({ "agent": "general", "description": "below", "prompt": prompt });
+            call(tool, &asked)
+        });
     let question = markers(&user, "question")
         .last()
         .copied()
@@ -129,7 +139,7 @@ fn reply_to(path: &str, body: &[u8], requests: &Mutex<Vec<String>>) -> Reply {
             let asked = json!({ "question": asks, "header": "Asked", "options": options });
             call(tool, &json!({ "questions": [asked] }))
         });
-    let (delta, finish) = match shell.or(execute).or(question) {
+    let (delta, finish) = match shell.or(execute).or(subagent).or(question) {
         Some(call) if is_asked => (call, "tool_calls"),
         Some(_) => (says("done"), "stop"),
         _ if user.starts_with(SUMMARIZE) => (says(SUMMARY), "stop"),
@@ -236,6 +246,9 @@ mod tests {
         let user = |text: &str| json!([{ "role": "user", "content": text }]);
         let called = asked(&user("[[fake:execute:1 + 1]]"), &tools);
         assert!(called.contains(r#"\"code\":\"1 + 1\""#), "{called}");
+        let tools = json!([{ "type": "function", "function": { "name": "subagent" } }]);
+        let begun = asked(&user("[[fake:subagent:1 + 1]]"), &tools);
+        assert!(begun.contains("[[fake:execute:1 + 1]]"), "{begun}");
         let summed = asked(&user(&format!("{SUMMARIZE} into")), &tools);
         assert!(summed.contains("a summary by the fake"), "{summed}");
     }

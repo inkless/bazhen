@@ -9,6 +9,7 @@
 //! It is a crate of its own so the program that runs it for each agent builds no async runtime or
 //! HTTP stack, and so its reading of what opencode answers can be fuzzed.
 
+mod afar;
 mod answers;
 mod api;
 mod children;
@@ -36,10 +37,11 @@ use std::io;
 use std::process::{Command, ExitStatus};
 use std::sync::Arc;
 
+pub use afar::{has, instruct, lending_path, started_by, takes_folder, uninstruct};
 pub use answers::TAKES_ANSWERS;
 pub use api::{ApiError, answer};
 pub use door::{CHANGES, Folders, goes_straight, makes_terminal, passed_on};
-pub use events::session_in;
+pub use events::{is_id, session_in};
 pub use find::{Found, connect, found_in};
 pub use joined::{Join, JoinError, join};
 pub use look::{Ask, Looked, REACHED, Seen, look, why_not};

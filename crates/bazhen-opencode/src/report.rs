@@ -1,6 +1,7 @@
 //! What the starter tells the daemon, through the hook client, as the agent's own terminal.
 
 use std::io::{self, ErrorKind, Read as _, Write as _};
+use std::net::Shutdown;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::process::{Command, Stdio};
@@ -87,6 +88,9 @@ pub(crate) fn opened(hook: Hook, session: &str) {
 /// How long to wait before telling a state again that wasn't answered: twice as long each time.
 const AGAIN: [Duration; 2] = [Duration::from_secs(1), Duration::from_secs(8)];
 
+/// How often it is looked whether a server elsewhere is there again.
+const LOOK: Duration = Duration::from_millis(200);
+
 /// Tells the daemon the agent's latest state until it is answered.
 pub(crate) struct Teller {
     hook: Hook,
@@ -100,6 +104,8 @@ pub(crate) struct Teller {
     /// The messages opencode took that the daemon wasn't told of yet. Held while a state is told,
     /// so an older one never lands after a newer one.
     took: Mutex<Vec<String>>,
+    /// Of a server elsewhere: this end of the request that is held open for mail.
+    waiting: Mutex<Option<UnixStream>>,
 }
 
 impl Teller {
@@ -111,6 +117,7 @@ impl Teller {
             asks,
             reading: Mutex::new(()),
             took: Mutex::new(Vec::new()),
+            waiting: Mutex::new(None),
         }
     }
 
@@ -139,6 +146,16 @@ impl Teller {
         let changed = *latest != state;
         *latest = state;
         changed
+    }
+
+    /// Has what `read` gives be the latest, and says whether it is another than that was. Nothing
+    /// else is read meanwhile.
+    pub(crate) fn put_read(
+        &self,
+        read: impl FnOnce() -> Result<State, ApiError>,
+    ) -> Result<bool, ApiError> {
+        let _reading = self.reading.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok(self.put(read()?))
     }
 
     /// Sets which sessions lack the agent's mode and instructions.
@@ -172,16 +189,49 @@ impl Teller {
         }
     }
 
-    /// Holds one request open to the daemon for as long as this program runs, for an agent that
-    /// takes no messages: when it ends the daemon may have started anew, and is told the state again.
-    pub(crate) fn hold_for_nothing(&self) {
+    /// Lets go of the request that is held open for mail, so what comes now stays the daemon's.
+    pub(crate) fn let_go(&self) {
+        let waiting = self.waiting.lock();
+        if let Some(end) = waiting.unwrap_or_else(PoisonError::into_inner).take() {
+            // One that its other end closed is as good as let go of.
+            let _ = end.shutdown(Shutdown::Both);
+        }
+    }
+
+    fn is_there(&self) -> bool {
+        self.latest().there.is_some()
+    }
+
+    /// As [`Self::hold`], for an agent on a server elsewhere: only while that is there, as mail
+    /// handed over with no way to it would count as lost. `take` gives opencode what was handed over
+    /// and has the state read anew, and answers the ids of what opencode has.
+    pub(crate) fn hold_while_there(&self, take: &mut dyn FnMut(&[u8]) -> Vec<String>) {
         loop {
-            let said = json!({ "session_id": self.latest().session }).to_string();
-            // A message it is handed all the same stays the daemon's, which isn't told that it was
-            // taken.
-            let _ = self.hook.tell("wait once", &said);
-            thread::sleep(AGAIN[0]);
+            while !self.is_there() {
+                thread::sleep(LOOK);
+            }
+            // The daemon is to know where the server is before it hands anything over.
             self.tell();
+            let Ok((ours, theirs)) = children::pair() else {
+                thread::sleep(AGAIN[0]);
+                continue;
+            };
+            *self.waiting.lock().unwrap_or_else(PoisonError::into_inner) = ours.try_clone().ok();
+            // It may have been lost before there was anything to let go of.
+            if !self.is_there() {
+                self.let_go();
+            }
+            let said = json!({ "session_id": self.latest().session }).to_string();
+            let handed = self.hook.ask("wait once", &said, (ours, theirs));
+            self.let_go();
+            let handed = handed.unwrap_or_default();
+            if handed.is_empty() {
+                thread::sleep(AGAIN[0]);
+                continue;
+            }
+            let took = take(&handed);
+            let mut all = self.took.lock().unwrap_or_else(PoisonError::into_inner);
+            all.extend(took);
         }
     }
 

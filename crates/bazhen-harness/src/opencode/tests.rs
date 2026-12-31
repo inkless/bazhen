@@ -1096,3 +1096,43 @@ fn refuses_what_runs_the_starter_where_it_isnt_there_by_its_path_running_nothing
     }
     assert!(runs.asked.lock().unwrap().is_empty());
 }
+
+#[test]
+fn says_where_the_server_of_an_agent_elsewhere_is_and_takes_no_address_but_a_loopback_one() {
+    let agent = AgentId::parse(AGENT).unwrap();
+    let seen = |more: &Value, elsewhere: bool| {
+        let mut state = json!({ "session_id": "ses_one", "active": [] });
+        let fields = state.as_object_mut().unwrap();
+        fields.extend(more.as_object().unwrap().clone());
+        let payload = state.to_string();
+        let report = Report::Hook {
+            event: "State",
+            payload: payload.as_bytes(),
+        };
+        let context = IngestContext {
+            agent: Some(&agent),
+            elsewhere,
+            ..IngestContext::default()
+        };
+        let facts = harness().ingest(report, &context).observed.into_iter();
+        let seen = facts.filter_map(|keyed| match keyed.fact {
+            Observed::SeenAt(seen) => Some(seen),
+            _ => None,
+        });
+        seen.collect::<Vec<_>>()
+    };
+    let there = json!({ "at": "127.0.0.1:4096", "folder": "/work" });
+    let at = ([127, 0, 0, 1], 4096).into();
+    assert_eq!(seen(&there, true), [Some((at, "/work".to_owned()))]);
+    assert_eq!(seen(&there, false), []);
+    for none in [
+        json!({}),
+        json!({ "away": "gone" }),
+        json!({ "at": "127.0.0.1:4096", "folder": null }),
+        json!({ "at": "127.0.0.1:4096", "folder": "work" }),
+        json!({ "at": "192.0.2.1:4096", "folder": "/work" }),
+        json!({ "at": "devbox:4096", "folder": "/work" }),
+    ] {
+        assert_eq!(seen(&none, true), [None], "{none}");
+    }
+}

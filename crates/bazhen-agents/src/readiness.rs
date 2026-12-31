@@ -386,9 +386,11 @@ impl<S: Source> Follower<S> {
             hooks.releases.closing(&agent);
         } else if ENDED.contains(&kind) {
             hooks.releases.ended(&agent);
+            self.shared.lent.ended(&agent);
             hooks.pushers.starts_no_more(&agent);
         }
         if kind == "agent.closed" {
+            self.shared.lent.ended(&agent);
             hooks.signs.forget(&agent);
             hooks.reports.forget(&agent);
             hooks.pushers.forget(&agent);
