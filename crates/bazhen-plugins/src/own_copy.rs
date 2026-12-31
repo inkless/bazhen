@@ -107,6 +107,8 @@ pub struct Outcome {
     pub problem: Option<String>,
     /// The start of what it printed, as `stderr` is.
     pub stdout: String,
+    /// Whether it printed more than was kept of it, which is no failure by itself.
+    pub cut: bool,
     pub stderr: String,
 }
 
@@ -117,6 +119,7 @@ impl std::fmt::Debug for Outcome {
             .field("exit_code", &self.exit_code)
             .field("problem", &self.problem)
             .field("stdout", &self.stdout.len())
+            .field("cut", &self.cut)
             .field("stderr", &self.stderr.len())
             .finish()
     }
@@ -360,6 +363,7 @@ fn answer(limit: Duration, ran: Result<Ran, bazhen_host_guard::Error>) -> Outcom
                 exit_code: None,
                 problem: Some(format!("{past}, and couldn't be ended: {err}")),
                 stdout: String::new(),
+                cut: false,
                 stderr: String::new(),
             };
         }
@@ -384,6 +388,7 @@ fn answer(limit: Duration, ran: Result<Ran, bazhen_host_guard::Error>) -> Outcom
         exit_code,
         problem,
         stdout,
+        cut: ran.cut,
         stderr,
     }
 }

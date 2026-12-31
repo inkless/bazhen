@@ -30,13 +30,24 @@ impl Folder {
     }
 
     fn read(&self) -> Result<Plugin, String> {
-        plugin_in("p", &self.at("p"), &[], &KNOWN)
+        plugin_in("p", &self.at("p"), &[], &KNOWN, &anywhere)
     }
 
     /// How many files it is read with, or why it isn't.
     fn count(&self) -> Result<usize, String> {
         self.read().map(|plugin| plugin.whole.files.len())
     }
+}
+
+/// Where every page leads, for a test that is of something else.
+pub(crate) fn anywhere(_: &PluginPart, page: &str) -> Result<String, String> {
+    Ok(page.to_owned())
+}
+
+/// Gives the plugin in `folder` the part that makes pages.
+pub(crate) fn also_links(folder: &Path) {
+    let about = format!("{ABOUT_ALERTS}[links]\nrun = \"send.sh\"\n");
+    fs::write(folder.join(ABOUT), about).unwrap();
 }
 
 /// Makes `folder` a plugin of two files.
@@ -148,12 +159,12 @@ fn follows_the_folder_itself_and_says_where_it_leads() {
     let folder = Folder::new("plugin-followed");
     let link = folder.at("link");
     symlink(folder.at("p"), &link).unwrap();
-    let plugin = plugin_in("p", &link, &[], &KNOWN).unwrap();
+    let plugin = plugin_in("p", &link, &[], &KNOWN, &anywhere).unwrap();
     assert_eq!(plugin.whole.folder, link.to_str().unwrap());
     assert_eq!(plugin.whole.leads_to.as_deref(), folder.at("p").to_str());
     fs::remove_dir_all(folder.at("p")).unwrap();
     let gone = format!("there is no folder at {}", link.display());
-    assert_eq!(plugin_in("p", &link, &[], &KNOWN), Err(gone));
+    assert_eq!(plugin_in("p", &link, &[], &KNOWN, &anywhere), Err(gone));
 }
 
 #[test]
@@ -250,9 +261,10 @@ fn runs_only_a_file_of_its_own_that_is_marked_as_a_program_and_starts_with_what_
 fn the_fingerprint_changes_with_each_thing_a_person_confirms() {
     let folder = Folder::new("plugin-fingerprint");
     folder.put("b", b"text");
+    also_links(&folder.at("p"));
     let of = |name: &str, at: &str, pages: &[&str]| {
         let pages: Vec<_> = pages.iter().map(|&page| page.to_owned()).collect();
-        plugin_in(name, &folder.at(at), &pages, &KNOWN)
+        plugin_in(name, &folder.at(at), &pages, &KNOWN, &anywhere)
             .unwrap()
             .fingerprint
     };
@@ -279,6 +291,36 @@ fn the_fingerprint_changes_with_each_thing_a_person_confirms() {
     seen.push(of("p", "link", &[]));
     let different: std::collections::BTreeSet<_> = seen.iter().collect();
     assert_eq!(different.len(), seen.len(), "{seen:#?}");
+}
+
+#[test]
+fn pages_past_the_most_or_without_a_page_part_can_t_be_confirmed() {
+    let folder = Folder::new("plugin-pages");
+    let place = |_: &PluginPart, page: &str| match page {
+        "gone" => Err("no project is called gone".to_owned()),
+        page => Ok(page.to_owned()),
+    };
+    let with = |pages: &[String]| {
+        let read = plugin_in("p", &folder.at("p"), pages, &KNOWN, &place);
+        read.map(|plugin| plugin.whole.pages.len())
+    };
+    let pages = |n: usize| (0..n).map(|n| format!("{n}.html")).collect::<Vec<_>>();
+    let without = with(&pages(1));
+    also_links(&folder.at("p"));
+    assert_eq!(
+        [
+            without,
+            with(&pages(16)),
+            with(&pages(17)),
+            with(&["a".to_owned(), "gone".to_owned()]),
+        ],
+        [
+            Err("config.toml gives it pages, and its plugin.toml has no [links]".to_owned()),
+            Ok(16),
+            Err("config.toml gives it 17 pages, and a plugin makes at most 16".to_owned()),
+            Err("no project is called gone".to_owned()),
+        ]
+    );
 }
 
 /// The digest was worked out apart from this code. One that comes out otherwise would stop every
@@ -349,11 +391,12 @@ fn each_example_for_links_can_be_used_and_holds_two_files() {
         keys: &["every_minutes", "patterns"],
         check: |_| Ok(()),
         both_want: |_, _| false,
+        leads_to: None,
     };
     let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/examples/plugins");
     for name in ["github-links", "jira-links"] {
         let folder = examples.canonicalize().unwrap().join(name);
-        let plugin = plugin_in(name, &folder, &[], &[links]);
+        let plugin = plugin_in(name, &folder, &[], &[links], &anywhere);
         let holds = plugin.map(|plugin| {
             let files: Vec<_> = plugin.whole.files.into_keys().collect();
             (plugin.parts[0].run.clone(), files, plugin.passed_over)

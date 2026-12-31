@@ -14,15 +14,15 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use bazhen_work::{
-    AgentNotesFolder, AnswerPageRequest, AnswerPageResponse, AskedPagesArgs, AskedPagesView,
-    AssignmentsArgs, AssignmentsView, ChangeProjectFolderRequest, ChooseProjectPrefixRequest,
-    CreateProjectRequest, ForgetProjectRequest, LinkTaskRequest, LinksScriptAnswer,
-    MoveProjectRequest, Notebook, NotebookFile, NotebookFolder, NotebookLevel, NotebookOpened,
-    OpenNotebookRequest, OpenNotebookResponse, PageDecisions, PinNotebookRequest,
-    PinNotebookResponse, PrefixArgs, PrefixView, ProjectCommandResponse, ProjectsArgs,
-    ProjectsView, ReopenTaskRequest, ReopenTaskResponse, Search, SetAgentNotesFolderRequest,
-    SetProjectRequest, SetProjectWorktreesRequest, SetTaskRequest, Spending, StartTaskRequest,
-    TaskArgs, TaskList, TaskPage, TasksArgs, TasksView,
+    AgentNotesFolder, AnswerPageRequest, AnswerPageResponse, AskMadePageRequest, AskedPagesArgs,
+    AskedPagesView, AssignmentsArgs, AssignmentsView, ChangeProjectFolderRequest,
+    ChooseProjectPrefixRequest, CreateProjectRequest, ForgetProjectRequest, LinkTaskRequest,
+    LinksScriptAnswer, MadePage, MoveProjectRequest, Notebook, NotebookFile, NotebookFolder,
+    NotebookLevel, NotebookOpened, OpenNotebookRequest, OpenNotebookResponse, PageDecisions,
+    PinNotebookRequest, PinNotebookResponse, PrefixArgs, PrefixView, ProjectCommandResponse,
+    ProjectsArgs, ProjectsView, ReopenTaskRequest, ReopenTaskResponse, Search,
+    SetAgentNotesFolderRequest, SetProjectRequest, SetProjectWorktreesRequest, SetTaskRequest,
+    Spending, StartTaskRequest, TaskArgs, TaskList, TaskPage, TasksArgs, TasksView,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -178,6 +178,14 @@ const MESSAGES: &[Message] = &[
     Message {
         name: "PinNotebookResponse",
         read: read::<PinNotebookResponse>,
+    },
+    Message {
+        name: "MadePage",
+        read: read::<MadePage>,
+    },
+    Message {
+        name: "AskMadePageRequest",
+        read: read::<AskMadePageRequest>,
     },
     Message {
         name: "AgentNotesFolder",

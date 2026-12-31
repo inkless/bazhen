@@ -108,8 +108,23 @@ impl Daemon {
             })
         })?;
         let waits = crate::layer::wait_kinds(&agents.shared.store, layers).map_err(Failed::from)?;
+        let config = agents.config();
+        let root = config.parent().unwrap_or(&config).to_owned();
+        let placing = crate::layer::placing(&agents.shared.store, layers, &root.join("notebook"))
+            .map_err(Failed::from)?;
         let mut made = Self::of(Computer::on(agents, Arc::from(crate::routes::hostname())));
-        made.shared = made.shared.with_layer_waits(waits);
+        let plugins = crate::plugins::Plugins::new(crate::plugins::World {
+            dir: config.join(crate::plugins::FOLDER),
+            parts: crate::layer::plugin_parts(layers).map_err(Failed::from)?,
+            placing: Some(placing),
+            folder: root.join("copies"),
+            home: root,
+            live: made.shared.live.clone(),
+            uid: rustix::process::getuid().as_raw(),
+            env: [("PATH".into(), "/usr/bin:/bin".into())].into(),
+            ..crate::plugins::World::default()
+        });
+        made.shared = made.shared.with_layer_waits(waits).with_plugins(plugins);
         made.shared.told = told;
         Ok(made)
     }
@@ -167,12 +182,53 @@ impl Daemon {
     /// The store wasn't opened with a layer of that name.
     pub fn try_system(&self, layer: &'static str) -> Result<WorkCore, Failed> {
         let owner = self.owner(layer)?;
-        Ok(WorkCore::new(
-            self.shared.store.clone(),
-            owner,
-            layer,
-            self.launcher(),
-        ))
+        Ok(
+            WorkCore::new(self.shared.store.clone(), owner, layer, self.launcher())
+                .with_plugins(Arc::clone(&self.shared.plugins)),
+        )
+    }
+
+    /// Has `config.toml` give each of `plugins`, by name, the pages it makes.
+    pub fn give_pages(&self, plugins: &[(&str, &[&str])]) {
+        let named = plugins.iter().map(|(name, pages)| {
+            let plugin = bazhen_config::config::NamedPlugin {
+                folder: None,
+                pages: pages.iter().map(|&page| page.to_owned()).collect(),
+            };
+            ((*name).to_owned(), Ok(plugin))
+        });
+        let plugins = bazhen_config::config::NamedPlugins {
+            named: named.collect(),
+            ..Default::default()
+        };
+        self.shared.live.replace(crate::in_force::InForce {
+            plugins,
+            ..Default::default()
+        });
+    }
+
+    /// Confirms the plugin `name` from a phone, as it is in its folder now, or stops it where it isn't
+    /// `to_run`.
+    ///
+    /// # Errors
+    ///
+    /// Why it isn't.
+    pub fn try_decide(&self, name: &str, to_run: bool) -> Result<(), Failed> {
+        let (store, plugins, name) = (&self.shared.store, &self.shared.plugins, name.to_owned());
+        self.runtime.block_on(async {
+            let phone = bazhen_store::NewDevice {
+                name: "Phone".to_owned(),
+                public_key: super::a_key(),
+                origin: "https://h".to_owned(),
+            };
+            let paired = store.run(move |store| store.pair_device(&phone)).await??;
+            let phone = paired.device_id;
+            if !to_run {
+                return Ok(plugins.stop(store, name, phone).await?);
+            }
+            let shown = plugins.offer(store, name.clone()).await?.fingerprint;
+            Ok(plugins.confirm(store, name, shown, phone).await?)
+        })
     }
 
     /// The handle the routes of the layer named `layer` are given, which reads the daemon's
@@ -225,6 +281,9 @@ impl Daemon {
         if let Some(agents) = &self.shared.agents {
             launcher.get_or_init(|| Arc::clone(agents));
         }
+        launcher
+            .plugins
+            .get_or_init(|| Arc::clone(&self.shared.plugins));
         launcher
     }
 

@@ -18,6 +18,7 @@ use bazhen_page_marks::{Marked, Marks, Most, Unread, marks};
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::ids::{AgentId, AttentionId};
 use bazhen_protocol::mail::AnswerOption;
+use bazhen_protocol::plugins::PAGE_MAX_BYTES;
 use serde::{Deserialize, Serialize};
 
 use crate::asked_pages::about;
@@ -34,9 +35,6 @@ const MOST: Most = Most {
     decisions: DECISIONS_MAX,
     options: *OPTIONS.end(),
 };
-
-/// The largest page read for its marks.
-const PAGE_MAX_BYTES: u64 = 10 << 20;
 
 /// How long one page may take to be read.
 const READ_WITHIN: Duration = Duration::from_secs(2);

@@ -17,6 +17,7 @@ mod events;
 pub mod fuzzed;
 mod going_back;
 mod link_script;
+mod made_page;
 mod mail;
 mod migrations;
 mod names_made;
@@ -53,6 +54,7 @@ mod whole_notebook;
 pub use bazhen_protocol::agents::NOTES_FOLDER_MAX_CHARS;
 pub use going_back::{CARRIED, NewTask, tasks_since};
 pub use link_script::{LinksScriptAnswer, check_links};
+pub use made_page::{AskMadePageRequest, MadePage, MadePageRun, MadePageRunEnd};
 pub use notebook_file::{FolderTask, NotebookFile, NotebookFolder};
 pub use notebook_level::{NotebookLevel, NotebookRow, NotebookRowFile, NotebookRowKind};
 pub use notebook_opened::{
@@ -132,7 +134,8 @@ fn start(
     tracker: &tokio_util::task::TaskTracker,
 ) {
     alerts::start(core.clone(), stop.clone(), tracker);
-    link_script::start(core, stop, tracker);
+    link_script::start(core.clone(), stop.clone(), tracker);
+    made_page::start(core, stop, tracker);
 }
 
 /// The work layer, as the daemon's binary hands it to the core.

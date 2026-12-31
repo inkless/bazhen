@@ -1,0 +1,20 @@
+{
+  "$id": "MadePageRunEnd",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "enum": [
+        "made"
+      ],
+      "type": "string"
+    },
+    {
+      "const": "failed",
+      "type": "string"
+    },
+    {
+      "const": "none_since_start",
+      "type": "string"
+    }
+  ]
+}

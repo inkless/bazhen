@@ -20,6 +20,7 @@ mod views_read;
 mod views_socket;
 
 pub use bazhen_access::testing::{Browser, caller};
+pub(crate) use bazhen_agents::testing::a_key;
 #[cfg(test)]
 pub(crate) use bazhen_agents::testing::stub_harness;
 pub use bazhen_agents::testing::{
@@ -27,7 +28,7 @@ pub use bazhen_agents::testing::{
     try_runtime,
 };
 #[cfg(test)]
-pub(crate) use bazhen_agents::testing::{Said, a_key, waits};
+pub(crate) use bazhen_agents::testing::{Said, waits};
 #[cfg(test)]
 pub(crate) use bazhen_config::testing::Echo;
 pub use daemon::Daemon;

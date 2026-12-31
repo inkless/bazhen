@@ -18,6 +18,10 @@ pub const PLUGIN_TEXT_MAX: usize = 64 * 1024;
 pub const PLUGIN_SECONDS_DEFAULT: u32 = 10;
 pub const PLUGIN_SECONDS_MAX: u32 = 120;
 
+/// The most bytes a web page in the notebook may have to be drawn, and so the most a plugin may make of
+/// one: 10 MiB.
+pub const PAGE_MAX_BYTES: u64 = 10 << 20;
+
 /// Whether `name` can name a plugin: 1 to [`PLUGIN_NAME_MAX`] of `a-z`, `0-9` and `-`.
 #[must_use]
 pub fn is_plugin_name(name: &str) -> bool {

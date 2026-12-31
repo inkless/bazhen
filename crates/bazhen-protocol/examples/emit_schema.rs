@@ -29,6 +29,7 @@ fn schema() -> Result<Value, String> {
             "reason": bazhen_protocol::semantics::REASON,
             "constants": {
                 "HISTORY_LINES": bazhen_protocol::stream::HISTORY_LINES,
+                "PAGE_MAX_BYTES": bazhen_protocol::plugins::PAGE_MAX_BYTES,
                 "STREAM_FRAME_MAX_BYTES": bazhen_protocol::stream::STREAM_FRAME_MAX_BYTES,
                 "EVENT_FRAME_MAX_BYTES": bazhen_protocol::events::EVENT_FRAME_MAX_BYTES,
                 "VISIBILITY_HEARTBEAT_MS": bazhen_protocol::events::VISIBILITY_HEARTBEAT_MS,

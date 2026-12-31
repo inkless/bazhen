@@ -4,6 +4,7 @@
 //! where it differs from the one before. What runs is the daemon's own copy of what a paired device
 //! confirmed ([`crate::own_copy`]), until it confirms a change or stops it.
 
+mod asked;
 mod confirm;
 mod folder;
 mod own_copy;
@@ -32,11 +33,13 @@ use crate::in_force::Live;
 use crate::nudge::Nudge;
 use crate::own_copy::Copies;
 use crate::writer::Writer;
+use asked::Asks;
+pub use asked::{Asked, Ended, Stands, Wanted};
 use bazhen_core::text::printable;
 pub use confirm::PluginError;
 pub use folder::called_filled;
 use folder::{ABOUT, Plugin, fingerprint};
-pub use part::{ALERTS, PluginPart};
+pub use part::{ALERTS, LeadsTo, Placing, PluginPart};
 use toml::{Part, parse};
 pub use view::{Unshown, view};
 
@@ -118,6 +121,8 @@ pub(crate) struct Places<'a> {
     pub(crate) named: &'a NamedPlugins,
     /// The parts a plugin may have.
     pub(crate) parts: &'a [PluginPart],
+    /// Where a page of one leads.
+    pub(crate) place: folder::Place<'a>,
 }
 
 /// The plugins a device confirmed or stopped, by name: whether it stopped them.
@@ -161,7 +166,7 @@ impl Places<'_> {
         let is_missing =
             std::fs::metadata(&folder).is_err_and(|err| err.kind() == std::io::ErrorKind::NotFound);
         let pages = plugin.map_or(&[][..], |plugin| &plugin.pages);
-        let read = folder::plugin_in(name, &folder, pages, self.parts);
+        let read = folder::plugin_in(name, &folder, pages, self.parts, self.place);
         entry(read, elsewhere.is_some() && is_there, is_missing)
     }
 
@@ -207,6 +212,8 @@ struct Held {
     confirmed: ConfirmedPlugin,
     /// Its title and its parts, or why it doesn't run.
     read: Result<(String, Vec<Part>), WontRun>,
+    /// Where its pages lead, of those that can be used, as they did when it was read last.
+    places: Vec<String>,
 }
 
 /// Why a confirmed plugin doesn't run.
@@ -232,7 +239,34 @@ impl Held {
         } else {
             Err(WontRun::Altered)
         };
-        Self { confirmed, read }
+        Self {
+            confirmed,
+            read,
+            places: Vec::new(),
+        }
+    }
+
+    /// The same, with where its pages lead looked up by `world`, which reads the disk.
+    fn placed(mut self, world: &World) -> Self {
+        let has = |maker: &&PluginPart| self.parts().iter().any(|part| part.name == maker.name);
+        let makers = world.parts.iter().filter(|part| part.leads_to.is_some());
+        if let Some(maker) = makers.clone().find(has) {
+            let pages = self.confirmed.plugin.pages.iter();
+            self.places = pages
+                .filter_map(|page| world.place(maker, page).ok())
+                .collect();
+        }
+        self
+    }
+
+    /// Whether a page of it leads where one of `other` does: a disk may take capitals and small letters
+    /// for the same.
+    fn shares_a_page(&self, other: &Self) -> bool {
+        let same = |one: &String| {
+            let one = one.to_lowercase();
+            other.places.iter().any(|other| other.to_lowercase() == one)
+        };
+        self.places.iter().any(same)
     }
 
     fn is_altered(&self) -> bool {
@@ -253,6 +287,7 @@ impl Held {
                 plugin: plugin.name.clone(),
                 fingerprint: self.confirmed.fingerprint.clone(),
                 table,
+                pages: plugin.pages.clone(),
             }),
             _ => None,
         }
@@ -268,6 +303,8 @@ pub struct ConfirmedPart {
     pub fingerprint: String,
     /// The part's table in the `plugin.toml` that was confirmed.
     pub table: ::toml::Table,
+    /// The pages the plugin was confirmed with, as `config.toml` had them.
+    pub pages: Vec<String>,
 }
 
 /// What the store has of all plugins.
@@ -350,6 +387,8 @@ pub struct World {
     pub home: PathBuf,
     pub live: Live,
     pub parts: Vec<PluginPart>,
+    /// What says where a page leads; none where no part makes any.
+    pub placing: Option<Placing>,
     /// The folder the copies are kept in.
     pub folder: PathBuf,
     pub uid: u32,
@@ -359,6 +398,15 @@ pub struct World {
     pub socket: String,
     /// What has the open views built again, as no event says what was read or how a run ended.
     pub nudge: Nudge,
+}
+
+impl World {
+    /// Where `page` leads, of those that `part` makes, or why it can't be used.
+    fn place(&self, part: &PluginPart, page: &str) -> Result<String, String> {
+        let placing = self.placing.as_ref();
+        let placing = placing.ok_or_else(|| format!("[{}] makes no pages here", part.name))?;
+        placing.of(part, page)
+    }
 }
 
 /// The environment is the user's: this shows only where the plugins are.
@@ -389,6 +437,7 @@ pub struct Plugins {
     copies: Copies,
     known: Mutex<Known>,
     again: Notify,
+    asks: Asks,
 }
 
 /// By the names it holds: the environment may hold a secret of the user's.
@@ -431,12 +480,20 @@ impl Plugins {
             .is_ok()
     }
 
-    /// Reads what a device decided of each plugin, and what is confirmed.
+    /// Reads what a device decided of each plugin, and what is confirmed, with where its pages lead now.
     ///
     /// # Errors
     ///
     /// Why the store wasn't read.
     pub fn stored(&self, store: &Writer) -> rusqlite::Result<Stored> {
+        let Stored { decided, held } = self.read(store)?;
+        let held = held.into_iter().map(|held| held.placed(&self.world));
+        let held = held.collect();
+        Ok(Stored { decided, held })
+    }
+
+    /// The same, without where the pages lead.
+    fn read(&self, store: &Writer) -> rusqlite::Result<Stored> {
         let reader = store.reader()?;
         let mut decided = Decided::new();
         let mut held = Vec::new();
@@ -463,7 +520,7 @@ impl Plugins {
     ) -> Result<Vec<ConfirmedPart>, PluginError> {
         let store = store.clone();
         self.aside(move |plugins| {
-            let held = plugins.stored(&store).map_err(confirm::internal)?.held;
+            let held = plugins.read(&store).map_err(confirm::internal)?.held;
             Ok(held.iter().filter_map(|held| held.part(part)).collect())
         })
         .await
@@ -482,6 +539,7 @@ impl Plugins {
             home: &self.world.home,
             named: &now.plugins,
             parts: &self.world.parts,
+            place: &|part, page| self.world.place(part, page),
         })
     }
 

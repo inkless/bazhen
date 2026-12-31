@@ -99,6 +99,9 @@ export type ApprovalInput = z.infer<typeof ApprovalInput>;
 export const ApproverBy = z.enum(["bazhen_rules", "user_rules"]);
 export type ApproverBy = z.infer<typeof ApproverBy>;
 
+export const AskMadePageRequest = z.object({ pressed: z.boolean() });
+export type AskMadePageRequest = z.infer<typeof AskMadePageRequest>;
+
 export const AskedDecisionRow = z.object({ isAnswered: z.boolean(), number: z.number().int().min(1).max(4294967295), question: z.string() });
 export type AskedDecisionRow = z.infer<typeof AskedDecisionRow>;
 
@@ -464,6 +467,9 @@ export type ListedWorktree = z.infer<typeof ListedWorktree>;
 
 export const Looking = z.enum(["never", "off", "on"]);
 export type Looking = z.infer<typeof Looking>;
+
+export const MadePageRunEnd = z.enum(["made", "failed", "none_since_start"]);
+export type MadePageRunEnd = z.infer<typeof MadePageRunEnd>;
 
 export const MailboxState = z.enum(["queued", "offered", "emitted", "seen", "queued_in_codex", "delivered", "undeliverable"]);
 export type MailboxState = z.infer<typeof MailboxState>;
@@ -1200,6 +1206,9 @@ export type LinkLabel = z.infer<typeof LinkLabel>;
 export const ListedLauncher = z.object({ command: z.array(z.string()), connect: z.array(z.string()).optional(), digest: z.string().regex(new RegExp("^[0-9a-f]{64}$")).nullable(), effort: Effort.optional(), harness: HarnessId.nullable(), model: ModelName.optional(), models: z.array(ModelName), name: LauncherName, problem: z.string().nullable(), remote: z.boolean().default(false), started: LauncherStarted });
 export type ListedLauncher = z.infer<typeof ListedLauncher>;
 
+export const MadePageRun = z.object({ at: z.string().regex(new RegExp("^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$")).nullable(), how: MadePageRunEnd, why: z.string().nullable() });
+export type MadePageRun = z.infer<typeof MadePageRun>;
+
 export const Message = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), id: z.string().regex(new RegExp("^msg_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), state: MailboxState });
 export type Message = z.infer<typeof Message>;
 
@@ -1514,6 +1523,9 @@ export type LaunchersResponse = z.infer<typeof LaunchersResponse>;
 
 export const Link = z.object({ address: z.string(), id: z.string().regex(new RegExp("^link_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), labels: z.array(LinkLabel), name: z.string().nullable(), notReadSince: Timestamp.optional() });
 export type Link = z.infer<typeof Link>;
+
+export const MadePage = z.object({ lastRun: MadePageRun.nullable(), madeAt: z.string().regex(new RegExp("^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$")).nullable(), making: z.boolean(), plugin: z.string().nullable() });
+export type MadePage = z.infer<typeof MadePage>;
 
 export const NeedRow = z.object({ actions: z.array(AttentionAction), agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), agentLabel: z.string().nullable(), agentPlace: AgentPlace.nullable(), agentShortLabel: z.string().nullable(), answersInTerminal: z.boolean(), asks: z.array(AskedQuestion).optional(), closeText: z.string().nullable(), closedAt: Timestamp.nullable(), detail: ApprovalDetail.nullable(), id: z.string(), kind: z.string(), label: z.string(), openedAt: Timestamp, openedEvent: z.number().int().min(0).max(9007199254740991), project: z.string().nullable(), refusesAt: Timestamp.nullable(), reopenable: z.boolean(), source: NeedSource, summary: z.string(), summaryCut: z.boolean(), tone: Tone, unanswered: z.boolean() });
 export type NeedRow = z.infer<typeof NeedRow>;

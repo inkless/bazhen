@@ -21,6 +21,12 @@ use crate::config::holds_hidden;
 /// repository, is read no further than the one after.
 const FILES_MAX: usize = 32;
 
+/// The most pages a plugin makes: a person reads all of them, and the view of every plugin holds them.
+const PAGES_MAX: usize = 16;
+
+/// Where a page leads, of those that a part makes, or why it can't be used.
+pub(crate) type Place<'a> = &'a dyn Fn(&PluginPart, &str) -> Result<String, String>;
+
 /// The file that says what a plugin is.
 pub(super) const ABOUT: &str = "plugin.toml";
 
@@ -64,7 +70,38 @@ impl fmt::Display for Plugin {
     }
 }
 
-/// Reads the plugin `name` in `folder`, which makes `pages`, its parts among `known`.
+/// Why a plugin with `parts`, among `known`, can't make `pages`, each of which leads where `place` says.
+fn unmade(
+    pages: &[String],
+    parts: &[Part],
+    known: &[PluginPart],
+    place: Place<'_>,
+) -> Result<(), String> {
+    if pages.is_empty() {
+        return Ok(());
+    }
+    if pages.len() > PAGES_MAX {
+        return Err(format!(
+            "config.toml gives it {} pages, and a plugin makes at most {PAGES_MAX}",
+            pages.len()
+        ));
+    }
+    let mut makers = known.iter().filter(|part| part.leads_to.is_some());
+    let has = |maker: &&PluginPart| parts.iter().any(|part| part.name == maker.name);
+    let Some(maker) = makers.clone().find(has) else {
+        let lacks = makers.next().map_or_else(
+            || "this Bazhen has no part that makes any".to_owned(),
+            |maker| format!("its {ABOUT} has no [{}]", maker.name),
+        );
+        return Err(format!("config.toml gives it pages, and {lacks}"));
+    };
+    pages
+        .iter()
+        .try_for_each(|page| place(maker, page).map(drop))
+}
+
+/// Reads the plugin `name` in `folder`, which makes `pages`, its parts among `known`, each page where
+/// `place` says.
 ///
 /// # Errors
 ///
@@ -74,6 +111,7 @@ pub(super) fn plugin_in(
     folder: &Path,
     pages: &[String],
     known: &[PluginPart],
+    place: Place<'_>,
 ) -> Result<Plugin, String> {
     let named = shown("its folder's path", folder)?;
     let root = std::fs::canonicalize(folder).map_err(|err| match err.kind() {
@@ -119,6 +157,7 @@ pub(super) fn plugin_in(
         };
         return Err(format!("\"{run}\", which [{name}] runs, {why}"));
     }
+    unmade(pages, &contents.parts, known, place)?;
     let whole = WholePlugin {
         name: name.to_owned(),
         folder: named,

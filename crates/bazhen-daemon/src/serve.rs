@@ -1154,6 +1154,14 @@ fn plugins(
         home: PathBuf::from(&startup.home),
         live: shared.live.clone(),
         parts: layer::plugin_parts(startup.layers).map_err(Refused::Said)?,
+        placing: Some(
+            layer::placing(
+                &shared.store,
+                startup.layers,
+                Path::new(&startup.paths.notebook),
+            )
+            .map_err(Refused::Said)?,
+        ),
         folder: Path::new(&startup.paths.data).join("plugins"),
         uid: startup.uid,
         env: commands.map_or_else(crate::env::Env::new, |commands| commands.env()),

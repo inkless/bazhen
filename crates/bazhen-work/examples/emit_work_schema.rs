@@ -7,15 +7,15 @@ use std::io::Write;
 use std::process::ExitCode;
 
 use bazhen_work::{
-    AgentNotesFolder, AnswerPageRequest, AnswerPageResponse, AskedPagesArgs, AskedPagesView,
-    AssignmentsArgs, AssignmentsView, ChangeProjectFolderRequest, ChooseProjectPrefixRequest,
-    CreateProjectRequest, ForgetProjectRequest, LinkTaskRequest, LinksScriptAnswer,
-    MoveProjectRequest, Notebook, NotebookFile, NotebookFolder, NotebookLevel, NotebookOpened,
-    OpenNotebookRequest, OpenNotebookResponse, PageDecisions, PinNotebookRequest,
-    PinNotebookResponse, PrefixArgs, PrefixView, ProjectCommandResponse, ProjectsArgs,
-    ProjectsView, ReopenTaskRequest, ReopenTaskResponse, Search, SetAgentNotesFolderRequest,
-    SetProjectRequest, SetProjectWorktreesRequest, SetTaskRequest, Spending, StartTaskRequest,
-    TaskArgs, TaskList, TaskPage, TasksArgs, TasksView,
+    AgentNotesFolder, AnswerPageRequest, AnswerPageResponse, AskMadePageRequest, AskedPagesArgs,
+    AskedPagesView, AssignmentsArgs, AssignmentsView, ChangeProjectFolderRequest,
+    ChooseProjectPrefixRequest, CreateProjectRequest, ForgetProjectRequest, LinkTaskRequest,
+    LinksScriptAnswer, MadePage, MoveProjectRequest, Notebook, NotebookFile, NotebookFolder,
+    NotebookLevel, NotebookOpened, OpenNotebookRequest, OpenNotebookResponse, PageDecisions,
+    PinNotebookRequest, PinNotebookResponse, PrefixArgs, PrefixView, ProjectCommandResponse,
+    ProjectsArgs, ProjectsView, ReopenTaskRequest, ReopenTaskResponse, Search,
+    SetAgentNotesFolderRequest, SetProjectRequest, SetProjectWorktreesRequest, SetTaskRequest,
+    Spending, StartTaskRequest, TaskArgs, TaskList, TaskPage, TasksArgs, TasksView,
 };
 use serde_json::{Value, json};
 
@@ -59,6 +59,8 @@ fn schema() -> Result<Value, String> {
         generator.subschema_for::<PinNotebookRequest>(),
         generator.subschema_for::<PinNotebookResponse>(),
         generator.subschema_for::<PageDecisions>(),
+        generator.subschema_for::<MadePage>(),
+        generator.subschema_for::<AskMadePageRequest>(),
         generator.subschema_for::<AnswerPageRequest>(),
         generator.subschema_for::<AnswerPageResponse>(),
         generator.subschema_for::<Search>(),

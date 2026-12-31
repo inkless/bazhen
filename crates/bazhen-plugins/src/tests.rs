@@ -3,7 +3,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use super::confirm::tests::Fixture;
-use super::folder::tests::fill;
+use super::folder::tests::{anywhere, fill};
 use super::toml::tests::KNOWN;
 use super::*;
 use crate::config::NamedPlugin;
@@ -30,6 +30,7 @@ fn decided(home: &TempDir, named: &NamedPlugins, kept: &[(&str, bool)]) -> Found
         home: home.path(),
         named,
         parts: &KNOWN,
+        place: &anywhere,
     }
     .find(
         &kept

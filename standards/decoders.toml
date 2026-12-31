@@ -660,6 +660,9 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-work/src/notebook_pins.rs::pin" = """\
   hands its body to edge::edge for PinNotebookRequest, which the work layer's tasks target fuzzes, \
   and the address in it to files::below, which files_path fuzzes; decodes nothing itself"""
+"crates/bazhen-work/src/made_page/asking.rs::ask" = """\
+  hands its body to edge::edge for AskMadePageRequest, which the work layer's tasks target fuzzes, and \
+  its path to files::below, which files_path fuzzes; decodes nothing itself"""
 "crates/bazhen-work/src/notebook_opened.rs::open" = """\
   hands its body to edge::edge for OpenNotebookRequest, which the work layer's tasks target fuzzes, \
   and the address in it to files::below, which files_path fuzzes; decodes nothing itself"""

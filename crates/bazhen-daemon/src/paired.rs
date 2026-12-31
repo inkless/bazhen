@@ -96,9 +96,10 @@ pub(crate) struct Viewer {
 }
 
 /// The paired device a request is from, for a route that takes no one else, as what only the human
-/// may decide: a program that runs as them can call the socket, but is given no device's pass there.
+/// may decide: a program that runs as them can call the socket, but is given no device's pass there. A
+/// layer can ask for one, and make none.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct PairedDevice(pub(crate) DeviceId);
+pub struct PairedDevice(pub(crate) DeviceId);
 
 impl<S: Sync> FromRequestParts<S> for PairedDevice {
     type Rejection = NotPaired;

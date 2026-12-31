@@ -348,6 +348,7 @@ fn how_a_run_ended_shows_lengths_but_never_what_was_printed() {
         exit_code: Some(3),
         problem: None,
         stdout: "s3cret".to_owned(),
+        cut: false,
         stderr: "s3cret".to_owned(),
     };
     let shown = format!("{ran:?}");

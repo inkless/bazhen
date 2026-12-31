@@ -227,6 +227,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/ApproverBy.json"),
     ),
     (
+        "AskMadePageRequest.json",
+        include_str!("../../../../packages/protocol/schema/AskMadePageRequest.json"),
+    ),
+    (
         "AskedDecisionRow.json",
         include_str!("../../../../packages/protocol/schema/AskedDecisionRow.json"),
     ),
@@ -1097,6 +1101,18 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "Looking.json",
         include_str!("../../../../packages/protocol/schema/Looking.json"),
+    ),
+    (
+        "MadePage.json",
+        include_str!("../../../../packages/protocol/schema/MadePage.json"),
+    ),
+    (
+        "MadePageRun.json",
+        include_str!("../../../../packages/protocol/schema/MadePageRun.json"),
+    ),
+    (
+        "MadePageRunEnd.json",
+        include_str!("../../../../packages/protocol/schema/MadePageRunEnd.json"),
     ),
     (
         "MailboxState.json",

@@ -179,7 +179,7 @@ impl Plugins {
         shown: String,
         device: DeviceId,
     ) -> Result<(), PluginError> {
-        let reads = store.clone();
+        let (reads, asked) = (store.clone(), name.clone());
         let confirmed = self
             .aside(move |plugins| {
                 let (plugin, _) = plugins.now(&reads, &name)?;
@@ -194,6 +194,7 @@ impl Plugins {
                 // the view.
                 plugins.copy(&confirmed)?;
                 let held = Held::of(confirmed.clone(), &plugins.world.parts);
+                let held = held.placed(&plugins.world);
                 plugins.known().held.insert(shown, held);
                 Ok(confirmed)
             })
@@ -203,6 +204,7 @@ impl Plugins {
             .await
             .map_err(internal)?
             .map_err(of_the_store)?;
+        self.asks.confirmed(&asked);
         // It waits no more, so another may be listed.
         self.read_again();
         Ok(())

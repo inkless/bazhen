@@ -963,6 +963,7 @@ dependencies = [
  "bazhen-config",
  "bazhen-core",
  "bazhen-daemon",
+ "bazhen-fs-trust",
  "bazhen-harness",
  "bazhen-json",
  "bazhen-page-marks",

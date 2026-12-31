@@ -218,10 +218,16 @@ pub(crate) async fn show(State(core): State<RouteCore>, PathId(id): PathId) -> R
     }
 }
 
-/// The path in the notebook that `asked` names: one of `projects`, by its name in any case or as its
-/// folder is called, then a folder in it.
-fn found(projects: &[Named], asked: &str) -> Result<PathBuf, String> {
-    let asked = asked.trim_end_matches('/');
+/// The one of `projects` that `asked`, a project and a path in it, begins with, by its name in any case
+/// or as its folder is called, and that path.
+///
+/// # Errors
+///
+/// The first name in `asked`, where no project is called so.
+pub(crate) fn in_project<'a>(
+    projects: &'a [Named],
+    asked: &'a str,
+) -> Result<(&'a Named, &'a str), &'a str> {
     // A project's name may hold a slash: the longest that fits is the one meant.
     let cuts = asked.match_indices('/').map(|(at, _)| at);
     let ends = cuts.chain([asked.len()]).collect::<Vec<_>>();
@@ -233,38 +239,63 @@ fn found(projects: &[Named], asked: &str) -> Result<PathBuf, String> {
         };
         Some((projects.iter().find(named)?, below.trim_start_matches('/')))
     });
-    let Some((project, below)) = of else {
-        let named = asked.split('/').next().unwrap_or_default();
-        return Err(format!(
+    of.ok_or_else(|| asked.split('/').next().unwrap_or_default())
+}
+
+/// What is wrong with a path in a project.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Unfit {
+    /// A name in it is empty or starts with a dot.
+    Unnamed,
+    /// It is in a folder that tools fill.
+    Filled,
+}
+
+/// What is wrong with `below`, a path in a project, where nothing of a person's or an agent's would be
+/// found.
+pub(crate) fn unfit(below: &str) -> Option<Unfit> {
+    let parts = || below.split('/');
+    if parts().any(|part| part.is_empty() || part.starts_with('.')) {
+        return Some(Unfit::Unnamed);
+    }
+    let filled = parts().any(|part| called_filled(Path::new(part)));
+    filled.then_some(Unfit::Filled)
+}
+
+/// The path in the notebook that `asked` names: one of `projects`, then a folder in it.
+pub(crate) fn found(projects: &[Named], asked: &str) -> Result<PathBuf, String> {
+    let asked = asked.trim_end_matches('/');
+    let (project, below) = in_project(projects, asked).map_err(|named| {
+        format!(
             "no project is called {}: name one that bazhen projects lists, then a folder in it, as \
              notes/printer-setup",
             literal(named)
-        ));
-    };
+        )
+    })?;
     let name = &project.name;
     if below.is_empty() {
         return Err(format!(
             "name a folder in {name}, as {name}/notes: its own folder is every agent's of it"
         ));
     }
-    let mut parts = below.split('/');
-    if parts
-        .clone()
-        .any(|part| part.is_empty() || part.starts_with('.'))
-    {
-        return Err(format!(
-            "{} can't be a folder of notes: no name in it may be empty or start with a dot",
-            literal(asked)
-        ));
-    }
-    if parts.clone().any(|part| called_filled(Path::new(part))) {
-        return Err(format!(
-            "{} is in a folder that tools fill, which no list shows: name another",
-            literal(asked)
-        ));
+    match unfit(below) {
+        Some(Unfit::Unnamed) => {
+            return Err(format!(
+                "{} can't be a folder of notes: no name in it may be empty or start with a dot",
+                literal(asked)
+            ));
+        }
+        Some(Unfit::Filled) => {
+            return Err(format!(
+                "{} is in a folder that tools fill, which no list shows: name another",
+                literal(asked)
+            ));
+        }
+        None => {}
     }
     // A disk may take capitals and small letters for the same.
-    if parts
+    if below
+        .split('/')
         .next()
         .is_some_and(|first| first.eq_ignore_ascii_case("tasks"))
     {

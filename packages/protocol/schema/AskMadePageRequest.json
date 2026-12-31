@@ -1,0 +1,13 @@
+{
+  "$id": "AskMadePageRequest",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "pressed": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "pressed"
+  ],
+  "type": "object"
+}

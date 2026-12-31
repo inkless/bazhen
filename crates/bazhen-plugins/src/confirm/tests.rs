@@ -4,12 +4,12 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use bazhen_protocol::views::{PluginChanged, PluginRow, PluginState, PluginsView};
-use bazhen_store::{NewDevice, Store};
+use bazhen_store::{NewDevice, Segment, Store};
 use tokio_util::sync::CancellationToken;
 
-use super::super::folder::tests::fill;
+use super::super::folder::tests::{also_links, fill};
 use super::super::toml::tests::KNOWN;
-use super::super::{Decided, FOLDER, Found, World, fingerprint, follow};
+use super::super::{Asked, Decided, FOLDER, Found, Placing, World, fingerprint, follow};
 use super::*;
 use crate::config::{NamedPlugin, NamedPlugins};
 use crate::in_force::{InForce, Live};
@@ -40,7 +40,15 @@ impl Fixture {
         let dir = TempDir::new(test);
         let home = dir.path().canonicalize().unwrap();
         let path = home.join("a.db");
-        let opened = Store::open(&path).unwrap();
+        let layer = Segment {
+            name: "links",
+            owns: &[],
+            adopts: &[],
+            migrations: &[],
+            events: &[],
+            attention: &[],
+        };
+        let opened = Store::open_layered(&path, &[layer]).unwrap();
         let (store, _thread) = crate::writer::start(opened, &path).unwrap();
         let rt = runtime();
         let device = NewDevice {
@@ -55,6 +63,11 @@ impl Fixture {
             home: home.clone(),
             live: Live::default(),
             parts: KNOWN.to_vec(),
+            placing: Some(Placing {
+                store: store.clone(),
+                owners: [("links", store.owner("links").unwrap())].into(),
+                served: home.clone(),
+            }),
             folder: home.join("copies"),
             uid: rustix::process::getuid().as_raw(),
             env: [("PATH".into(), "/usr/bin:/bin".into())].into(),
@@ -77,13 +90,21 @@ impl Fixture {
 
     /// Has `config.toml` say `[plugins.p]` with `folder` and `pages`.
     pub(crate) fn name_p(&self, folder: Option<&str>, pages: &[&str]) {
-        let plugin = NamedPlugin {
-            folder: folder.map(str::to_owned),
-            pages: pages.iter().map(|&page| page.to_owned()).collect(),
-        };
+        self.name_each(&[("p", folder, pages)]);
+    }
+
+    /// Has `config.toml` say `[plugins.<name>]` for each, with its folder and its pages.
+    pub(crate) fn name_each(&self, plugins: &[(&str, Option<&str>, &[&str])]) {
+        let named = plugins.iter().map(|(name, folder, pages)| {
+            let plugin = NamedPlugin {
+                folder: folder.map(str::to_owned),
+                pages: pages.iter().map(|&page| page.to_owned()).collect(),
+            };
+            ((*name).to_owned(), Ok(plugin))
+        });
         self.plugins.world.live.replace(InForce {
             plugins: NamedPlugins {
-                named: [("p".to_owned(), Ok(plugin))].into(),
+                named: named.collect(),
                 ..NamedPlugins::default()
             },
             ..InForce::default()
@@ -297,6 +318,41 @@ fn an_offer_names_eight_of_what_is_left_out_and_counts_the_rest() {
 }
 
 /// What changes of the plugin, what the view calls that, and how.
+/// The pages that count of the confirmed plugin `p`.
+fn pages_in_force(w: &Fixture) -> Vec<String> {
+    let parts = w.rt.block_on(w.plugins.with_part(&w.store, "links"));
+    let mut parts = parts.unwrap().into_iter();
+    parts.next().map(|part| part.pages).unwrap_or_default()
+}
+
+#[test]
+fn a_changed_page_counts_once_confirmed() {
+    let w = Fixture::new("plugin-pages-in-force", &["p"]);
+    also_links(&w.folder("p"));
+    w.name_p(None, &["a.html"]);
+    w.confirm_what_is_shown("p");
+    w.name_p(None, &["b.html"]);
+    w.read();
+    let changed = pages_in_force(&w);
+    w.confirm_what_is_shown("p");
+    assert_eq!([changed, pages_in_force(&w)], [["a.html"], ["b.html"]]);
+}
+
+#[test]
+fn a_confirming_is_told_to_who_makes_what_plugins_make_and_a_refused_one_isn_t() {
+    let w = Fixture::new("plugin-confirming-told", &["p", "q"]);
+    let refused = w.confirm("q", "another");
+    w.confirm_what_is_shown("p");
+    w.confirm_what_is_shown("p");
+    let told = w.rt.block_on(async {
+        let first = w.plugins.next_asked().await;
+        let second = tokio::time::timeout(Duration::ZERO, w.plugins.next_asked()).await;
+        (first, second.is_err())
+    });
+    assert!(refused.is_err());
+    assert_eq!(told, (Asked::Confirmed("p".to_owned()), true));
+}
+
 type Change = (&'static str, PluginChanged, fn(&Fixture));
 
 #[test]
@@ -324,6 +380,9 @@ fn what_changed_since_it_was_shown_is_refused_until_it_is_shown_again() {
         let w = Fixture::new("plugin-changed", &["p"]);
         fs::write(w.folder("p").join("words"), "").unwrap();
         fill(&w.home.join("elsewhere"));
+        for folder in [w.folder("p"), w.home.join("elsewhere")] {
+            also_links(&folder);
+        }
         fs::write(w.home.join("elsewhere/words"), "").unwrap();
         w.confirm_what_is_shown("p");
         w.read();

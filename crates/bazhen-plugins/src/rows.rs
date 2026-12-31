@@ -51,9 +51,12 @@ impl Known {
         newest
             .iter()
             .filter(|other| !other.stopped && other.name < wanted.plugin)
-            .filter_map(|other| self.held.get(&other.fingerprint)?.part(part.name))
-            .filter(|other| (part.both_want)(&other.table, &wanted.table))
-            .map(|other| other.plugin)
+            .filter_map(|other| {
+                let other = self.held.get(&other.fingerprint)?;
+                let first = other.part(part.name)?;
+                let shares = part.leads_to.is_some() && other.shares_a_page(held);
+                (shares || (part.both_want)(&first.table, &wanted.table)).then_some(first.plugin)
+            })
             .collect()
     }
 
