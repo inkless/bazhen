@@ -16,20 +16,23 @@ export function beginOn(card: HTMLElement): void {
 
 /**
  * What the keys do anywhere on the screen, with focus on `on`: they go through all its cards offer,
- * and what comes after them.
+ * and what comes before and after them.
  */
 export function screenKeys(
   screen: HTMLElement,
   on: HTMLElement,
 ): PartKeys<"cursor.move" | "cursor.step" | "cursor.next" | "cursor.previous"> {
-  const beside = (by: 1 | -1) => beyond(screen.querySelectorAll("[data-need]"), on, by);
+  const cards = screen.querySelectorAll<HTMLElement>("[data-need]");
+  const beside = (by: 1 | -1) => beyond(cards, on, by);
   /** A letter stops at no box, where the next would be typed. */
-  const step = (by: 1 | -1, isPastBoxes: boolean) => {
+  const step = (by: 1 | -1, isPastBoxes: boolean, isHeld: boolean) => {
     const stops = stopsIn(screen).filter((stop) => !(isPastBoxes && isBox(stop)));
     const to = beyond(stops, on, by);
     const card = beside(by);
     if (card === undefined || (to !== undefined && cardOf(to) === cardOf(on))) {
       if (to === undefined) return;
+      // One held to get to the first card stops there.
+      if (by === -1 && isHeld && cardOf(to) !== cardOf(on)) return;
       // From the card itself, or a link in it, what stands between is read before it is gone past.
       if (by === 1 && cardOf(on) !== null && !on.matches("[data-stop]") && isBelow(to))
         readOn(on, 1);
@@ -39,15 +42,26 @@ export function screenKeys(
     if (by === 1) beginOn(card);
     else putOn(stops.findLast((stop) => card.contains(stop)) ?? card);
   };
-  /** Goes to the card beside; at either end Tab is the browser's, so that it leaves the page. */
+  /**
+   * Goes to the card beside, and round at either end: to where this one begins, where it is alone.
+   * In a box with more of its card that way, as Send, Tab is the browser's.
+   */
   const go = (by: 1 | -1) => {
-    const card = cardOf(on) === null ? undefined : beside(by);
-    if (card === undefined) return undefined;
-    return () => beginOn(card);
+    const own = cardOf(on);
+    const [top] = cards;
+    // From the pane, where the cursor is on no card yet.
+    if (own === null && by === 1 && top !== undefined && on.contains(top))
+      return () => beginOn(top);
+    if (own === null || (isBox(on) && beyond(stopsIn(own), on, by) !== undefined)) return undefined;
+    const card = beside(by) ?? [...cards].at(by === 1 ? 0 : -1) ?? own;
+    // One with words to send begins on Send, which would hold Tab there.
+    const isStuck = card === own && on.dataset["stop"] === "send";
+    const first = isStuck ? stopsIn(own).find((stop) => stop.matches("[data-stop]")) : undefined;
+    return () => (first === undefined ? beginOn(card) : putOn(first));
   };
   return {
-    "cursor.move": (at) => step(at === 0 ? 1 : -1, false),
-    "cursor.step": (at) => step(at % 2 === 0 ? 1 : -1, true),
+    "cursor.move": (at, isHeld) => step(at === 0 ? 1 : -1, false, isHeld),
+    "cursor.step": (at, isHeld) => step(at % 2 === 0 ? 1 : -1, true, isHeld),
     "cursor.next": go(1),
     "cursor.previous": go(-1),
   };

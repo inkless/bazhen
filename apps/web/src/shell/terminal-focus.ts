@@ -17,6 +17,8 @@ const DRAWN_WITHIN_MS = 10_000;
 
 /** The person's presses so far, of a key or a pointer, a held key's repeats not among them. */
 let count = 0;
+/** Whether the last of them, of whatever key, was a key's. */
+let isKeyLast = false;
 /** The keys down now, and those kept from terminals, by code. */
 const down = new Set<string>();
 const kept = new Set<string>();
@@ -25,8 +27,16 @@ let giveUp = () => {};
 /** A point in the person's presses, for `focusTerminal` to be asked from once an answer comes. */
 export const pressesNow = (): number => count;
 
+/** Whether the person's last press on the page was a key's, and not a pointer's; not so before any. */
+export const wasKeyPressed = (): boolean => isKeyLast;
+
 /** Keeps what is typed from now on for the shell this press opens: see `typeAhead`. */
 export const typeForShell = (): TypeAhead => typeAhead(down);
+
+function pointed() {
+  isKeyLast = false;
+  press();
+}
 
 function press() {
   count += 1;
@@ -36,6 +46,7 @@ function press() {
 
 function keyDown(event: KeyboardEvent) {
   const { code, repeat } = event;
+  isKeyLast = true;
   const isKept = keepsKey(event);
   down.add(code);
   if (isKept || repeat) return;
@@ -71,7 +82,7 @@ export function followPresses(): () => void {
   const how = { capture: true, signal: following.signal };
   window.addEventListener("keydown", keyDown, how);
   window.addEventListener("keyup", keyUp, how);
-  window.addEventListener("pointerdown", press, how);
+  window.addEventListener("pointerdown", pointed, how);
   followTyping(following.signal);
   // Not in the window's capture, where the app's own keys are taken: held, those go on.
   document.addEventListener("keydown", keepsCtrlKey, how);
@@ -81,6 +92,7 @@ export function followPresses(): () => void {
     giveUp();
     stopTypeAhead();
     following.abort();
+    isKeyLast = false;
     down.clear();
     kept.clear();
   };

@@ -65,7 +65,7 @@ function NotifyControl() {
     host.askToNotify().then(setPermission, () => setPermission("unsupported"));
   };
   return (
-    <Button variant="quiet" onPress={ask}>
+    <Button data-stop="notify" variant="quiet" onPress={ask}>
       Notify me in this browser
     </Button>
   );

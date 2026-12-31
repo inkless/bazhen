@@ -340,6 +340,7 @@ export interface ListKeyRow extends PartKeyRow<
   | "list.move"
   | "list.open"
   | "page.terminal"
+  | "page.region"
   | "cursor.move"
   | "cursor.step"
   | "cursor.next"
@@ -361,11 +362,18 @@ export interface ListKeyRow extends PartKeyRow<
 /**
  * The keys inside pages, which config.toml doesn't move, in the order the list of keys shows them: a
  * part of a page says what each does there (`usePart` in `part.ts`). `page.terminal` is the page's
- * own (`page-keys.ts`), and `list.*` are the lists' (`screens/row-keys.ts`). The fleet's list
- * (`screens/fleet/line-keys.ts`) has keys too, for someone without a mouse, which this leaves out.
+ * own (`page-keys.ts`), `page.region` its landmarks' (React Aria), and `list.*` are the lists'
+ * (`screens/row-keys.ts`). The fleet's list (`screens/fleet/line-keys.ts`) has keys too, for someone
+ * without a mouse, which this leaves out.
  */
 export const LIST_KEY_TABLE: readonly ListKeyRow[] = [
   { id: "page.terminal", label: "Back to the terminal", group: "Go", chords: ["escape"] },
+  {
+    id: "page.region",
+    label: "Next part of the page, or the one before",
+    group: "Go",
+    chords: ["f6", "shift+f6"],
+  },
   { id: "list.move", label: "Move down or up (or ↓ ↑)", group: "In lists", chords: ["j", "k"] },
   { id: "list.open", label: "Open", group: "In lists", chords: ["enter"] },
   {
@@ -383,13 +391,21 @@ export const LIST_KEY_TABLE: readonly ListKeyRow[] = [
     chords: ["j", "k", "arrowright", "arrowleft"],
     repeats: true,
   },
-  { id: "cursor.next", label: "Next card", group: "In Needs you", chords: ["tab"], repeats: true },
+  {
+    id: "cursor.next",
+    label: "Next card, and from the last the first",
+    group: "In Needs you",
+    chords: ["tab"],
+    repeats: true,
+    inText: true,
+  },
   {
     id: "cursor.previous",
-    label: "Card before",
+    label: "Card before, and from the first the last",
     group: "In Needs you",
     chords: ["shift+tab"],
     repeats: true,
+    inText: true,
   },
   {
     id: "cursor.take",

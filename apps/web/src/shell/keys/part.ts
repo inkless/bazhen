@@ -5,8 +5,8 @@ import { isInSight, putOn, stopIn } from "./stops.ts";
 import { LIST_KEY_TABLE, type ListKeyRow, type PartKeyRow } from "./table.ts";
 import { type Wait, useWait } from "./wait.ts";
 
-/** What a key does; `at` is its place among the keys of its row, from 0. */
-type Run = (at: number) => void;
+/** What a key does; `at` is its place among the keys of its row, from 0, and `isHeld` says that it repeats. */
+type Run = (at: number, isHeld: boolean) => void;
 
 /**
  * What the keys of a part of a page do now, by their names in the table. One that does nothing now is
@@ -145,14 +145,14 @@ export function usePart<Id extends string>(
       if (does === undefined) continue;
       if (isText && row.inText === "edge") {
         // One held to get to the end of a text stops there.
-        if (!event.repeat) atEdge(target, () => doing(row.id)?.run(at));
+        if (!event.repeat) atEdge(target, () => doing(row.id)?.run(at, false));
         return;
       }
       take();
       if (row.waits === true && !mayPress(does.pressed)) return;
       if (event.repeat && row.repeats !== true) return;
       const before = document.activeElement;
-      does.run(at);
+      does.run(at, event.repeat);
       // It went to a button, which the same key pressed again would press.
       const now = document.activeElement;
       if (row.waits === true && now !== before && now?.matches(PRESSED) === true) begin();

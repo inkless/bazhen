@@ -192,6 +192,7 @@ describe("shortcutGroups", () => {
         ["Back", ["mod+["]],
         ["Forward", ["mod+]"]],
         ["Back to the terminal", ["escape"]],
+        ["Next part of the page, or the one before", ["f6", "shift+f6"]],
       ],
       [
         ["Move down or up (or ↓ ↑)", ["j", "k"]],
@@ -205,8 +206,8 @@ describe("shortcutGroups", () => {
     expect(group?.rows.map((r) => [r.label, r.chords])).toEqual([
       ["Move down or up, and on to the next card", ["arrowdown", "arrowup"]],
       ["The same, but past a box for words (or → ←)", ["j", "k", "arrowright", "arrowleft"]],
-      ["Next card", ["tab"]],
-      ["Card before", ["shift+tab"]],
+      ["Next card, and from the last the first", ["tab"]],
+      ["Card before, and from the first the last", ["shift+tab"]],
       ["Do what the cursor is on", ["enter"]],
       ["Pick that answer, or tick it", ["1"]],
       ["Write an answer, or why you deny", ["r"]],

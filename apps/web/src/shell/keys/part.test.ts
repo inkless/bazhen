@@ -340,11 +340,15 @@ describe("a part of a page", () => {
 
   it("does nothing for a held key, but for one that repeats, nor with a modifier or an input method's", () => {
     const { press } = songs((did) => ({
-      song: { "song.play": () => did("one"), "song.move": () => did("move") },
+      song: { "song.play": () => did("one"), "song.move": (_, isHeld) => did(`move ${isHeld}`) },
     }));
     const held = [{ repeat: true }, { ctrlKey: true }, { shiftKey: true }, { isComposing: true }];
     const did = held.map((one) => press("song", "p", one));
-    expect([did, press("song", "ArrowDown", { repeat: true })]).toEqual([["", "", "", ""], "move"]);
+    const moved = [true, false].map((repeat) => press("song", "ArrowDown", { repeat }));
+    expect([did, moved]).toEqual([
+      ["", "", "", ""],
+      ["move true", "move false"],
+    ]);
     // The browser would press a plain button again and again.
     const onButton = [{}, { repeat: true }].map((one) => pressOn("beside", "Enter", one));
     expect(onButton.map(({ defaultPrevented }) => defaultPrevented)).toEqual([false, true]);
