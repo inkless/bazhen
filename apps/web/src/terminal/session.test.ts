@@ -1060,9 +1060,10 @@ function openSlowly(
     input,
     notices,
     type: (text: string) => session.claude.type(text),
-    paste(text: string) {
+    paste(text: string, type = "text/plain", file: File | null = null) {
       const clipboardData = new DataTransfer();
-      clipboardData.setData("text/plain", text);
+      clipboardData.setData(type, text);
+      if (file !== null) clipboardData.items.add(file);
       input.dispatchEvent(
         new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }),
       );
@@ -1125,6 +1126,31 @@ it("sends a paste as the shell asks for one by the time it is attached", async (
   const all = typedIn();
   shell.close();
   expect(all).toBe("a\x1b[200~one\rtwo\x1b[201~b");
+});
+
+it("sends a link copied without a text as a paste, before the shell is attached and after", async () => {
+  const shell = openSlowly({ screen: "\x1b[?2004h$ " });
+  shell.paste("https://example.com/1", "text/uri-list");
+  await shell.attach();
+  const early = typedIn();
+  shell.paste("https://example.com/2", "text/uri-list");
+  const all = typedIn();
+  shell.close();
+  expect([early, all.slice(early.length)]).toEqual([
+    "\x1b[200~https://example.com/1\x1b[201~",
+    "\x1b[200~https://example.com/2\x1b[201~",
+  ]);
+});
+
+it("sends an empty paste for a picture with an address, which has an agent look for the picture, and the link of a link", async () => {
+  const shell = openSlowly({ screen: "\x1b[?2004h$ " });
+  await shell.attach();
+  const picture = new File(["x"], "image.png", { type: "image/png" });
+  shell.paste("https://example.com/cat.png", "text/uri-list", picture);
+  shell.paste("https://example.com/1", "text/uri-list");
+  const all = typedIn();
+  shell.close();
+  expect(all).toBe("\x1b[200~\x1b[201~\x1b[200~https://example.com/1\x1b[201~");
 });
 
 it("sends no answer of its own to what the first screen asks a terminal, only what was typed", async () => {

@@ -1,4 +1,5 @@
 import { isPasteKey, keyText } from "../terminal/key-text.ts";
+import { pastedText } from "../terminal/pasted-text.ts";
 import { type TypedEarly, giveTyped, keepTyped } from "../terminal/typed-early.ts";
 import { placeAt } from "./routes.ts";
 
@@ -140,7 +141,7 @@ export function keepsCtrlKey(event: KeyboardEvent): void {
 function keepsInput(event: Event): void {
   if (going === null) return;
   if (event instanceof ClipboardEvent) {
-    going.typed.keep({ text: event.clipboardData?.getData("text/plain") ?? "", isPaste: true });
+    going.typed.keep({ text: pastedText(event), isPaste: true });
   }
   swallow(event);
 }
