@@ -392,7 +392,8 @@ list of computers:
   page's own view, and opens and takes the keyboard only where the person is in that page. Where it
   doesn't open, the app says why on its standard error, once for each page. Keys without Ctrl, Alt or ⌘
   stay the bar's. The page's half is `shell/find-in-page.ts`; a screen that shows a document calls
-  `useFindable`.
+  `useFindable`. Asked for while the document is still read, the bar opens as that comes, where the
+  person hasn't gone elsewhere.
 - **Who has the keyboard** while the bar is open is one place's to know on each side, and the rest asks
   there: `bar-keyboard.ts` in the app, which also keeps a key the bar took from the page until it is let
   go, and `shell/find-focus.ts` in the page, which gives the focus back to what had it.

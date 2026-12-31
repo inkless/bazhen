@@ -1,6 +1,5 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
-import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { useEffect, useState } from "react";
 import { useHost } from "../../host/hooks.ts";
 import { PageLink, PageMessage } from "../../shell/PageMessage.tsx";
@@ -20,7 +19,7 @@ import { useClock } from "../live.ts";
 import { Beside, BesideOnPhone, ownOf, useStanding } from "../notebook/Beside.tsx";
 import { useNotebookChoices } from "../notebook/choices.tsx";
 import { useNameOf } from "../page-name.ts";
-import { NOT_LISTED, OpenFile } from "./FileOf.tsx";
+import { LoadingFile, NOT_LISTED, OpenFile } from "./FileOf.tsx";
 import "../tasks/task-page.css";
 
 /** How often the page's ages move on. */
@@ -54,7 +53,7 @@ export function NotebookFileScreen({ path, size, now }: NotebookFileScreenProps)
     if (place !== path) navigate({ name: "notebook-file", path: place }, { replace: true });
   }, [place, path]);
   const file = folder?.files.find((one) => one.address === address);
-  if (!isRead && file === undefined) return <Skeleton label="Loading the file" />;
+  if (!isRead && file === undefined) return <LoadingFile />;
   const isGone = read.status === "failed" && isMissing(read.code ?? null);
   const problem = read.status === "failed" ? `Couldn't list the files: ${read.message}` : null;
   if (!isGone && folder === undefined) return <ErrorState message={problem ?? ""} />;

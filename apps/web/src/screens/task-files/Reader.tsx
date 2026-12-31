@@ -269,7 +269,12 @@ export function Reader(props: ReaderProps) {
   }, [isDrawn, place, backAt]);
   const isTaken = useLinksTaken();
   const over = useOver();
-  useFindable(article, text === undefined || over !== undefined ? null : shownAt);
+  const isComing = next !== null || (held === undefined && read.status === "reading");
+  useFindable(
+    article,
+    text === undefined || over !== undefined ? null : shownAt,
+    isComing && over === undefined,
+  );
   /** Opens a picture that what is read links to over it, and keeps its place as another link leads on. */
   const take = (to: Route, going: Going) => {
     if (going === "into" && to.name === "notebook-file" && isPicture(to.path)) {

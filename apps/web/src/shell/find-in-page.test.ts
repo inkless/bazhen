@@ -87,15 +87,37 @@ function page(width = 800) {
 const BEFORE = ["aside"];
 
 describe("a page whose words are searched", () => {
-  it("says so where it is asked for the bar with no document to search", () => {
+  it("says so where the document that the bar was asked for never comes", async () => {
     const { finder, withdraw, told } = page();
     const said = vi.spyOn(console, "error").mockReturnValue();
     withdraw();
+    const [drawn, inItsPlace] = [finder.expect(), finder.expect()];
     finder.open();
-    expect([told, said.mock.calls]).toEqual([
+    drawn();
+    await Promise.resolve();
+    const before = said.mock.calls.length;
+    inItsPlace();
+    await Promise.resolve();
+    expect([told, before, said.mock.calls]).toEqual([
       [],
-      [["The bar that finds words didn't open: no document is offered to it."]],
+      0,
+      [["The bar that finds words didn't open: the document it was asked for never came."]],
     ]);
+  });
+
+  it("opens once the document comes that it was asked for, where the person is still there", () => {
+    const { finder, pane, withdraw, told, wait } = page();
+    withdraw();
+    pane.focus();
+    finder.open();
+    find("#term").focus();
+    finder.offer(pane)();
+    const elsewhere = [...told];
+    finder.open();
+    pane.focus();
+    finder.offer(pane);
+    wait();
+    expect([elsewhere, told.map(({ is }) => is)]).toEqual([[], ["open"]]);
   });
 
   it("has all but the document out of reach for a search, and lets back only what it took", () => {

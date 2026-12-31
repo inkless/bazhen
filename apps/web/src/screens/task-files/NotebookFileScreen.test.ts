@@ -1045,4 +1045,25 @@ describe("finding words in a file, in the desktop app", () => {
     stop();
     expect([before, told]).toEqual([[], ["open", "gone"]]);
   });
+
+  it.each([
+    ["its folder", "/v1/notebook/"],
+    ["the file", "/v1/files/"],
+  ])(
+    "asks for it once the file is there, where Ctrl+F was pressed as %s was read",
+    async (_what, held) => {
+      const { told, stop, wait } = searching();
+      const own = shelving([fileAt("plan.md")], { "plan.md": "# The plan" });
+      const read = Promise.withResolvers<void>();
+      const later = (path: string) => read.promise.then(() => own(path));
+      await reader("plan.md", eitherFolder(held, later, own));
+      wait();
+      pressCtrlF();
+      const before = [...told];
+      read.resolve();
+      await settle();
+      expect([before, told]).toEqual([[], ["open"]]);
+      stop();
+    },
+  );
 });

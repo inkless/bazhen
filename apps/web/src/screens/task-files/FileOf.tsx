@@ -1,6 +1,7 @@
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
-import type { ComponentType, ReactNode } from "react";
+import { type ComponentType, type ReactNode, useRef } from "react";
+import { useFindable } from "../../shell/find-in-page.ts";
 import {
   type Folder,
   type FolderFile,
@@ -38,9 +39,15 @@ export type FileOfProps = {
 export const unlisted = ({ of }: Folder, files: Read<FolderFiles>): string | null =>
   files.status === "failed" ? `Couldn't list the ${of}'s files: ${files.message}` : null;
 
+/** Stands where a file will be, whose words can be asked for already. */
+export function LoadingFile() {
+  useFindable(useRef(null), null, true);
+  return <Skeleton label="Loading the file" />;
+}
+
 /** What `children` draws of the file at `path` of the folder, once the folder's own list names it. */
 export function FileOf({ folder, files, path, Missing, children }: FileOfProps) {
-  if (files.status === "reading") return <Skeleton label="Loading the file" />;
+  if (files.status === "reading") return <LoadingFile />;
   const { of } = folder;
   const list = files.data;
   const problem = unlisted(folder, files);
