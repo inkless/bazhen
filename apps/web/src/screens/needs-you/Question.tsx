@@ -5,6 +5,7 @@ import type { Answered } from "../../subjects/needs-you.ts";
 import { AskedText } from "./AskedText.tsx";
 import { Choices } from "./Choices.tsx";
 import { firstLineOf } from "./asked-text.ts";
+import { boxStop } from "./card-stops.ts";
 
 /**
  * Where one question of a card is answered: the answers it offers, and the box for the person's own
@@ -52,6 +53,7 @@ export function Question({
       {offers && (
         <Choices
           ask={ask}
+          at={at}
           name={asked === null ? name : firstLineOf(asked)}
           picks={answered.picks}
           isShown={!boxed}
@@ -61,6 +63,7 @@ export function Question({
       )}
       {boxed && ask?.picksOnly !== true && (
         <TextArea
+          data-stop={boxStop(at)}
           rows={offers || several ? 1 : 3}
           label={offers ? "Add to it, or answer in your own words" : label}
           value={answered.text}

@@ -116,7 +116,9 @@ A height query has no class.
     `border.strong` in a form and the quiet `border` on a search box, whose icon or words say what
     it is, as an edge that changed would make the field one left look like the one in use. Nor has
     a region or a scroll pane a ring, nor a list where the grey itself moves with the keys: Go to
-    and the lists of projects.
+    and the lists of projects. Nor has what the keys stand on in a card of Needs you: a `›` at the
+    card's edge and the grey, or a button's black, say it there, never with the ring as well. No other
+    button is black meanwhile, as the black one is what Enter presses.
   - Forced colours draw every outline, at 2px, as the browser decides.
 - **Strokes**: `stroke.hairline` (1px) is every border and divider. A lamp's rings and corners are
   its own geometry, not strokes, and stay numbers.
@@ -577,20 +579,29 @@ the shortcut list doesn't name them.
 A screen's list steps through its rows by J, K and the arrows, with `stepRows`
 (`apps/web/src/screens/row-keys.ts`) on the screen, so they start at an end of the list from the
 scroll pane, where a screen's focus begins. The selected row is the one with focus: no index is
-kept beside it, so a list that changes can't move the selection to another row. In Needs you that is
-the card, which only these keys focus: Tab still goes through its buttons. As the card with focus
-leaves, focus goes to the one that followed it (`apps/web/src/screens/needs-you/kept-focus.ts`), so
-the keys carry on from there.
+kept beside it, so a list that changes can't move the selection to another row.
 
-A key that acts on a row, as A, D and R do on a card in Needs you, runs the function its button
-runs, only with focus on the row or in it, and ignores a held key's repeats: they can approve a
-command, and the next row may have focus by the second. For the same reason a row given focus as
-another left takes none of these keys for half a second, so a double tap can't answer the next one.
-1 to 4 only pick an answer a question offers, and put focus on Send, so Enter is what answers.
+Needs you is for a person at a keyboard, as in a terminal: every card can be answered there without a
+mouse. The cursor is the browser's focus. The arrows, J and K go through all that a card offers and
+on to the next, and Tab goes from card to card. In a box every key types; an arrow leaves it where the
+caret has no line to go to, and Escape at once. A button there shows its key, an answer its number, and
+the shortcut list names them all.
 
-Enter with ⌘, or Ctrl off Apple's platforms, does what Send does there and beside a page
-(`apps/web/src/screens/send-key.ts`). It is taken before a button sees it, so it presses no other,
-and a card given focus as another left doesn't take it for that half second either.
+- A key that answers does what the button does whose key it is, and puts focus on that button. Nothing
+  answers by the first press of a number: it picks, and Enter sends.
+- A held key counts once, but for a step.
+- A card given focus takes none of the keys that answer for half a second, and says "Too early, not
+  taken" beside the heading: the first of two quick presses may have closed the card before it. They are
+  the rows of the table that `waits`.
+- Nor does one that was scrolled out of sight take them: the first brings it back.
+- As the card with focus leaves, focus goes to where the one that followed it begins
+  (`apps/web/src/screens/needs-you/kept-focus.ts`): on what is left to send, else its first answer or
+  button. One too tall to be seen at once has it on the card itself, to be read first, and A goes to
+  Allow before it allows.
+- Enter with ⌘, or Ctrl off Apple's platforms, does what Send does, from the card, its answers and its
+  box. From another button it does nothing. Beside a page it is `apps/web/src/screens/send-key.ts`.
+
+How a page gets keys like these is in [the web app's architecture](../app-architecture.md).
 
 Outside a terminal the page has a key of its own (`apps/web/src/shell/keys/page-keys.ts`): Escape
 goes back to the terminal, the page's or, while it is live, the one last shown. It acts in the

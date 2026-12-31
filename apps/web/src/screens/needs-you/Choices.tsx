@@ -3,6 +3,7 @@ import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
 import { type KeyboardEvent, type MouseEvent, useId } from "react";
 import { ARROWS } from "../row-keys.ts";
 import { pickedAfter } from "./asked-text.ts";
+import { answerStop } from "./card-stops.ts";
 
 /** The arrows move among the answers, as in any such list, and not from card to card. */
 const keepArrows = (event: KeyboardEvent) => {
@@ -27,6 +28,7 @@ const Said = ({ option: { label, why, recommended } }: { option: AnswerOption })
  */
 export function Choices({
   ask,
+  at = 0,
   name,
   picks,
   isShown = false,
@@ -34,6 +36,8 @@ export function Choices({
   onPick,
 }: {
   ask: AskedQuestion;
+  /** Its place among the questions asked with it. */
+  at?: number;
   /** What the list is called to a screen reader: the question. */
   name: string;
   /** The labels picked. */
@@ -75,13 +79,14 @@ export function Choices({
       aria-label={name}
       onKeyDown={keepArrows}
     >
-      {ask.options.map((option) => {
+      {ask.options.map((option, place) => {
         const { label } = option;
         return (
           <label key={label} className="need-choice picks">
             <input
               type={ask.many ? "checkbox" : "radio"}
               name={id}
+              data-stop={answerStop(at, place)}
               checked={picks.includes(label)}
               disabled={isDisabled}
               onChange={() => press(label)}

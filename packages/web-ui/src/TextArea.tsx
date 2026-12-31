@@ -11,6 +11,8 @@ export interface TextAreaProps {
   maxLength?: number | undefined;
   /** Its words can be read and copied, not changed, as while they are being sent. */
   isReadOnly?: boolean;
+  /** What a page's keys call it, as a place focus can go to. */
+  "data-stop"?: string;
   onKeyDown?: ((event: KeyboardEvent<HTMLTextAreaElement>) => void) | undefined;
   ref?: Ref<HTMLTextAreaElement>;
 }
@@ -23,6 +25,7 @@ export function TextArea({
   rows = 3,
   maxLength,
   isReadOnly = false,
+  "data-stop": stop,
   onKeyDown,
   ref,
 }: TextAreaProps) {
@@ -39,6 +42,7 @@ export function TextArea({
         ref={ref}
         className="text-area-input"
         rows={rows}
+        data-stop={stop}
         {...(onKeyDown && { onKeyDown })}
       />
     </TextField>

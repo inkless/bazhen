@@ -409,8 +409,9 @@ function Centre({
 const onPage = () => document.activeElement === null || document.activeElement === document.body;
 
 /**
- * Puts focus on the centre, or its screen's scroll pane, when it falls to the page. After a move, whose screen took the focused
- * control with it, at once. Otherwise once React Aria has had its turn to give it back, and only
+ * Puts focus on the centre, or its screen's scroll pane, when it falls to the page. After a move, whose
+ * screen took the focused control with it, at once, and also where it was on the centre itself, as while
+ * the screen before still loaded: that is on nothing of the new one. Otherwise once React Aria has had its turn to give it back, and only
  * when what held it last has left the page or sat in an overlay, so a click on the page's bare
  * ground keeps it there. Browsers differ on whether removing the focused element fires focusout,
  * so the frame looks after each of its draws too.
@@ -438,7 +439,7 @@ function useFocusFallback(centre: Landing, path: string) {
   useEffect(() => {
     if (at.current !== path) {
       at.current = path;
-      if (onPage()) landOn(centre);
+      if (onPage() || document.activeElement === centre.current) landOn(centre);
     } else if (onPage()) later(last, centre);
   });
 }
@@ -722,7 +723,13 @@ function Frame({
     });
     if (isHidden) detailsRef.current?.focus();
   };
-  useAppKey("needs-you", () => navigate(HOME));
+  useAppKey("needs-you", () => {
+    const isThere = route?.name === HOME.name;
+    flushSync(() => navigate(HOME));
+    // Pressed there, it brings the cursor back to the list from wherever else on the page it is.
+    const list = centreRef.current && scrollPaneIn(centreRef.current);
+    if (isThere && list?.contains(document.activeElement) !== true) landOn(centreRef);
+  });
   useAppKey("tasks", () => {
     navigate({ name: "tasks" });
     focusSearchOf("tasks");

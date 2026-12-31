@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { type KeyboardEvent, act, createElement, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { usePart } from "../../shell/keys/part.ts";
 import type { NamedTask } from "../../subjects/tasks.ts";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import type { NeedRow } from "../../subjects/needs-you.ts";
@@ -13,7 +14,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const acts = ({ key }: KeyboardEvent) => ["a", "d"].includes(key);
+/** The keys that answer, which wait; what each does is left to the row it reaches. */
+const TABLE = ["a", "d", "enter"].map((key) => ({ id: key, chords: [key], waits: true as const }));
+const nothing = () => {};
 const NO_TASKS = new Map<string, NamedTask>();
 
 type ScreenProps = {
@@ -28,7 +31,8 @@ const rowsOf = (open: readonly NeedRow[]) => open.map((row) => ({ row, ended: fa
 function Screen({ open = NONE, onKeyDown, hook, ...rest }: ScreenProps & { loading?: boolean }) {
   const [drawn, setDrawn] = useState({ open, rows: rowsOf(open) });
   if (drawn.open !== open) setDrawn({ open, rows: rowsOf(open) });
-  const kept = useKeptFocus(rest.loading === true ? undefined : drawn.rows, NO_TASKS, acts);
+  const kept = useKeptFocus(rest.loading === true ? undefined : drawn.rows, NO_TASKS, nothing);
+  const { part } = usePart(() => ({}), { hold: kept.hold, table: TABLE });
   hook?.(kept.early);
   const rows = open.map(({ id }) =>
     createElement(
@@ -37,7 +41,11 @@ function Screen({ open = NONE, onKeyDown, hook, ...rest }: ScreenProps & { loadi
       createElement("button", { id: `${id}-button` }),
     ),
   );
-  return createElement("section", kept.screen, createElement(ScrollPane, { label: "Rows" }, rows));
+  return createElement(
+    "section",
+    { ...kept.screen, ...part },
+    createElement(ScrollPane, { label: "Rows" }, rows),
+  );
 }
 
 /** A screen of rows; `show` draws those named, giving the id or class of what has focus after. */
@@ -109,7 +117,7 @@ describe("useKeptFocus", () => {
     expect(got).toEqual(["j", "k", "a"]);
   });
 
-  it("keeps Enter and Space from a row's buttons for that while, and from nothing else", () => {
+  it("keeps Enter from a row and its buttons for that while, and no key that answers nothing", () => {
     const { show, got } = screen();
     show("a", "b");
     focus("a");
@@ -117,14 +125,14 @@ describe("useKeptFocus", () => {
     const given = performance.now();
     const does = ["b-button", "b"].map((id) => {
       focus(id);
-      return ["Enter", " "].map((key) => press(key, given + 10));
+      return ["Enter", "x"].map((key) => press(key, given + 10));
     });
     expect([does, got]).toEqual([
       [
-        [false, false],
-        [true, true],
+        [false, true],
+        [false, true],
       ],
-      ["Enter", " "],
+      ["x", "x"],
     ]);
   });
 

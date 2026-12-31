@@ -1,94 +1,67 @@
-import type { AskedQuestion } from "@bazhen/protocol/web";
-import type { KeyboardEvent } from "react";
-import { takePartKey } from "../../shell/keys/part-keys.ts";
-import { LIST_KEY_TABLE } from "../../shell/keys/table.ts";
-import type { Answered } from "../../subjects/needs-you.ts";
-import { alone } from "../row-keys.ts";
-import { nextOpen, pickedAfter, questionFor } from "./asked-text.ts";
-import type { Action } from "./card-actions.ts";
+import type { PartKeys, Stop } from "../../shell/keys/part.ts";
+import type { ListKeyRow } from "../../shell/keys/table.ts";
+import { answerKeys, nextStop } from "./answer-keys.ts";
+import { isAnswer, questionFor } from "./asked-text.ts";
+import { ACTIONS, type Action, DRAWN } from "./card-actions.ts";
+import { CARD, LINK, PAGE, askedAt } from "./card-stops.ts";
+import type { NeedCard } from "./use-need-card.tsx";
 
-/** Whether `element` is a box for the person's words: a card has no other text fields. */
-export const isBox = (element: EventTarget | null) => element instanceof HTMLTextAreaElement;
+/** The stops of the reply itself, where a letter that answers could be one meant as a word. */
+const IN_REPLY: ReadonlySet<Stop> = new Set(["send", "cancel", "copy", "discard"]);
 
-/** A card as its keys find it. */
-export interface KeyedCard {
-  readonly questions: readonly AskedQuestion[];
-  readonly answers: readonly Answered[];
-  /** An answer can be picked and written now. */
-  readonly takesWords: boolean;
-  /** What was last done is still under way. */
-  readonly isPending: boolean;
-  /** The box for a denial's reason shows, whose own button alone answers. */
-  readonly isReasoning: boolean;
-  readonly offers: (action: Action) => boolean;
-  readonly press: (action: Action) => void;
-  /** Shows the box for the words of the question `at` and goes into it. */
-  readonly write: (at: number) => void;
-  /** Opens its agent's terminal, where it has one. */
-  readonly open: (() => void) | undefined;
-  /** Keeps what is picked of the question `at`, drawn at once. */
-  readonly pick: (picks: readonly string[], at: number) => void;
-  readonly focusCard: () => void;
-  readonly focusSend: () => void;
-  readonly focusQuestion: (at: number) => void;
-}
-
-/** The question a key pressed at `from` is for: the one focus is in, or the first still open. */
-function questionAt({ answers }: KeyedCard, from: HTMLElement): number {
-  const focused = from.closest<HTMLElement>("[data-question]")?.dataset["question"];
-  return questionFor(answers, focused === undefined ? null : Number(focused));
-}
-
-/** Picks the answer at a number's place. */
-function pickFrom(card: KeyedCard, from: HTMLElement) {
-  const { questions, answers } = card;
-  const several = questions.length > 1;
-  const at = questionAt(card, from);
-  const ask = questions[at];
-  if (!card.takesWords || card.isPending || ask === undefined) return undefined;
-  return (place: number) => {
-    const choice = ask.options[place];
-    if (choice === undefined) return;
-    const next = answers.map((one, other) =>
-      other === at ? { ...one, picks: pickedAfter(ask, one.picks, choice.label) } : one,
-    );
-    card.pick(next[at]?.picks ?? [], at);
-    const following = nextOpen(next, at);
-    const goesOn = next[at]?.picks.length !== 0 && !(several && ask.many);
-    if (several && !goesOn) card.focusQuestion(at);
-    else if (following === null) card.focusSend();
-    else if (several) card.focusQuestion(following);
-    else card.focusCard();
-  };
-}
-
-/** Does what the key of `event`, pressed on `card` or in it, is for there. */
-export function pressOnCard(event: KeyboardEvent, card: KeyedCard): void {
-  const { key, target, currentTarget } = event;
-  if (!(target instanceof HTMLElement)) return;
-  if (key === "Escape" && alone(event) && isBox(target)) {
-    event.preventDefault();
-    card.focusCard();
-    return;
+/** The action each key that has one does on a card: the first it offers of those with that key. */
+export function keyedActions({ offers }: Pick<NeedCard, "offers">) {
+  const keyed = new Map<ListKeyRow["id"], Action>();
+  for (const action of DRAWN) {
+    const { key } = ACTIONS[action];
+    if (key !== undefined && offers(action) && !keyed.has(key)) keyed.set(key, action);
   }
-  const isFree = !card.isPending && !card.isReasoning;
-  // On what the reply has of its own, as Send, a letter that answers could be one meant as a word.
-  const isInReply = target.closest("[data-reply]") !== null;
-  /** Presses the first of `actions` the card offers. */
-  const first = (...actions: readonly Action[]) => {
-    const offered = isFree && !isInReply ? actions.find(card.offers) : undefined;
-    return offered && (() => card.press(offered));
+  return keyed;
+}
+
+/** What each key does now on `card`, with focus on `stop`. */
+export function cardKeys(card: NeedCard, stop: Stop): PartKeys<ListKeyRow["id"]> {
+  const { answers, goTo, pending, several, takesWords } = card;
+  const asked = { ...card, canAnswer: takesWords && !pending };
+  const on = askedAt(stop);
+  const canDecide = !pending && !card.reasoning && !IN_REPLY.has(stop);
+  const actions = canDecide ? keyedActions(card) : new Map<ListKeyRow["id"], Action>();
+  const decide = (action: Action) => {
+    // The button focus was on is disabled meanwhile, and not every browser says that focus left it.
+    goTo(action);
+    card.press(action);
   };
-  takePartKey(
-    event,
-    {
-      "list.open": target === currentTarget ? card.open : undefined,
-      "need.allow": first("allow"),
-      "need.deny": first("deny", "dismiss"),
-      "need.reply":
-        isFree && card.offers("reply") ? () => card.write(questionAt(card, target)) : undefined,
-      "need.pick": pickFrom(card, target),
-    },
-    LIST_KEY_TABLE,
+  const pressed = Object.fromEntries(
+    [...actions].map(([key, action]) => [key, () => decide(action)]),
   );
+  const allow = actions.get("need.allow");
+
+  const send = () => {
+    // From another button it does nothing, nor sends a reason out of its sight.
+    if (stop !== CARD && stop !== "send" && on === null) return;
+    if (card.canSend && (!card.denies || on !== null)) {
+      // A card that closes with focus in its box keeps it, for what is still being typed.
+      if (on !== null) goTo("send");
+      card.send();
+    } else if (several && asked.canAnswer && !answers.every(isAnswer))
+      goTo(nextStop(asked, answers, questionFor(answers, on?.at ?? null)));
+  };
+  const fromCard = () => {
+    if (card.isUnread()) card.readOn(1);
+    else if (card.begin === PAGE) goTo(PAGE);
+    // To a button that answers it doesn't go by itself: Enter pressed on would press that.
+    else if (card.begin === CARD && asked.canAnswer) card.write(questionFor(answers, null));
+  };
+  return {
+    ...pressed,
+    ...answerKeys(asked, stop),
+    ...(stop === CARD && { "cursor.take": fromCard }),
+    // Nobody allows what they haven't seen: the first A goes to the end of a card that long.
+    ...(allow !== undefined && card.isUnread(allow) && { "need.allow": () => void goTo(allow) }),
+    // On a link it opens a tab of its own.
+    "answer.send": stop === LINK ? undefined : send,
+    "need.terminal": card.open,
+    // An answer has Space for itself, as a box to tick does.
+    "need.page": on === null ? (at) => card.readOn(at === 0 ? 1 : -1) : undefined,
+  };
 }

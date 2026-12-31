@@ -24,6 +24,9 @@ const MARKER = "sk-e2e-private";
 // Each held approval is let go before its agent closes, so none stays open into the next test.
 test.afterEach(() => dropRaised());
 
+/** How long a card just come to takes no key that answers, in ms, whatever else is pressed. */
+const SETTLED = 500;
+
 test("lists what needs the person in the daemon's order, each with only its actions, and answers the agent as pressed", async ({
   page,
 }) => {
@@ -43,9 +46,9 @@ test("lists what needs the person in the daemon's order, each with only its acti
     .toEqual(order);
   const row = (text: string) => open.getByRole("listitem").filter({ hasText: text });
   expect([
-    await row("release-one").getByRole("button").allTextContents(),
-    await row("release-two").getByRole("button").allTextContents(),
-    await row("Which database?").getByRole("button").allTextContents(),
+    await row("release-one").locator(".button-label").allTextContents(),
+    await row("release-two").locator(".button-label").allTextContents(),
+    await row("Which database?").locator(".button-label").allTextContents(),
   ]).toEqual([
     ["Allow", "Deny", "Deny with a reason", "Open terminal"],
     ["Allow", "Deny", "Deny with a reason", "Open terminal"],
@@ -77,16 +80,11 @@ test("reaches a row by J from the page's own focus, and its agent's terminal by 
   const asked = rows.filter({ hasText: "Which colour?" });
   await expect(asked).toBeVisible();
   await page.getByRole("region", { name: "Open and closed needs" }).focus();
-  await page.keyboard.press("j");
-  await expect(rows.first()).toBeFocused();
-  const at = await rows.evaluateAll((all) =>
-    all.findIndex((row) => row.textContent.includes("Which colour?")),
-  );
-  for (let row = 1; row <= at; row++) {
-    await page.keyboard.press("j");
-    await expect(rows.nth(row)).toBeFocused();
-  }
-  await expect(asked).toBeFocused();
+  // It goes on from there to the first card by itself, and J through what each offers.
+  await expect(rows.first().locator(":focus")).toHaveCount(1);
+  while ((await asked.locator(":focus").count()) === 0) await page.keyboard.press("j");
+  await expect(asked.getByRole("button", { name: /^Open terminal/ })).toBeFocused();
+  await page.waitForTimeout(SETTLED);
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(appPage(`/agents/${agentId}`));
 });
@@ -123,12 +121,12 @@ test("answers approvals by A and D, going on to the next as each closes", async 
   await page.goto(appPage("/needs-you"));
   const row = (id: string | undefined) => page.locator(`[data-need="${id}"]`);
   await row(first?.id).focus();
+  await page.waitForTimeout(SETTLED);
   await page.keyboard.press("a");
   expect(await first?.decision).toBe("allow");
   await expect(row(first?.id)).toHaveCount(0);
-  await expect(row(second?.id)).toBeFocused();
-  // A row given focus takes no key that answers for half a second, whatever else is pressed.
-  await page.waitForTimeout(500);
+  await expect(row(second?.id).getByRole("button", { name: "Allow" })).toBeFocused();
+  await page.waitForTimeout(SETTLED);
   await page.keyboard.press("d");
   expect(await second?.decision).toBe("deny");
   await expect(row(second?.id)).toHaveCount(0);
@@ -147,7 +145,7 @@ test("denies with a reason from a phone, which the agent is given, and lets the 
   const box = card.getByRole("textbox", { name: "Your reason" });
   await expect(box).toBeFocused();
   await box.fill("Not on main.\nUse a branch.");
-  await card.getByRole("button", { name: "Deny", exact: true }).click();
+  await card.getByRole("button", { name: "Deny, with your words" }).click();
   expect([await raised.decision, await raised.message]).toEqual([
     "deny",
     "Not on main.\nUse a branch.",
@@ -172,12 +170,10 @@ test("picks an answer by its number, keeps it over a visit elsewhere, and sends 
   await expect(send).toBeDisabled();
   await card.focus();
   await page.keyboard.press("2");
-  await expect(send).toBeFocused();
+  await expect(answer(/^Not yet/)).toBeFocused();
   await page.keyboard.press("1");
   await page.keyboard.press("1");
-  await expect(card.getByRole("radio", { checked: true })).toHaveCount(0);
-  await expect(card).toBeFocused();
-  await answer(/^Yes/).click();
+  await expect(answer(/^Yes/)).toBeChecked();
   await page.keyboard.press("Space");
   await expect(answer(/^Yes/)).not.toBeChecked();
   await answer(/^Yes/).click();
@@ -216,6 +212,8 @@ test("answers what Claude Code asks at once by numbers and words, each question 
   await page.keyboard.press("1");
   await expect(card.getByRole("status")).toHaveText("1 of 2 has no answer yet");
   await expect(send).toBeDisabled();
+  await page.waitForTimeout(SETTLED);
+  await page.keyboard.press("Enter");
   await page.keyboard.press("2");
   await page.keyboard.press("1");
   await card.getByRole("group", { name: "Where?" }).getByRole("textbox").fill("not the old ones");
@@ -495,9 +493,9 @@ for (const size of SIZES) {
     // The list is long enough to scroll at all: its last row starts out of view.
     await expect(rows.last()).not.toBeInViewport();
 
-    // Alt+F6, to the centre from anywhere, lands on the list, and Page Down scrolls it with no Tab.
+    // Alt+F6, to the centre from anywhere, lands on the first card, and Page Down scrolls from it.
     await page.keyboard.press("Alt+F6");
-    await expect(pane).toBeFocused();
+    await expect(rows.first().locator(":focus")).toHaveCount(1);
     await page.keyboard.press("PageDown");
     await expect.poll(() => pane.evaluate((list) => list.scrollTop)).toBeGreaterThan(0);
 

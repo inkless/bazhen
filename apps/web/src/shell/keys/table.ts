@@ -327,6 +327,10 @@ export interface PartKeyRow<Id extends string = string> {
   readonly appleChords?: readonly string[];
   /** Its key is the digit 1, and stands for each up to this one. */
   readonly upTo?: number;
+  /** A held key does it again, as a step does. */
+  readonly repeats?: true;
+  /** It works in a text field too: always, or, of an arrow, where the caret has no line to go to. */
+  readonly inText?: true | "edge";
   /** It answers something, so it waits a moment on what has just come under it. */
   readonly waits?: true;
 }
@@ -336,56 +340,114 @@ export interface ListKeyRow extends PartKeyRow<
   | "list.move"
   | "list.open"
   | "page.terminal"
+  | "cursor.move"
+  | "cursor.step"
+  | "cursor.next"
+  | "cursor.previous"
+  | "cursor.take"
+  | "answer.pick"
+  | "answer.write"
+  | "answer.send"
+  | "answer.leave"
   | "need.allow"
   | "need.deny"
-  | "need.reply"
-  | "need.pick"
-  | "need.send"
+  | "need.terminal"
+  | "need.page"
 > {
   readonly label: string;
   readonly group: KeyGroup;
 }
 
 /**
- * The page's own key outside a terminal (`page-keys.ts`), and the keys of Needs you's and Tasks'
- * lists (`screens/row-keys.ts`), of a card in Needs you (`screens/needs-you/card-keys.ts`) and
- * what sends an answer there or beside a page (`screens/send-key.ts`), which config.toml doesn't move. The fleet's list (`screens/fleet/line-keys.ts`) has keys too, for
- * someone without a mouse, which the shortcut list leaves out.
+ * The keys inside pages, which config.toml doesn't move, in the order the list of keys shows them: a
+ * part of a page says what each does there (`usePart` in `part.ts`). `page.terminal` is the page's
+ * own (`page-keys.ts`), and `list.*` are the lists' (`screens/row-keys.ts`). The fleet's list
+ * (`screens/fleet/line-keys.ts`) has keys too, for someone without a mouse, which this leaves out.
  */
 export const LIST_KEY_TABLE: readonly ListKeyRow[] = [
   { id: "page.terminal", label: "Back to the terminal", group: "Go", chords: ["escape"] },
   { id: "list.move", label: "Move down or up (or ↓ ↑)", group: "In lists", chords: ["j", "k"] },
   { id: "list.open", label: "Open", group: "In lists", chords: ["enter"] },
   {
-    id: "need.allow",
-    label: "Allow, or approve, the selected card",
+    id: "cursor.move",
+    label: "Move down or up, and on to the next card",
     group: "In Needs you",
-    chords: ["a"],
+    chords: ["arrowdown", "arrowup"],
+    repeats: true,
+    inText: "edge",
+  },
+  {
+    id: "cursor.step",
+    label: "The same, but past a box for words (or → ←)",
+    group: "In Needs you",
+    chords: ["j", "k", "arrowright", "arrowleft"],
+    repeats: true,
+  },
+  { id: "cursor.next", label: "Next card", group: "In Needs you", chords: ["tab"], repeats: true },
+  {
+    id: "cursor.previous",
+    label: "Card before",
+    group: "In Needs you",
+    chords: ["shift+tab"],
+    repeats: true,
+  },
+  {
+    id: "cursor.take",
+    label: "Do what the cursor is on",
+    group: "In Needs you",
+    chords: ["enter"],
     waits: true,
   },
-  { id: "need.deny", label: "Deny", group: "In Needs you", chords: ["d"], waits: true },
   {
-    id: "need.reply",
-    label: "Reply, or ask for changes",
+    id: "answer.pick",
+    label: "Pick that answer, or tick it",
+    group: "In Needs you",
+    chords: ["1"],
+    upTo: 9,
+  },
+  {
+    id: "answer.write",
+    label: "Write an answer, or why you deny",
     group: "In Needs you",
     chords: ["r"],
     waits: true,
   },
   {
-    id: "need.pick",
-    label: "Pick answer 1 to 4",
-    group: "In Needs you",
-    chords: ["1"],
-    upTo: 4,
-    waits: true,
-  },
-  {
-    id: "need.send",
-    label: "Send your answer, beside a page too",
+    id: "answer.send",
+    label: "Send what is picked and written, beside a page too",
     group: "In Needs you",
     chords: ["ctrl+enter"],
     appleChords: ["meta+enter"],
     waits: true,
+  },
+  {
+    id: "answer.leave",
+    label: "Stop writing",
+    group: "In Needs you",
+    chords: ["escape"],
+    inText: true,
+  },
+  {
+    id: "need.allow",
+    label: "Allow, or approve",
+    group: "In Needs you",
+    chords: ["a"],
+    waits: true,
+  },
+  { id: "need.deny", label: "Deny, or dismiss", group: "In Needs you", chords: ["d"], waits: true },
+  {
+    id: "need.terminal",
+    label: "Open the agent's terminal",
+    group: "In Needs you",
+    chords: ["o"],
+    waits: true,
+  },
+  {
+    id: "need.page",
+    label: "A page down, or up with Shift",
+    group: "In Needs you",
+    chords: ["space", "shift+space"],
+    repeats: true,
   },
 ];
 
