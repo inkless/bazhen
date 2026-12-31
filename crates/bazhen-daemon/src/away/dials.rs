@@ -154,7 +154,7 @@ impl Lines {
     }
 
     /// Asks for a try of `computer` at once; answers whether this one connects to it at all.
-    pub(super) fn ask(&self, computer: &HostId, ask: Ask) -> bool {
+    pub(crate) fn ask(&self, computer: &HostId, ask: Ask) -> bool {
         self.dial(computer, |dial| dial.asked(ask)).is_some()
     }
 

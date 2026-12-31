@@ -76,13 +76,13 @@ use crate::promised::{Hooked, OnClose, OnItem, hook_failed, layer_tx, start_tx};
 pub use crate::routes::PathId;
 use crate::routes::{Shared, Stop, http_router_with, socket_router_with};
 pub use crate::routes::{fail, fail_fields, internal};
-pub use crate::views::{VIEW_BUDGET_BYTES, row_text};
+pub use crate::views::VIEW_BUDGET_BYTES;
 use crate::writer::Writer;
 pub use bazhen_core::text::{SUMMARY_MAX, printable, printable_lines};
 // The type alone: nothing of `bazhen_access` that makes one may be given to a layer.
 pub use bazhen_access::identity::Caller;
 pub use bazhen_protocol::text::whole;
-pub use bazhen_store::cut_exact;
+pub use bazhen_store::{cut_exact, row_text};
 
 /// What a layer brings to the daemon.
 #[derive(Debug, Clone, Copy)]

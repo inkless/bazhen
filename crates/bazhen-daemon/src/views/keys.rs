@@ -89,9 +89,9 @@ fn past_cap(table: &str, entries: &str, has: usize, max: usize) -> Option<KeyPro
     })
 }
 
-/// `text` cut to [`ROW_TEXT_MAX_BYTES`], as [`super::row_text`] cuts it.
+/// `text` cut to [`ROW_TEXT_MAX_BYTES`], as [`bazhen_store::row_text`] cuts it.
 fn row_text(text: &str) -> String {
-    super::row_text(text, ROW_TEXT_MAX_BYTES)
+    bazhen_store::row_text(text, ROW_TEXT_MAX_BYTES)
 }
 
 #[cfg(test)]

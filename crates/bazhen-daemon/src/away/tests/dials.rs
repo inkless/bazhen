@@ -84,7 +84,7 @@ impl Dialler {
         let stop = CancellationToken::new();
         self.runtime.block_on(async {
             tokio::select! {
-                () = follow(self.f.shared.clone(), self.env(), stop.clone()) => panic!("it ended"),
+                () = follow(self.f.shared.for_away.clone(), self.env(), Arc::new(|_| false), stop.clone()) => panic!("it ended"),
                 () = script => {}
             }
             // What it left running is gone only once the runtime has gone on.
@@ -501,7 +501,12 @@ fn as_the_daemon_stops_it_waits_for_no_ssh_and_leaves_none_behind() {
     let dialler = known(&stands(&host(1)));
     let stop = CancellationToken::new();
     let took = dialler.runtime.block_on(async {
-        let follow = follow(dialler.f.shared.clone(), dialler.env(), stop.clone());
+        let follow = follow(
+            dialler.f.shared.for_away.clone(),
+            dialler.env(),
+            Arc::new(|_| false),
+            stop.clone(),
+        );
         let stops = async {
             dialler.is_up().await;
             stop.cancel();
@@ -546,15 +551,25 @@ impl Dialler {
         let (state, path) = (State(self.f.shared.clone()), PathId(id.to_string()));
         let asked = Bytes::from(asked.to_string());
         match what {
-            "connect" => pressed(settings::connect(state, path, device, asked)).await,
-            "change" => pressed(settings::change(state, path, device, asked)).await,
+            "connect" => {
+                pressed(crate::computer_settings::connect(
+                    state, path, device, asked,
+                ))
+                .await
+            }
+            "change" => pressed(crate::computer_settings::change(state, path, device, asked)).await,
             other => panic!("no press with a body is called {other}"),
         }
     }
 
     async fn names(&self, device: Result<PairedDevice, NotPaired>, to: &Value) -> u16 {
         let asked = Bytes::from(json!({ "name": to }).to_string());
-        pressed(settings::name(State(self.f.shared.clone()), device, asked)).await
+        pressed(crate::computer_settings::name(
+            State(self.f.shared.clone()),
+            device,
+            asked,
+        ))
+        .await
     }
 
     async fn presses(&self, what: &str, id: &HostId) -> u16 {
@@ -570,8 +585,8 @@ impl Dialler {
         let (state, path) = (State(self.f.shared.clone()), PathId(id.to_owned()));
         let answer = async {
             match what {
-                "disconnect" => settings::disconnect(state, path, device).await,
-                "retry" => settings::retry(state, path, device).await,
+                "disconnect" => crate::computer_settings::disconnect(state, path, device).await,
+                "retry" => crate::computer_settings::retry(state, path, device).await,
                 other => panic!("no press is called {other}"),
             }
         };
@@ -741,7 +756,7 @@ fn a_computer_both_ends_turned_on_is_turned_off_here_though_its_line_stands() {
             far.greet(&host(1), Some("Mac"));
             far.next(|line| line.agents).await;
             let path = PathId(host(1).to_string());
-            let off = settings::disconnect(State(shared), path, Ok(phone()));
+            let off = crate::computer_settings::disconnect(State(shared), path, Ok(phone()));
             assert_eq!(pressed(off).await, 204);
             while far.hears.recv().await.is_some() {}
         }

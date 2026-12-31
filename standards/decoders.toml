@@ -534,7 +534,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   splits the last bytes of a file into lines at each newline, up to a fixed limit, and hands each \
   as lossy UTF-8 to the harness's context::read, whose Js::parse is listed; a proptest holds the \
   lines it hands on to a whole split of the same bytes, for any chunk size and limit"""
-"crates/bazhen-daemon/src/mail_routes.rs::send" = """\
+"crates/bazhen-daemon/src/away/mail_route.rs::send_message" = """\
   hands its body to edge::edge for SendMessageRequest, which the protocol's edge target fuzzes; \
   reads the path only as the agent's id or live name, for the store to resolve"""
 "crates/bazhen-daemon/src/doctor.rs::refresh_env" = """\
@@ -1759,11 +1759,11 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/away/ssh.rs::Call::went" = """\
   compares the last lines ssh wrote with what OpenSSH says as it is refused, and shows one, cut, as \
   text; parses none"""
-"crates/bazhen-daemon/src/away/settings.rs::connect" = """\
+"crates/bazhen-daemon/src/computer_settings.rs::connect" = """\
   hands the body to edge, which the edge target fuzzes; reads nothing itself"""
-"crates/bazhen-daemon/src/away/settings.rs::change" = """\
+"crates/bazhen-daemon/src/computer_settings.rs::change" = """\
   hands the body to edge, which the edge target fuzzes; reads nothing itself"""
-"crates/bazhen-daemon/src/away/settings.rs::name" = """\
+"crates/bazhen-daemon/src/computer_settings.rs::name" = """\
   hands the body to edge, which the edge target fuzzes; reads nothing itself"""
 "crates/bazhen-protocol/src/remote/printed.rs::Printed::add" = "reached only through Printed::take, fuzzed"
 "crates/bazhen-protocol/src/remote/printed.rs::Printed::meant" = "reached only through Printed::take, fuzzed"

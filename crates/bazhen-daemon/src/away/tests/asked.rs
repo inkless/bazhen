@@ -20,7 +20,7 @@ async fn body_of(response: Response) -> (u16, Value) {
 }
 
 async fn listed(f: &Fixture) -> Value {
-    let (status, body) = body_of(list(State(f.shared.clone())).await).await;
+    let (status, body) = body_of(list(State(f.shared.for_away.clone())).await).await;
     assert_eq!(status, 200, "{body}");
     body
 }
@@ -116,8 +116,8 @@ fn lists_each_computer_with_who_is_open_there_only_while_it_is_connected_and_not
 fn tells_an_agent_and_not_the_human_which_computer_has_the_agent_nobody_here_is() {
     let f = dialler();
     let send = async |caller: Option<&AgentId>, to: &str| {
-        let sent = crate::mail_routes::send(
-            State(f.shared.clone()),
+        let sent = crate::away::send_message(
+            State(f.shared.for_away.clone()),
             PathId(to.to_owned()),
             Extension(crate::testing::caller(caller.cloned())),
             Bytes::from(json!({ "idempotencyKey": "k", "body": "hi" }).to_string()),

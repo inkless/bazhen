@@ -18,8 +18,8 @@ use bazhen_protocol::ids::HostId;
 use bazhen_protocol::names::ComputerName;
 use bazhen_store::{ComputerLink, Connected};
 
-use super::tries::Ask;
-use super::{Over, told};
+use crate::away::tries::Ask;
+use crate::away::{Over, told};
 use crate::paired::{NotPaired, PairedDevice};
 use crate::routes::{PathId, Shared, fail};
 

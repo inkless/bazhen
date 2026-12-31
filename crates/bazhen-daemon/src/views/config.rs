@@ -25,7 +25,7 @@ pub(super) fn build(
 }
 
 fn view(pending: &Pending) -> ConfigView {
-    let setting = |name: &String| super::row_text(name, SETTING_MAX_BYTES);
+    let setting = |name: &String| bazhen_store::row_text(name, SETTING_MAX_BYTES);
     let mistakes = pending.mistakes.iter().enumerate();
     let waiting = pending.after_restart.iter().enumerate();
     ConfigView {

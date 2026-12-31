@@ -6,18 +6,17 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use bazhen_protocol::ids::HostId;
-use bazhen_protocol::views::COMPUTERS;
 use bazhen_store::ComputerLink;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 use tokio::time::{Instant, MissedTickBehavior, sleep_until};
 use tokio_util::sync::CancellationToken;
 
+use super::AwayShared;
 use super::line::{Side, serve};
 use super::tries::How;
 use super::{ssh, told};
 use crate::env::Env;
-use crate::routes::Shared;
 
 /// How often it is looked at whether the human has Settings open, and whether this computer slept.
 const LOOKS_EVERY: Duration = Duration::from_secs(5);
@@ -65,9 +64,17 @@ type Dialling = HashMap<HostId, (String, CancellationToken)>;
 /// The environment ssh is given, as agents get it now.
 pub(crate) type EnvNow = Arc<dyn Fn() -> Env + Send + Sync>;
 
+/// Whether someone looks at the list of computers at that moment.
+pub(crate) type LooksNow = Arc<dyn Fn(Instant) -> bool + Send + Sync>;
+
 /// Keeps a line to each computer the human connected, each ssh in the environment `env` gives as it
-/// starts, until `stop`.
-pub(crate) async fn follow(shared: Shared, env: EnvNow, stop: CancellationToken) {
+/// starts, until `stop`. While `looked_at` says that someone looks at them, one is tried sooner.
+pub(crate) async fn follow(
+    shared: AwayShared,
+    env: EnvNow,
+    looked_at: LooksNow,
+    stop: CancellationToken,
+) {
     let mut tasks = JoinSet::new();
     let mut dialling = Dialling::new();
     let (tell, looks) = watch::channel(false);
@@ -105,7 +112,7 @@ pub(crate) async fn follow(shared: Shared, env: EnvNow, stop: CancellationToken)
                 Ok(()) = changes.changed() => shared.hooks.approvals.nudge.nudge(),
                 _ = tick.tick() => {
                     let now = Instant::now();
-                    let is_looked_at = shared.views.is_open(COMPUTERS) && shared.presence.seen(now);
+                    let is_looked_at = looked_at(now);
                     tell.send_if_modified(|looks| std::mem::replace(looks, is_looked_at) != is_looked_at);
                     if clocks.slept(now, SystemTime::now()) {
                         shared.lines.woke();
@@ -122,7 +129,7 @@ pub(crate) async fn follow(shared: Shared, env: EnvNow, stop: CancellationToken)
 /// Goes by what the human connected, as it is now: ends what is dialled otherwise, and answers what
 /// is to be dialled from now on.
 async fn settle(
-    shared: &Shared,
+    shared: &AwayShared,
     dialling: &mut Dialling,
 ) -> Result<Vec<(ComputerLink, CancellationToken)>, String> {
     let links = links(shared).await?;
@@ -151,7 +158,7 @@ async fn settle(
     Ok(new.collect())
 }
 
-async fn links(shared: &Shared) -> Result<Vec<ComputerLink>, String> {
+async fn links(shared: &AwayShared) -> Result<Vec<ComputerLink>, String> {
     let store = shared.store.clone();
     let read = move || store.reader()?.reads().computer_links();
     tokio::task::spawn_blocking(read)
@@ -162,7 +169,7 @@ async fn links(shared: &Shared) -> Result<Vec<ComputerLink>, String> {
 
 /// Has a line stand to the computer of `link`, until `over`.
 async fn keep(
-    shared: &Shared,
+    shared: &AwayShared,
     env: &EnvNow,
     link: &ComputerLink,
     mut looks: watch::Receiver<bool>,
@@ -200,7 +207,7 @@ async fn keep(
 }
 
 /// Waits until `computer` is to be tried.
-async fn until_due(shared: &Shared, computer: &HostId, looks: &mut watch::Receiver<bool>) {
+async fn until_due(shared: &AwayShared, computer: &HostId, looks: &mut watch::Receiver<bool>) {
     let mut lines = shared.lines.changes();
     let mut committed = shared.store.committed();
     loop {
@@ -238,7 +245,7 @@ async fn until_due(shared: &Shared, computer: &HostId, looks: &mut watch::Receiv
 }
 
 /// Whether a message waits for `computer`.
-async fn waits(shared: &Shared, computer: &HostId) -> Result<bool, String> {
+async fn waits(shared: &AwayShared, computer: &HostId) -> Result<bool, String> {
     let (store, computer) = (shared.store.clone(), computer.clone());
     let read = move || {
         Ok(store

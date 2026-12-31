@@ -7,13 +7,14 @@ mod dial;
 mod dials;
 mod line;
 mod list;
+mod mail_route;
 mod send;
-pub(crate) mod settings;
+mod shared;
 mod ssh;
 #[cfg(test)]
 mod tests;
-mod told;
-mod tries;
+pub(crate) mod told;
+pub(crate) mod tries;
 
 use std::collections::HashMap;
 use std::pin::pin;
@@ -24,7 +25,8 @@ use axum::Extension;
 use axum::extract::State;
 use axum::extract::ws::rejection::WebSocketUpgradeRejection;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade, close_code};
-use axum::response::Response;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse as _, Response};
 use bazhen_protocol::away::{AwayAgent, MAIL_AGENTS_MAX, MAIL_LINE_MAX_BYTES};
 use bazhen_protocol::ids::{AgentId, HostId};
 use bazhen_protocol::mail::AwayHeld;
@@ -36,11 +38,12 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 pub(crate) use self::dial::follow;
-pub(crate) use self::list::{elsewhere, list};
-pub(crate) use self::send::send;
+pub(crate) use self::list::list;
+pub(crate) use self::mail_route::send_message;
+pub(crate) use self::shared::AwayShared;
 use crate::accept::Held;
 use crate::mail::{Sending, refusal};
-use crate::routes::{Shared, not_found};
+
 use crate::socket::{self, Ending, closing};
 
 /// How long a line another computer dialled may say nothing before it is taken for dead: its dialler
@@ -51,12 +54,12 @@ const SILENT_FOR: Duration = Duration::from_secs(45);
 /// command its person's own ssh runs here. An agent is refused it: whoever holds a line speaks for
 /// every agent of the computer it says it is.
 pub(crate) async fn dialled(
-    State(shared): State<Shared>,
+    State(shared): State<AwayShared>,
     upgrade: Result<WebSocketUpgrade, WebSocketUpgradeRejection>,
     held: Option<Extension<Held>>,
 ) -> Response {
     let Ok(upgrade) = upgrade else {
-        return not_found();
+        return (StatusCode::NOT_FOUND, "404 Not Found").into_response();
     };
     if shared.agents.is_none() {
         return refusal(&Sending::Unavailable);
@@ -71,7 +74,7 @@ pub(crate) async fn dialled(
 }
 
 /// Serves the line on `socket`, a text frame each, then closes it.
-async fn over(socket: WebSocket, shared: &Shared) {
+async fn over(socket: WebSocket, shared: &AwayShared) {
     let (sink, heard) = socket.split();
     let (mut sink, mut heard) = (pin!(sink), pin!(heard));
     let ended = {
@@ -92,7 +95,7 @@ async fn over(socket: WebSocket, shared: &Shared) {
         line::Ended::Stopping => (Ending::Closing, Some(closing(close_code::AWAY, ""))),
         _ => (Ending::Closing, Some(closing(close_code::NORMAL, ""))),
     };
-    let by = Instant::now() + shared.heartbeat.close_within();
+    let by = Instant::now() + shared.closes_within;
     let writing = pin!(async {
         if let Some(last) = last {
             let _ = sink.send(last).await;
@@ -300,7 +303,7 @@ impl Lines {
 
     /// Ends the line to `computer`, if one stands, for `why`; who was open on one that is let go is
     /// kept no more.
-    fn end(&self, computer: &HostId, why: Over) {
+    pub(crate) fn end(&self, computer: &HostId, why: Over) {
         let mut standing = self.standing();
         if why == Over::Disconnected {
             standing.last.remove(computer);
@@ -311,7 +314,7 @@ impl Lines {
     }
 
     /// Ends every line that stands, for `why`.
-    fn end_all(&self, why: Over) {
+    pub(crate) fn end_all(&self, why: Over) {
         for up in self.standing().lines.values() {
             up.over.tell(why);
         }

@@ -32,8 +32,9 @@ use crate::accept::Held;
 use crate::agent_routes;
 use crate::agents_shared::AgentsShared;
 use crate::approver_routes;
-use crate::away::settings as computers;
+use crate::away::AwayShared;
 use crate::callers;
+use crate::computer_settings as computers;
 use crate::events::{self, Streaming};
 use crate::guard::{self, Allowlists, Arrival, Refusal, Wants};
 use crate::heartbeat::{HEARTBEAT, Heartbeat};
@@ -53,8 +54,9 @@ use crate::writer::Writer;
 /// What every route shares.
 #[derive(Debug, Clone)]
 pub(crate) struct Shared {
-    /// What the agents and all that serves them share, which is lent as if it were this one's own.
-    pub(crate) for_agents: AgentsShared,
+    /// What the messages between computers share, and the agents under them, which is lent as if it
+    /// were this one's own.
+    pub(crate) for_away: AwayShared,
     pub(crate) health: Arc<HealthResponse>,
     pub(crate) heartbeat: Heartbeat,
     /// The live pairing code, and the streams paired devices hold.
@@ -65,8 +67,6 @@ pub(crate) struct Shared {
     pub(crate) doctor: Option<Arc<crate::doctor::Settled>>,
     /// What runs the harnesses' commands doctor asks of them.
     pub(crate) runs: Option<Arc<crate::doctor::Runs>>,
-    /// This machine's name, as the state names its environment's host.
-    pub(crate) host: Arc<str>,
     /// Where the web client's build is, which loopback HTTP serves off the API.
     pub(crate) web: Option<Arc<crate::web::Bundle>>,
     /// The folder whose files the human reads on `/v1/files`, where the daemon serves one.
@@ -93,8 +93,6 @@ pub(crate) struct Shared {
     pub(crate) presence: Arc<crate::presence::Presence>,
     /// The human's views open on `/v1/views`, which a pass keeps up to date.
     pub(crate) views: Arc<crate::views::Views>,
-    /// The lines to other computers that stand.
-    pub(crate) lines: crate::away::Lines,
     /// The daily look for a newer Bazhen.
     pub(crate) updates: Arc<crate::updates::Updates>,
     /// What this daemon was started with.
@@ -102,16 +100,23 @@ pub(crate) struct Shared {
 }
 
 impl std::ops::Deref for Shared {
-    type Target = AgentsShared;
+    type Target = AwayShared;
 
-    fn deref(&self) -> &AgentsShared {
-        &self.for_agents
+    fn deref(&self) -> &AwayShared {
+        &self.for_away
     }
 }
 
 impl std::ops::DerefMut for Shared {
-    fn deref_mut(&mut self) -> &mut AgentsShared {
-        &mut self.for_agents
+    fn deref_mut(&mut self) -> &mut AwayShared {
+        &mut self.for_away
+    }
+}
+
+/// So a handler of the messages between computers is given their state alone.
+impl axum::extract::FromRef<Shared> for AwayShared {
+    fn from_ref(shared: &Shared) -> Self {
+        shared.for_away.clone()
     }
 }
 
@@ -139,13 +144,18 @@ impl Shared {
                 build: None,
                 store: None,
             }),
-            for_agents: AgentsShared::new(stop, store),
+            for_away: AwayShared {
+                for_agents: AgentsShared::new(stop, store),
+                lines: crate::away::Lines::default(),
+                host: Arc::from(hostname()),
+                version: Arc::from(env!("CARGO_PKG_VERSION")),
+                closes_within: HEARTBEAT.close_within(),
+            },
             heartbeat: HEARTBEAT,
             pairing: Pairing::default(),
             shells: None,
             doctor: None,
             runs: None,
-            host: Arc::from(hostname()),
             web: None,
             files: None,
             streams: None,
@@ -160,7 +170,6 @@ impl Shared {
             ),
             presence: Arc::default(),
             views: Arc::default(),
-            lines: crate::away::Lines::default(),
             updates: Arc::default(),
             started: Arc::new(crate::started::started(None, |_| None)),
             layer_waits: crate::layer::WaitKinds::default(),
@@ -792,7 +801,7 @@ fn core_routes(on: On) -> Listed {
         .both("/agents/{id}/told", get(crate::agent_routes::told))
         .both(
             "/agents/{id}/messages",
-            get(crate::mail::messages).post(crate::mail_routes::send),
+            get(crate::mail::messages).post(crate::away::send_message),
         )
         .both("/observed-messages/{id}", get(crate::hooks::observed::text))
         .both("/messages/wait", post(crate::waits::messages))

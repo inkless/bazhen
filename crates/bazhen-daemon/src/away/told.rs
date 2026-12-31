@@ -7,9 +7,9 @@ use bazhen_protocol::mail::AwayHeld;
 use bazhen_protocol::mail_events::AwayRefused;
 use bazhen_store::{AppendError, Writer as StoreWriter};
 
+use super::AwayShared;
 use crate::agents::Agents;
 use crate::mail::{Queued, Sending, bazhen, queue};
-use crate::routes::Shared;
 
 /// How old a message is that waits on, before its sender is told so: what sent a younger one still
 /// waits to say it.
@@ -63,8 +63,8 @@ pub(super) fn refused(
 /// # Errors
 ///
 /// The store's, in words.
-pub(super) async fn giving_up<T: Send + 'static>(
-    shared: &Shared,
+pub(crate) async fn giving_up<T: Send + 'static>(
+    shared: &AwayShared,
     leave: impl FnOnce(&StoreWriter<'_>) -> Result<(T, Vec<MessageId>), AppendError> + Send + 'static,
 ) -> Result<T, String> {
     let agents = shared.agents.clone().ok_or("this daemon runs no agents")?;
@@ -94,7 +94,7 @@ pub(super) async fn giving_up<T: Send + 'static>(
 ///
 /// The store's, in words.
 pub(super) async fn still_waits(
-    shared: &Shared,
+    shared: &AwayShared,
     computer: HostId,
     held: AwayHeld,
 ) -> Result<(), String> {

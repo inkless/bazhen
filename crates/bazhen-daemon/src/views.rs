@@ -32,7 +32,6 @@ use bazhen_store::{AgentSources, AgentView, Kinds, Owner, Reader, Reads, ViewErr
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use unicode_segmentation::UnicodeSegmentation as _;
 
 pub(crate) use hub::Views;
 pub(crate) use pass::follow;
@@ -320,26 +319,6 @@ pub(crate) fn canonical<A: DeserializeOwned + Serialize>(args: &JsonObject) -> O
     args.keys()
         .all(|name| canonical.contains_key(name))
         .then_some(canonical)
-}
-
-/// `text` cut to `max_bytes` as JSON writes it, at a grapheme's edge, each control character a
-/// space: text one row of a view shows, which may be anything a person or an agent wrote.
-#[must_use]
-pub fn row_text(text: &str, max_bytes: usize) -> String {
-    let mut cut = String::new();
-    let mut written = 0;
-    for grapheme in text.graphemes(true) {
-        let grapheme: String = grapheme
-            .chars()
-            .map(|c| if c.is_control() { ' ' } else { c })
-            .collect();
-        written += grapheme.len() + grapheme.matches(['"', '\\']).count();
-        if written > max_bytes {
-            break;
-        }
-        cut.push_str(&grapheme);
-    }
-    cut
 }
 
 /// `view`, a view's typed body, as the body the frames carry.
