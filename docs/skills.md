@@ -69,7 +69,8 @@ which program and why.
 - **Claude Code** may have the plugin turned off, with `"enabledPlugins": { "bazhen@inline": false }` in its
   settings. That turns off Bazhen's plugin for agents started through a launcher too, and with it the
   hooks that tell Bazhen how such an agent is doing.
-- **Codex** of an older version may not know the setting.
+- **Codex** of an older version may not know the setting. One with `plugins = false` under `[features]` in
+  its `config.toml` reads none, and `bazhen skills` can't tell: Codex takes the folder and says nothing.
 - **opencode** takes them from `OPENCODE_CONFIG_CONTENT`. If you set that yourself, Bazhen adds to it; if
   what you set isn't plain JSON, or its `skills` isn't a list, Bazhen leaves it alone and the agent starts
   without your skills. `bazhen skills` doesn't show this one.
