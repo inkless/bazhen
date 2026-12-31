@@ -28,7 +28,11 @@ const press = (...keys: string[]) =>
   act(async () => {
     for (const chord of keys) {
       const [key = "", held] = chord.split("+").toReversed();
-      const mods = { ctrlKey: held === "ctrl", shiftKey: held === "shift" };
+      const mods = {
+        ctrlKey: held === "ctrl",
+        shiftKey: held === "shift",
+        repeat: held === "held",
+      };
       for (const type of ["keydown", "keyup"]) {
         const event = new KeyboardEvent(type, { key, ...mods, bubbles: true, cancelable: true });
         Object.defineProperty(event, "timeStamp", { value: clock.at });
@@ -72,8 +76,9 @@ function stands(selector: string, top: number, height: number) {
 }
 
 /** The screen with `rows` open and focus on the first, which has been read. */
-function screen(rows: Rows) {
-  const { fake, element, render } = mount();
+function screen(rows: Rows, permission: "default" | "granted" = "granted") {
+  const { fake, host, element, render } = mount();
+  host.page.permission = permission;
   render(createElement(NeedsYouScreen, { now: 0 }));
   const show = (open: Rows) => act(() => fake.view(fake.subOf("needs_you"), needsBody(open)));
   const focus = (id: string) =>
@@ -138,6 +143,16 @@ describe("a card's keys", () => {
 const approval = (id: string) =>
   needRow(id, { actions: ["allow", "deny"], agentId: wireId("agent", 1) });
 const one = (id: string) => ({ ...question(id, asks(null)), agentId: null });
+/** A question answered in the person's words alone, whose box is all it has until they write some. */
+const words = (id: string) => needRow(id, { kind: "question", actions: ["reply"], agentId: null });
+
+/** Whether the page takes `key` where the cursor is. */
+async function isTaken(key: string, held: KeyboardEventInit = {}) {
+  clock.at += SETTLE_MS;
+  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...held });
+  await act(async () => void document.activeElement?.dispatchEvent(event));
+  return event.defaultPrevented;
+}
 
 /** Where the cursor is after each of `keys`, pressed with time to read between them. */
 async function path(...keys: string[]) {
@@ -172,13 +187,58 @@ describe("the cursor", () => {
     expect([...into, at()]).toEqual(["a 1", "a 2", "a box", "b Allow"]);
   });
 
-  it("goes by Tab from card to card, and leaves the page after the last", async () => {
-    screen([one("a"), approval("b")]);
-    expect(await path("Tab", "shift+Tab")).toEqual(["b Allow", "a 1"]);
-    await pressSlowly("Tab");
-    const event = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
-    act(() => void document.activeElement?.dispatchEvent(event));
-    expect([event.defaultPrevented, at()]).toEqual([false, "b Allow"]);
+  it("goes by Tab from card to card and round, and on a card alone to where that begins", async () => {
+    const { show } = screen([approval("a"), one("b"), approval("c")]);
+    const round = await path("Tab", "Tab", "Tab", "shift+Tab", "shift+Tab");
+    await pressSlowly("shift+Tab");
+    show([approval("a")]);
+    expect([round, await path("j", "Tab", "j", "shift+Tab", "Tab")]).toEqual([
+      ["b 1", "c Allow", "a Allow", "c Allow", "b 1"],
+      ["a Deny", "a Allow", "a Deny", "a Allow", "a Allow"],
+    ]);
+  });
+
+  it("goes by Tab on a card alone from Send to its first answer, and is answered there at once", async () => {
+    const page = screen([one("a")]);
+    await pressSlowly("3");
+    await type("later");
+    const toSend = await isTaken("Tab");
+    await pressSlowly("Escape");
+    const places = [at(), ...(await path("Tab", "Tab"))];
+    await press("Tab", "Enter");
+    expect([toSend, places, page.posted().length]).toEqual([false, ["a Send", "a 1", "a Send"], 1]);
+  });
+
+  it("goes by Tab from a box to the card beside, round too, but for the browser's way to more of its own", async () => {
+    screen([words("a"), approval("b"), words("c")]);
+    const places = await path("r", "Tab", "shift+Tab", "r", "shift+Tab", "r", "Tab", "r");
+    await type("later");
+    expect([places, await isTaken("Tab")]).toEqual([
+      ["a box", "b Allow", "a card", "a box", "c card", "c box", "a card", "a box"],
+      false,
+    ]);
+  });
+
+  it("goes up from the first card to what stands above the list, and back, but not by a held arrow", async () => {
+    screen([one("a"), approval("b")], "default");
+    await pressSlowly("ArrowDown", "ArrowDown", "held+ArrowUp", "held+ArrowUp");
+    const held = at();
+    await pressSlowly("ArrowUp");
+    const above = document.activeElement?.textContent;
+    expect([held, above, await path("ArrowDown", "k", "j")]).toEqual([
+      "a 1",
+      "Notify me in this browser",
+      ["a 1", "nowhere", "a 1"],
+    ]);
+  });
+
+  it("answers nothing for half a second on the card that Tab came round to", async () => {
+    const page = screen([approval("a"), approval("b")]);
+    await pressSlowly("Tab", "Tab");
+    await press("a");
+    const early = page.posted().length;
+    await pressSlowly("a");
+    expect([early, page.posted().map(([to]) => to)]).toEqual([0, ["/v1/attention/a/answer"]]);
   });
 
   it("begins on the first card as focus comes to the page, and opens its agent's terminal by O", async () => {

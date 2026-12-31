@@ -74,7 +74,7 @@ Every item can be answered without a mouse. The buttons show their keys, and the
 | Key                                                   | What it does                                                                                                                                                       |
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | ↓ ↑, or J K                                           | Goes through an item's answers and buttons, and on to the next item. J and K pass a text box                                                                       |
-| Tab, Shift+Tab                                        | The next item, or the one before                                                                                                                                   |
+| Tab, Shift+Tab                                        | The next item, or the one before; from the last to the first, and back                                                                                             |
 | Enter                                                 | Presses the button the cursor is on. On an answer it picks it and sends; with several questions it goes to the next, and where you can tick more than one it ticks |
 | 1 to 9                                                | Picks that answer, or ticks it. It sends nothing. The number after the last goes to the box                                                                        |
 | R                                                     | Goes to the box for your own words, or for why you deny                                                                                                            |
@@ -83,6 +83,7 @@ Every item can be answered without a mouse. The buttons show their keys, and the
 | A, D                                                  | **Allow**; **Deny** or **Dismiss**                                                                                                                                 |
 | O                                                     | Opens the agent's terminal                                                                                                                                         |
 | Space, Shift+Space                                    | A page down, or up                                                                                                                                                 |
+| F6, Shift+F6                                          | Leaves the list: the next part of the page, or the one before. Esc outside a text box goes back to the terminal you had open last                                  |
 
 In a text box Enter starts a new line. ⌘Enter and Ctrl+Enter send your answer beside a page too. They
 never press **Allow**, **Dismiss** or a **Deny** without a reason.

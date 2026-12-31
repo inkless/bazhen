@@ -583,9 +583,11 @@ kept beside it, so a list that changes can't move the selection to another row.
 
 Needs you is for a person at a keyboard, as in a terminal: every card can be answered there without a
 mouse. The cursor is the browser's focus. The arrows, J and K go through all that a card offers and
-on to the next, and Tab goes from card to card. In a box every key types; an arrow leaves it where the
-caret has no line to go to, and Escape at once. A button there shows its key, an answer its number, and
-the shortcut list names them all.
+on to the next, and Tab goes from card to card, and round from the last to the first. What stands above
+and below the cards is reached by the arrows. Out of the list lead F6, to the next part of the page, and
+Escape, to the terminal. In a box every key types; an arrow leaves it where the caret has no line to go
+to, Tab where its card has nothing more that way, and Escape at once. A button there shows its key, an
+answer its number, and the shortcut list names them all.
 
 - A key that answers does what the button does whose key it is, and puts focus on that button. Nothing
   answers by the first press of a number: it picks, and Enter sends.
