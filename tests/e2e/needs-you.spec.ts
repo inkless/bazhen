@@ -460,6 +460,31 @@ test("tells four items that opened over a sleep as one notification, which opens
   await expect(page.getByRole("heading", { name: "Needs you" })).toBeVisible();
 });
 
+test.describe("with a finger alone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("opens with no answer marked and no key on a button, so that the first tap moves nothing", async ({
+    page,
+  }) => {
+    const home = daemonHome();
+    await raiseApproval(home, await launch(page, uniqueName("needs")), "ship release-one");
+    // A new page, on which nothing was pressed yet, from the app's own address.
+    const opened = await page.context().newPage();
+    await opened.goto(appPage("/"));
+    const row = opened.getByRole("list", { name: "Open" }).getByRole("listitem").first();
+    await expect(row).toContainText("ship release-one");
+    const looks = async () => ({
+      cursors: await row.locator(":focus-visible").count(),
+      keys: await row.locator(".button-kbd:visible").count(),
+      height: (await row.boundingBox())?.height,
+    });
+    const before = await looks();
+    await row.getByText("ship release-one").first().tap();
+    expect([before.cursors, before.keys, await looks()]).toEqual([0, 0, before]);
+    await opened.close();
+  });
+});
+
 /** A wide window, where the centre sits beside the rail, and a phone's, where it is a tab. */
 const SIZES = [
   { width: 1280, height: 700 },

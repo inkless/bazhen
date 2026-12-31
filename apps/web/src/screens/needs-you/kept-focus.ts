@@ -1,12 +1,16 @@
 import { type FocusEvent, type UIEvent, useCallback, useLayoutEffect, useRef } from "react";
 import { scrollPaneIn } from "../../shell/ScrollPane.tsx";
 import { SETTLE_MS } from "../../shell/keys/wait.ts";
+import { wasKeyPressed } from "../../shell/terminal-focus.ts";
 import { type NamedTask, taskName } from "../../subjects/tasks.ts";
 import { beginOn } from "./cursor.ts";
 import type { DrawnRow } from "./drawn-rows.ts";
 
 const idOf = (element: Element) =>
   element.closest("[data-need]")?.getAttribute("data-need") ?? undefined;
+
+/** Whether something the page is used by can point without a press, as a mouse or a trackpad does. */
+const hasMouse = () => matchMedia("(any-hover: hover)").matches;
 
 /**
  * A row as drawn: which it is, whether it says it has ended, and the title of its agent's task,
@@ -66,10 +70,15 @@ export function useKeptFocus(
   // Where the pane was last seen scrolled to, so a draw that scrolls it is known.
   const scrolled = useRef(0);
 
-  /** Goes on from the pane to where the first row begins, for a person at a keyboard. */
+  /**
+   * Goes on from the pane to where the first row begins, for a person at a keyboard. Without a mouse
+   * there may be none, and the browser can't say: there it takes a key to have been pressed, or the
+   * cursor would mark an answer as if it were picked, and go at the first tap.
+   */
   const enter = useCallback(() => {
     const first = screen.current?.querySelector<HTMLElement>("[data-need]");
     if (!first || document.activeElement?.matches(":focus-visible") !== true) return;
+    if (!hasMouse() && !wasKeyPressed()) return;
     beginOn(first);
   }, []);
 

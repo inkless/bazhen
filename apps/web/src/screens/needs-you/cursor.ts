@@ -48,6 +48,10 @@ export function screenKeys(
    */
   const go = (by: 1 | -1) => {
     const own = cardOf(on);
+    const [top] = cards;
+    // From the pane, where the cursor is on no card yet.
+    if (own === null && by === 1 && top !== undefined && on.contains(top))
+      return () => beginOn(top);
     if (own === null || (isBox(on) && beyond(stopsIn(own), on, by) !== undefined)) return undefined;
     const card = beside(by) ?? [...cards].at(by === 1 ? 0 : -1) ?? own;
     // One with words to send begins on Send, which would hold Tab there.

@@ -532,9 +532,9 @@ ul.need-choices {
   content: counter(answer) / "";
 }
 
-/* A finger has no keys: they show once one of a keyboard was pressed. */
+/* A finger has no keys: they show once the cursor is on a card, which takes one of a keyboard. */
 @media (hover: none) {
-  .needs-you:not(:has(:focus-visible)) .button-kbd {
+  .needs-you:not(:has(.need:focus-visible, .need :focus-visible)) .button-kbd {
     display: none;
   }
 }

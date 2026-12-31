@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import { NeedsYouScreen } from "./NeedsYou.tsx";
 import { SETTLE_MS } from "../../shell/keys/wait.ts";
+import { followPresses } from "../../shell/terminal-focus.ts";
 import { askedPage, mounted, needRow, needsBody } from "./needs.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -146,6 +147,16 @@ const one = (id: string) => ({ ...question(id, asks(null)), agentId: null });
 /** A question answered in the person's words alone, whose box is all it has until they write some. */
 const words = (id: string) => needRow(id, { kind: "question", actions: ["reply"], agentId: null });
 
+const NO_MOUSE = {
+  matches: false,
+  media: "",
+  onchange: null,
+  addListener: () => undefined,
+  removeListener: () => undefined,
+};
+
+const tap = () => act(() => void window.dispatchEvent(new Event("pointerdown")));
+
 /** Whether the page takes `key` where the cursor is. */
 async function isTaken(key: string, held: KeyboardEventInit = {}) {
   clock.at += SETTLE_MS;
@@ -253,6 +264,29 @@ describe("the cursor", () => {
       "a Allow",
       "/",
       `/agents/${wireId("agent", 1)}`,
+    ]);
+  });
+
+  it("begins on no card by itself where there is no mouse, but by the first key", async () => {
+    vi.spyOn(window, "matchMedia").mockReturnValue(Object.assign(new EventTarget(), NO_MOUSE));
+    const stop = followPresses();
+    const { element } = screen([approval("a"), one("b")]);
+    /** Focus comes to the list from elsewhere, as when the page opens. */
+    const open = () => {
+      act(() => element.querySelector<HTMLElement>(":focus")?.blur());
+      act(() => element.querySelector<HTMLElement>(".bz-scroll-pane")?.focus());
+      return at();
+    };
+    tap();
+    const byArrow = [open(), ...(await path("ArrowDown"))];
+    tap();
+    const byTab = [open(), ...(await path("Tab"))];
+    const afterKey = open();
+    stop();
+    expect([byArrow, byTab, afterKey]).toEqual([
+      ["nowhere", "a Allow"],
+      ["nowhere", "a Allow"],
+      "a Allow",
     ]);
   });
 
