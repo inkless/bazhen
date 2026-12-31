@@ -203,11 +203,19 @@ describe("shortcutGroups", () => {
   it("lists a Needs you card's keys in a group of their own", () => {
     const group = groupsOf("", false, DEFAULT_BINDINGS).find((g) => g.group === "In Needs you");
     expect(group?.rows.map((r) => [r.label, r.chords])).toEqual([
-      ["Allow, or approve, the selected card", ["a"]],
-      ["Deny", ["d"]],
-      ["Reply, or ask for changes", ["r"]],
-      ["Pick answer 1 to 4", ["1"]],
-      ["Send your answer, beside a page too", ["ctrl+enter"]],
+      ["Move down or up, and on to the next card", ["arrowdown", "arrowup"]],
+      ["The same, but past a box for words (or → ←)", ["j", "k", "arrowright", "arrowleft"]],
+      ["Next card", ["tab"]],
+      ["Card before", ["shift+tab"]],
+      ["Do what the cursor is on", ["enter"]],
+      ["Pick that answer, or tick it", ["1"]],
+      ["Write an answer, or why you deny", ["r"]],
+      ["Send what is picked and written, beside a page too", ["ctrl+enter"]],
+      ["Stop writing", ["escape"]],
+      ["Allow, or approve", ["a"]],
+      ["Deny, or dismiss", ["d"]],
+      ["Open the agent's terminal", ["o"]],
+      ["A page down, or up with Shift", ["space", "shift+space"]],
     ]);
   });
 
@@ -215,7 +223,7 @@ describe("shortcutGroups", () => {
     const rows = groupsOf("", true, [{ action: "goto", chords: ["mod+enter"] }]).flatMap(
       (g) => g.rows,
     );
-    const row = rows.find(({ id }) => id === "need.send");
+    const row = rows.find(({ id }) => id === "answer.send");
     expect([row?.chords, row?.unreachable]).toEqual([
       ["meta+enter"],
       ["Go to has ⌘↵ too, and takes it first."],

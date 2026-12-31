@@ -124,3 +124,19 @@ export function mounted() {
   };
   return { mount, unmount };
 }
+
+/** A page of the notebook that the row `id` asks about, with `count` decisions, those `done` answered. */
+export const askedPage = (id: string, count: number, done: number[] = []) => {
+  const all = Array.from({ length: count }, (_, at) => ({
+    number: at + 1,
+    question: `Question ${at + 1}?`,
+    isAnswered: done.includes(at + 1),
+  }));
+  return {
+    id,
+    address: "tasks/LK-1/a%20page.html",
+    decisionCount: count,
+    answeredCount: done.length,
+    decisions: all.filter(({ isAnswered }) => count <= 4 || !isAnswered).slice(0, 4),
+  };
+};

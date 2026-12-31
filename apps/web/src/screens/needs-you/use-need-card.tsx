@@ -5,6 +5,8 @@ import {
 } from "@bazhen/protocol/web";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import type { Stop } from "../../shell/keys/part.ts";
+import { isBelow, isInSight, putOn, readOn, stopIn, stopsIn } from "../../shell/keys/stops.ts";
 import { navigate } from "../../shell/router.tsx";
 import type { AskedPageRow } from "../../subjects/asked-pages.ts";
 import {
@@ -19,9 +21,9 @@ import { saidNo } from "../../subjects/refusal.ts";
 import { placeOf } from "../../subjects/task-files.ts";
 import { DENIED, type Unsent } from "./CardOver.tsx";
 import { isAnswer, partsOf, questionFor, replyOf } from "./asked-text.ts";
-import { ACTIONS, type Action } from "./card-actions.ts";
-import { isBox } from "./card-keys.ts";
+import { ACTIONS, type Action, DRAWN } from "./card-actions.ts";
 import { kindOf, whose } from "./card-kinds.tsx";
+import { CARD, PAGE, answerStop, boxStop, isBox } from "./card-stops.ts";
 import { useAttempt } from "./use-attempt.ts";
 import { useBoxFocus } from "./use-box-focus.ts";
 
@@ -53,7 +55,7 @@ const NO_ASKS: readonly AskedQuestion[] = [];
 /**
  * What a card of the row `row` knows and can do, apart from how it is drawn: what is picked and
  * written in it, what it offers now, and the doing of each. `ended` and `page` are as the card has
- * them. `element` and `sender` go on its element and on its Send.
+ * them. `element` goes on its element.
  */
 export function useNeedCard(row: NeedRow, ended: boolean, page: AskedPageRow | undefined) {
   const actions = useNeedActions();
@@ -77,7 +79,6 @@ export function useNeedCard(row: NeedRow, ended: boolean, page: AskedPageRow | u
   const inHand = draft !== undefined && (draft.typing || !draft.putAway);
   const [replying, setReplying] = useState(inHand);
   const element = useRef<HTMLLIElement>(null);
-  const sender = useRef<HTMLButtonElement>(null);
   const kind = kindOf(row);
   const offers = (action: Action) => !ended && row.actions.includes(action);
   const asks = kind.isAsked === true && page === undefined;
@@ -111,21 +112,22 @@ export function useNeedCard(row: NeedRow, ended: boolean, page: AskedPageRow | u
   };
   const open = agentId === null ? undefined : () => navigate({ name: "agent", id: agentId });
 
-  /** Focuses the first control of the question `at` that `first` names, or the first of any. */
-  const focusOn = (at: number, first?: string) => {
-    const within = several
-      ? element.current?.querySelector(`[data-question="${at}"]`)
-      : element.current;
-    const any = ".need-choices input, textarea";
-    const control =
-      (first !== undefined && within?.querySelector(first)) || within?.querySelector(any);
-    if (control instanceof HTMLElement) control.focus();
+  /** Goes to a stop, or to the card itself for one it doesn't have now, and gives where it went. */
+  const goTo = (stop: Stop) => {
+    const card = element.current;
+    const to = card === null ? null : (stopIn(card, stop ?? CARD) ?? card);
+    if (to !== null) putOn(to);
+    return to;
+  };
+  const shows = (stop: Stop) => {
+    const to = element.current && stopIn(element.current, stop ?? CARD);
+    return to ? isInSight(to) : false;
   };
   const write = (at: number) => {
     // Drawn at once, so the press that asked for the box can focus it: a phone's keyboard opens
     // only then.
     flushSync(() => setReplying(true));
-    focusOn(at, "textarea");
+    goTo(boxStop(at));
   };
   const press = (action: Action) => {
     const { name, run } = ACTIONS[action];
@@ -167,14 +169,26 @@ export function useNeedCard(row: NeedRow, ended: boolean, page: AskedPageRow | u
     );
   const canSend = boxed && !over && !pending && answers.every(isAnswer);
   const cancel = () => {
-    setReplying(false);
-    drafts.putAway(row.id);
-    element.current?.focus();
+    flushSync(() => {
+      setReplying(false);
+      drafts.putAway(row.id);
+    });
+    goTo("write");
   };
+
+  /** Where the cursor begins: on what is left to send, else the first answer or button; words are read first. */
+  const begins = () => {
+    if (canSend) return "send";
+    const at = questionFor(answers, null);
+    if (boxed) return (questions[at]?.options.length ?? 0) > 0 ? answerStop(at, 0) : CARD;
+    if (page !== undefined) return PAGE;
+    const first = DRAWN.find(offers);
+    return first === "reply" ? "write" : (first ?? "terminal");
+  };
+  const begin = begins();
 
   return {
     element,
-    sender,
     focus,
     kind,
     questions,
@@ -200,12 +214,28 @@ export function useNeedCard(row: NeedRow, ended: boolean, page: AskedPageRow | u
     press,
     write,
     send,
-    cancel,
+    /** Puts away a box that was asked for; none for one that stands there from the start. */
+    cancel: boxed && !over && !asks ? cancel : undefined,
     pick: (next: readonly string[], at: number) => drafts.pick(row, next, at),
     type: (words: string, at: number) => drafts.write(row, words, at),
     discard: () => drafts.discard(row.id),
     open,
     openPage,
-    focusOn,
+    begin,
+    reasoning: denies && boxed,
+    /** What was written of a reason, and put away: the plain answers don't send it. */
+    isKept: denies && !boxed && text.trim() !== "",
+    goTo,
+    shows,
+    /** Whether its last stop is below what is in sight, so that not all can have been read. */
+    isUnread: () => {
+      const last = element.current && stopsIn(element.current).at(-1);
+      return last ? isBelow(last) : false;
+    },
+    readOn: (by: 1 | -1) => {
+      if (element.current !== null) readOn(element.current, by);
+    },
   };
 }
+
+export type NeedCard = ReturnType<typeof useNeedCard>;

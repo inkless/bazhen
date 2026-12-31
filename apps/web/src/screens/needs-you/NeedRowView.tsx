@@ -1,7 +1,7 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
 import { Fragment, type ReactNode, memo, useId } from "react";
-import { flushSync } from "react-dom";
+import { partChord, usePart } from "../../shell/keys/part.ts";
 import { useProjectName } from "../../shell/project.tsx";
 import { RouteLink } from "../../shell/router.tsx";
 import { taskRoute } from "../../shell/routes.ts";
@@ -11,15 +11,15 @@ import type { AskedPageRow } from "../../subjects/asked-pages.ts";
 import type { HeldTask } from "../../subjects/fleet.ts";
 import { type NeedRow, useNeedActions } from "../../subjects/needs-you.ts";
 import { taskName } from "../../subjects/tasks.ts";
-import { SENDS, sendOn } from "../send-key.ts";
 import { CopyWords, EndedWhy, whyOver } from "./CardOver.tsx";
 import { Claim, CutShort, Detail, Note, Said, SaidOnce } from "./CardSays.tsx";
 import { PageCard } from "./PageCard.tsx";
 import { Question } from "./Question.tsx";
 import { leftOpen } from "./asked-text.ts";
 import { ACTIONS, type Action, DRAWN } from "./card-actions.ts";
-import { isBox, pressOnCard } from "./card-keys.ts";
+import { cardKeys, keyedActions } from "./card-keys.ts";
 import { quoted, titleOf } from "./card-kinds.tsx";
+import { CARD, LINK, PAGE } from "./card-stops.ts";
 import { useAttempt } from "./use-attempt.ts";
 import { useNeedCard } from "./use-need-card.tsx";
 import { ago, becomesNo, waited } from "./waited.ts";
@@ -31,24 +31,19 @@ const POINTED: ReadonlySet<string> = new Set(["mouse", "touch", "pen"]);
 /**
  * One row of what needs the person, with exactly the actions the daemon offers for it. An action
  * pressed stays pending until the view shows its row changed; a refusal shows in a toast, with a
- * try again that can't do it twice, and the row offers its actions again. The row itself takes
- * focus from the list's keys, and Enter on it opens its agent's terminal, as its button does. A, D
- * and R press its buttons while focus is on it or in it, but on its reply's own, where R alone does;
- * a held key's repeats press nothing, as the next row may have focus by then. A click or tap presses
- * nothing while `early` says the row has only just moved.
+ * try again that can't do it twice, and the row offers its actions again. What its keys do is in
+ * `card-keys.ts`: its buttons say theirs, and what focus can go to has a `data-stop`. A click or tap
+ * presses nothing while `early` says the row has only just moved.
  *
- * A question's reply has its box from the start, which takes no focus until the person gives it;
- * R goes into it and Escape back to the row. Its words are kept as drafts are. A row that has
- * `ended` under them says so, and offers them to copy or discard: were it to go, focus would pass
- * to the next row, and the letters still being typed would press that one's buttons. An answer no
- * word came back of may have arrived, and the row says that too, so nobody sends it twice.
+ * A question's reply has its box from the start, which takes no focus until the person gives it. Its
+ * words are kept as drafts are. A row that has `ended` under them says so, and offers them to copy or
+ * discard: were it to go, focus would pass to the next row, and the letters still being typed would
+ * press that one's buttons. An answer no word came back of may have arrived, and the row says that
+ * too, so nobody sends it twice.
  *
  * Where a question offers answers, one is picked above that box and sent by Send, with what is
- * written there below it as one text; 1 to 4 pick one and go on to Send. A pick is kept as words
- * are. Several that a harness asks at once have a list and a box each and are sent as one, once
- * each has an answer; 1 to 4 go on to the next that has none. Enter with ⌘ or Ctrl does what Send
- * does, from the row, its answers and its box, and never what another button does. A reason goes by
- * it from its box alone.
+ * written there below it as one text. A pick is kept as words are. Several that a harness asks at once
+ * have a list and a box each and are sent as one, once each has an answer.
  *
  * A question about a page is answered there: it has what the page asks and the way to it, and a box
  * only once the person wants to answer all of it in their own words.
@@ -77,9 +72,12 @@ export const NeedRowView = memo(function NeedRowView({
   early: (id: string) => boolean;
 }) {
   const card = useNeedCard(row, ended, page);
-  const { answers, asks, boxed, denies, offers, open, over, pending, press, questions } = card;
-  const { reply, sending, several, takesWords, unsent } = card;
-  const reasoning = denies && boxed;
+  const { answers, boxed, denies, offers, open, over, pending, press, questions } = card;
+  const { reasoning, reply, sending, several, takesWords, unsent } = card;
+  const keys = usePart((stop, on) =>
+    cardKeys(card, on === card.element.current ? CARD : on.matches("a") ? LINK : stop),
+  );
+  const keyed = keyedActions(card);
   const project = useProjectName()(row.project);
 
   const lead = DRAWN.find(offers);
@@ -104,10 +102,12 @@ export const NeedRowView = memo(function NeedRowView({
   const inPlace = (event: { pointerType: string }) =>
     !POINTED.has(event.pointerType) || !early(row.id);
   const button = (action: Action) => {
-    const { name } = ACTIONS[action];
+    const { name, key, settles } = ACTIONS[action];
     return (
       <Button
         key={action}
+        data-stop={action}
+        {...(key !== undefined && keyed.get(key) === action && { kbd: partChord(key) })}
         variant={action === "dismiss" && boxed ? "quiet" : variantOf(action)}
         isPending={card.isDoing(name)}
         isDisabled={pending && !card.isDoing(name)}
@@ -115,7 +115,7 @@ export const NeedRowView = memo(function NeedRowView({
           if (inPlace(event)) press(action);
         }}
       >
-        {name}
+        {settles && card.isKept ? `${name}, without your words` : name}
       </Button>
     );
   };
@@ -123,6 +123,7 @@ export const NeedRowView = memo(function NeedRowView({
   const isLast = boxed || page !== undefined;
   const toPage = (asked: AskedPageRow) => (
     <Button
+      data-stop={PAGE}
       variant={boxed ? "quiet" : "primary"}
       onPress={(event) => {
         if (inPlace(event)) card.openPage(asked);
@@ -149,28 +150,8 @@ export const NeedRowView = memo(function NeedRowView({
       aria-describedby={described === "" ? undefined : described}
       tabIndex={-1}
       {...card.focus}
-      // From the card itself, a reason's button would be a Deny pressed out of its sight.
-      onKeyDownCapture={(event) =>
-        sendOn(event, card.canSend && (!denies || isBox(event.target)) ? card.send : null)
-      }
-      onKeyDown={(event) =>
-        pressOnCard(event, {
-          questions,
-          answers,
-          takesWords,
-          isPending: pending,
-          isReasoning: reasoning,
-          offers,
-          press,
-          write: card.write,
-          open,
-          // Drawn at once, as Send takes no focus while there is nothing to send.
-          pick: (next, at) => flushSync(() => card.pick(next, at)),
-          focusCard: () => card.element.current?.focus(),
-          focusSend: () => card.sender.current?.focus(),
-          focusQuestion: card.focusOn,
-        })
-      }
+      data-begin={card.begin}
+      {...keys.part}
     >
       <p className="need-meta">
         <StatusChip tone={row.tone} label={row.label} />
@@ -246,6 +227,8 @@ export const NeedRowView = memo(function NeedRowView({
           {!reasoning && settling.map(button)}
           {denies && offers("deny") && !boxed && (
             <Button
+              data-stop="write"
+              kbd={partChord("answer.write")}
               variant="quiet"
               isDisabled={pending}
               onPress={(event) => {
@@ -257,6 +240,8 @@ export const NeedRowView = memo(function NeedRowView({
           )}
           {offers("reply") && !boxed && (
             <Button
+              data-stop="write"
+              kbd={partChord("answer.write")}
               variant={variantOf("reply")}
               isDisabled={pending}
               onPress={(event) => {
@@ -268,9 +253,8 @@ export const NeedRowView = memo(function NeedRowView({
           )}
           {boxed && !over && (
             <Button
-              ref={card.sender}
-              {...SENDS}
-              data-reply=""
+              data-stop="send"
+              kbd={partChord("answer.send")}
               variant={
                 denies || lead === undefined || page !== undefined ? "primary" : variantOf("reply")
               }
@@ -280,7 +264,11 @@ export const NeedRowView = memo(function NeedRowView({
                 if (inPlace(event)) card.send();
               }}
             >
-              {denies ? ACTIONS.deny.name : "Send"}
+              {!denies
+                ? "Send"
+                : unsent === "nothing"
+                  ? ACTIONS.deny.name
+                  : "Deny, with your words"}
             </Button>
           )}
           {several && boxed && !over && (
@@ -288,8 +276,8 @@ export const NeedRowView = memo(function NeedRowView({
               {leftOpen(answers)}
             </span>
           )}
-          {boxed && !over && !asks && (
-            <Button data-reply="" variant="quiet" isDisabled={pending} onPress={card.cancel}>
+          {card.cancel !== undefined && (
+            <Button data-stop="cancel" variant="quiet" isDisabled={pending} onPress={card.cancel}>
               Cancel
             </Button>
           )}
@@ -298,17 +286,21 @@ export const NeedRowView = memo(function NeedRowView({
           {others.map(button)}
           {open !== undefined && (
             <Button
+              data-stop="terminal"
+              kbd={partChord("need.terminal")}
               variant="quiet"
-              aria-label={`Open terminal, ${row.agentLabel === null ? quoted(row) : saidAgent(row.agentLabel)}`}
               onPress={open}
             >
               Open terminal
+              <span className="visually-hidden">
+                {`, ${row.agentLabel === null ? quoted(row) : saidAgent(row.agentLabel)}`}
+              </span>
             </Button>
           )}
           {offers("dismiss") && isLast && button("dismiss")}
           {over && ended && unsent !== "nothing" && (
             <Button
-              data-reply=""
+              data-stop="discard"
               variant="quiet"
               onPress={(event) => {
                 if (inPlace(event)) card.discard();
@@ -370,6 +362,7 @@ export const ClosedRowView = memo(function ClosedRowView({
       </span>
       {row.reopenable && (
         <Button
+          data-stop="undo"
           variant="quiet"
           size="sm"
           aria-label={`Undo: ${row.closeText ?? "closed"}, ${titleOf(row)}`}

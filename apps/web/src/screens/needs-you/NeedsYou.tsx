@@ -3,13 +3,13 @@ import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { keepFieldShown } from "@bazhen/web-ui/show-field.ts";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useHost } from "../../host/hooks.ts";
 import type { NotifyPermission } from "../../host/host.ts";
 import { NotebookContext } from "../../shell/addresses.ts";
 import { useBeginning } from "../../shell/beginning.ts";
 import { Mark } from "../../shell/Mark.tsx";
-import { isWaitingKey } from "../../shell/keys/part-keys.ts";
+import { PartContext, usePart } from "../../shell/keys/part.ts";
 import { PageHead } from "../../shell/PageHead.tsx";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import { useSizeClass } from "../../shell/size.ts";
@@ -17,8 +17,8 @@ import { useAskedPages } from "../../subjects/asked-pages.ts";
 import { useAgentTasks } from "../../subjects/fleet.ts";
 import { CLOSED_STEP, type NeedsYou, useNeedsYou } from "../../subjects/needs-you.ts";
 import { useClock, useShown } from "../live.ts";
-import { stepRows } from "../row-keys.ts";
 import { ClosedRowView, NeedRowView } from "./NeedRowView.tsx";
+import { screenKeys } from "./cursor.ts";
 import { useDrawnRows } from "./drawn-rows.ts";
 import { useKeptFocus } from "./kept-focus.ts";
 import { Welcome } from "./Welcome.tsx";
@@ -34,6 +34,22 @@ const TICK_MS = 30_000;
 const DAY_MS = 24 * 60 * 60_000;
 
 const HEADING = "needs-you-heading";
+
+/** How long it says that a key was too early. */
+const NOTE_MS = 1000;
+
+/** Whether a key was just too early to be taken, and what to call as one is. */
+function useTooEarly() {
+  const [isEarly, setEarly] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const say = useCallback(() => {
+    setEarly(true);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setEarly(false), NOTE_MS);
+  }, []);
+  return [isEarly, say] as const;
+}
 
 /** The ask to notify, offered until the browser has been asked; a refusal is said once. */
 function NotifyControl() {
@@ -57,7 +73,8 @@ function NotifyControl() {
 
 /**
  * The Needs you screen: the open items and notices in the daemon's order, with how many more there
- * are than it shows, and the latest closed on request. J, K and the arrows move among the open ones.
+ * are than it shows, and the latest closed on request. Its keys (`cursor.ts`) go through the open ones
+ * and what they offer.
  * One that closes under words the person hasn't sent stays among them until they are done with it.
  * Where nothing is open and Bazhen has nothing in it, it welcomes the person in place of its head;
  * where nothing is open and no closed ones are asked for, it shows the mark.
@@ -71,8 +88,13 @@ export function NeedsYouScreen({ now }: { now?: number }) {
   const pages = useAskedPages();
   const clock = useClock(TICK_MS, now);
   const drawn = useDrawnRows(shown);
-  const kept = useKeptFocus(drawn, tasks, isWaitingKey);
+  const [isEarly, tooEarly] = useTooEarly();
+  const kept = useKeptFocus(drawn, tasks);
   const screen = kept.screen.ref;
+  const { part, inside } = usePart(
+    (_, on) => (screen.current === null ? {} : screenKeys(screen.current, on)),
+    { onEarly: tooEarly },
+  );
   const isPhone = useSizeClass() === "compact";
   useEffect(() => {
     return isPhone && screen.current !== null ? keepFieldShown(screen.current) : undefined;
@@ -84,12 +106,7 @@ export function NeedsYouScreen({ now }: { now?: number }) {
   const isKnown = !isClear || isEmpty !== undefined;
 
   return (
-    <section
-      {...kept.screen}
-      className="needs-you"
-      aria-labelledby={HEADING}
-      onKeyDown={(event) => stepRows(event, "[data-need]")}
-    >
+    <section {...kept.screen} className="needs-you" aria-labelledby={HEADING} {...part}>
       {!isWelcome && (
         <PageHead title="Needs you" id={HEADING}>
           {shown !== undefined && (
@@ -98,7 +115,10 @@ export function NeedsYouScreen({ now }: { now?: number }) {
               <span className="visually-hidden"> open</span>
             </span>
           )}
-          <p className="needs-you-scope">All projects, most urgent first</p>
+          <p className="needs-you-scope">
+            <span role="status">{isEarly && "Too early, not taken."}</span>
+            {!isEarly && "All projects, most urgent first"}
+          </p>
           <NotifyControl />
         </PageHead>
       )}
@@ -119,17 +139,19 @@ export function NeedsYouScreen({ now }: { now?: number }) {
                 {isClear && !isWelcome && !isMarked && <EmptyState title="Nothing needs you." />}
                 {!isClear && (
                   <ul className="needs-list" aria-label="Open">
-                    {drawn.map(({ row, ended }) => (
-                      <NeedRowView
-                        key={row.id}
-                        row={row}
-                        ended={ended}
-                        task={row.agentId === null ? undefined : tasks.get(row.agentId)}
-                        page={pages.get(row.id)}
-                        now={clock}
-                        early={kept.early}
-                      />
-                    ))}
+                    <PartContext value={inside}>
+                      {drawn.map(({ row, ended }) => (
+                        <NeedRowView
+                          key={row.id}
+                          row={row}
+                          ended={ended}
+                          task={row.agentId === null ? undefined : tasks.get(row.agentId)}
+                          page={pages.get(row.id)}
+                          now={clock}
+                          early={kept.early}
+                        />
+                      ))}
+                    </PartContext>
                   </ul>
                 )}
                 <More count={shown.openCount - shown.open.length} />
@@ -193,10 +215,14 @@ function Closed({
           )}
           {count === null ? "How many are closed can't be read." : `${count} closed.`}
         </span>
-        <Button onPress={() => ask(asked === 0 ? CLOSED_STEP : 0)}>
+        <Button data-stop="closed" onPress={() => ask(asked === 0 ? CLOSED_STEP : 0)}>
           {asked === 0 ? "Show closed" : "Hide closed"}
         </Button>
-        {more && <Button onPress={() => ask(asked + CLOSED_STEP)}>Show more</Button>}
+        {more && (
+          <Button data-stop="more" onPress={() => ask(asked + CLOSED_STEP)}>
+            Show more
+          </Button>
+        )}
       </div>
     </>
   );

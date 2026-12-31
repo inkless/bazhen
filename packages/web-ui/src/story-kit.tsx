@@ -90,10 +90,12 @@ const after = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 const LOOK_EVERY_MS = 50;
 const LOOKS = 100;
 
+/** By its words alone, without the key that a `Button` may show after them. */
 const buttonNamed = (box: HTMLElement, name: string) =>
-  [...box.querySelectorAll("button")].find(
-    (b) => (b.getAttribute("aria-label") ?? b.textContent?.trim()) === name,
-  );
+  [...box.querySelectorAll("button")].find((b) => {
+    const words = b.querySelector(".button-label") ?? b;
+    return (b.getAttribute("aria-label") ?? words.textContent?.trim()) === name;
+  });
 
 /**
  * Its children, with each button `names` names pressed in turn once they have drawn, as a person

@@ -989,16 +989,46 @@ move, or an overlay closing, leaves focus on the page, the shell puts it on the 
 focused before, lands there too.
 
 **Keys inside a page.** A key that works on a part of a page alone, as A does on a card in Needs you,
-is a row in `LIST_KEY_TABLE` (`shell/keys/table.ts`), which the list of keys shows. The part hands
-`takePartKey` (`shell/keys/part-keys.ts`) its `onKeyDown` with what each of its keys does now, by its
-name there; one it leaves out goes up to the part around it. For that a page has to:
+is a row in `LIST_KEY_TABLE` (`shell/keys/table.ts`), which the list of keys shows. The part says what
+each of its keys does now, as it is drawn, with `usePart` (`shell/keys/part.ts`):
 
-- put focus on what its keys act on, or in it: the part nearest to focus is asked first;
-- draw a part inside the one it belongs to, in React too, as the event goes up that way;
-- name in the table each key it uses: another is an error, in its types and as it is pressed.
+```tsx
+const { part } = usePart((stop) => ({
+  "cursor.move": step,
+  "tasks.close": stop ? () => close(stop) : undefined,
+}));
+return (
+  <section {...part}>
+    {tasks.map((task) => (
+      <TaskLine data-stop={task.id} />
+    ))}
+  </section>
+);
+```
 
-The app's own keys come first, then a terminal's and those that type text. A row that `waits` is one
-that answers: Needs you holds it for a moment on a card focus has just been moved to.
+- **A key that does nothing now is left out,** and is then the part's around it, else the browser's.
+  The part nearest to focus is asked first. One with parts in it gives them `inside` by `PartContext`.
+- **`data-stop` names what focus can stand on.** `stop` is that name, and `shell/keys/stops.ts` finds the
+  next one, goes to one by its name, and tells whether it is in sight. What is picked, written or
+  open comes from the page's data, never from what is drawn.
+- **A key is taken on its way down to what has focus,** as a button takes Enter and Space for itself
+  before they come up again.
+- The app's own keys come first, then a terminal's and those that type text. A row that is `inText`
+  works in a text field too, and an arrow that is so at its `"edge"` leaves one where the caret has no
+  line to go to.
+- **A row that `waits` is one that answers,** and so may a press of the browser's own, by Enter or Space on
+  a button. Neither counts for half a second after focus came to another part (`shell/keys/wait.ts`),
+  whatever took it there, so each thing that can be answered is a part of its own. Nor do they press what
+  isn't in sight: they go there first. A link answers nothing, so its Enter waits for nothing. A key that presses another button than the one with focus names it:
+  `{ presses: "allow", run }`. The outermost part keeps the wait for all in it, and tells `onEarly` of a
+  key it held.
+- A key that isn't in the table is an error, in its types and as it is pressed.
+
+**A kind of card in Needs you.** What it is called, its colour and what it offers come from the daemon,
+so a kind the page doesn't know shows with all of it. What a kind has of its own, as the box a
+question has from the start, is one entry of `KINDS` (`screens/needs-you/card-kinds.tsx`). An action is
+one entry of `ACTIONS` (`card-actions.ts`): its name, its call, and its key where it has one. It can be
+gone to and pressed by keyboard without one. The page leaves out an action it doesn't know.
 
 Opening an agent or a shell puts focus in its terminal once that is drawn, by a tap as by a click or
 a key, on every device. `navigate` asks for it (`shell/terminal-focus.ts`), so a way

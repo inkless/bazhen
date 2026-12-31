@@ -91,7 +91,7 @@ export function CopyWords({ text }: { text: string }) {
         }),
     );
   return (
-    <Button data-reply="" onPress={() => void copy()}>
+    <Button data-stop="copy" onPress={() => void copy()}>
       Copy
     </Button>
   );

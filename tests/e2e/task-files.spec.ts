@@ -146,7 +146,7 @@ test("opens in place the page a question under Needs you names, by its daemon's 
   const row = page.locator(`[data-need="${id}"]`);
   await row.focus();
   await expect(row.getByRole("heading")).toHaveText(`Read ${shortId}/design.md. Is it right?`);
-  await page.keyboard.press("Tab");
+  await page.keyboard.press("ArrowDown");
   await expect(row.getByRole("link", { name: `${shortId}/design.md` })).toBeFocused();
   await page.keyboard.press("Enter");
 

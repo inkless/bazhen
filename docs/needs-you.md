@@ -56,11 +56,6 @@ a page is open in an agent's Details, **Answer in the notebook** under its name 
 When one of the three asks several questions at once, they are one item: answer each, then Send. Where
 a question takes only the answers it offers, there is no box for your own words.
 
-⌘Enter on a Mac, iPad or iPhone, and Ctrl+Enter elsewhere, does what **Send** does, from the item, its
-answers and its box, and beside a page too. Enter alone starts a new line. In the box for a denial's
-reason it denies with what you wrote. It never presses **Allow**, **Dismiss** or a **Deny** without a
-reason.
-
 Some questions of theirs are answered in the terminal only. The list links to it, and shows the
 answers offered where it can read them:
 
@@ -71,6 +66,31 @@ answers offered where it can read them:
 Codex 0.166 lets an agent ask only in **Plan mode**, or with
 `[features] default_mode_request_user_input = true` in your Codex config, a setting still under
 development. Otherwise Codex refuses the question before it reaches Bazhen.
+
+## By keyboard
+
+Every item can be answered without a mouse. The buttons show their keys, and the answers their numbers.
+
+| Key                                                   | What it does                                                                                                                                                       |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| ↓ ↑, or J K                                           | Goes through an item's answers and buttons, and on to the next item. J and K pass a text box                                                                       |
+| Tab, Shift+Tab                                        | The next item, or the one before                                                                                                                                   |
+| Enter                                                 | Presses the button the cursor is on. On an answer it picks it and sends; with several questions it goes to the next, and where you can tick more than one it ticks |
+| 1 to 9                                                | Picks that answer, or ticks it. It sends nothing. The number after the last goes to the box                                                                        |
+| R                                                     | Goes to the box for your own words, or for why you deny                                                                                                            |
+| ⌘Enter on a Mac, iPad or iPhone, Ctrl+Enter elsewhere | Sends what you picked and wrote, or goes to the question that has no answer yet                                                                                    |
+| Esc                                                   | Stops writing, and goes to **Send** if you wrote something. R writes on                                                                                            |
+| A, D                                                  | **Allow**; **Deny** or **Dismiss**                                                                                                                                 |
+| O                                                     | Opens the agent's terminal                                                                                                                                         |
+| Space, Shift+Space                                    | A page down, or up                                                                                                                                                 |
+
+In a text box Enter starts a new line. ⌘Enter and Ctrl+Enter send your answer beside a page too. They
+never press **Allow**, **Dismiss** or a **Deny** without a reason.
+
+For half a second after the cursor comes to another item, no key answers it, so a key pressed twice
+answers one item, not two. The page then says "Too early, not taken". An item longer than the window
+is read first: Enter, Space or ↓ reads on. A key only presses a button that is in sight. If it isn't, the first press
+goes to it, and the next one answers.
 
 ## What went wrong
 

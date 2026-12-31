@@ -2575,6 +2575,31 @@ describe("the shell's focus", () => {
     ]);
   });
 
+  it("puts focus on the new screen's scroll pane when it was on the centre around the one before", () => {
+    resize(1280, 800);
+    const { container } = openShell("/tasks", { ...PANED, tasks: { centre: named } });
+    act(() => container.querySelector("main")?.focus());
+    const seen = [focused()];
+    act(() => navigate({ name: "settings" }));
+    seen.push(focused());
+    expect(seen).toEqual(["centre", "pane"]);
+  });
+
+  it("brings focus to the list of Needs you by its key there, and leaves it within the list", () => {
+    resize(1280, 800);
+    const button = createElement("button", { type: "button" }, "A card's");
+    const { container } = openShell(
+      "/needs-you",
+      everywhere({ centre: () => createElement(ScrollPane, { label: "List" }, button) }),
+    );
+    const seen = [".bz-shell-rail", "main", "main button"].map((from) => {
+      act(() => container.querySelector<HTMLElement>(from)?.focus());
+      chord("KeyI", "I");
+      return focused();
+    });
+    expect(seen).toEqual(["pane", "pane", "A card's"]);
+  });
+
   it("leaves focus on a control a move keeps", () => {
     resize(1280, 800);
     const { container } = openShell("/tasks");

@@ -1,6 +1,6 @@
 import { type FocusEvent, type RefObject, useLayoutEffect, useRef } from "react";
 import { type NeedRow, useDraft } from "../../subjects/needs-you.ts";
-import { isBox } from "./card-keys.ts";
+import { isBox } from "./card-stops.ts";
 
 /**
  * What focus coming to `card` and leaving it means for the words in its box, and where focus goes as

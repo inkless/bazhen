@@ -25,7 +25,7 @@
   .command-palette-item[data-focused],
   .select-popover[data-over-dialog] .select-item[data-focused],
   .picks:focus-visible,
-  .picks:has(:checked, [aria-current])
+  .picks:has(:checked, :focus-visible, [aria-current])
 ) {
   --color-text-muted: var(--color-on-selected-muted);
   --color-tone-neutral-fg: var(--color-on-selected-tone-neutral);
