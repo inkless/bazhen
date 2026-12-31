@@ -91,6 +91,45 @@ describe("finding words in a page", () => {
     ]);
   });
 
+  it("goes on to the first match by itself where the search finds some and is at none", async () => {
+    const { search, done, wait, answer } = open();
+    search.typed("cart");
+    await wait(REST_MS);
+    await answer(2, 0);
+    await answer(2, 1);
+    expect(done).toEqual(["look", "new cart", "next cart", "says 1 of 2", "looked"]);
+  });
+
+  it("goes on by itself once and no more, though the search stays at none", async () => {
+    const { search, done, wait, answer } = open();
+    search.typed("cart");
+    await wait(REST_MS);
+    await answer(2, 0);
+    await answer(2, 0);
+    expect(done).toEqual(["look", "new cart", "next cart", "says 0 of 2", "looked"]);
+  });
+
+  it("leaves going on to the person who typed on, or pressed Enter, meanwhile", async () => {
+    const typing = open();
+    typing.search.typed("cart");
+    await typing.wait(REST_MS);
+    typing.search.typed("carts");
+    await typing.answer(2, 0);
+    expect(typing.done).toEqual(["look", "new cart", "looked"]);
+
+    const pressing = open();
+    pressing.search.typed("cart");
+    await pressing.wait(REST_MS);
+    pressing.search.step("next");
+    await pressing.answer(2, 0);
+    await pressing.answer(2, 1);
+    const [first, second] = [
+      ["look", "new cart", "looked"],
+      ["look", "next cart"],
+    ];
+    expect(pressing.done).toEqual([...first, ...second, "says 1 of 2", "looked"]);
+  });
+
   it("searches at once on Enter, though the typing hasn't rested, and not a second time after it", async () => {
     const { search, done, wait, answer } = open();
     search.typed("cart");

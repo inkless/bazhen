@@ -44,6 +44,10 @@ export interface Searched {
 const countOf = ({ matches, activeMatchOrdinal: at }: Found) =>
   matches === 0 ? "None" : `${at} of ${matches}`;
 
+/** Whether it found some and is at none of them. */
+const isAtNone = (found: Found | null) =>
+  found !== null && found.matches > 0 && found.activeMatchOrdinal === 0;
+
 const nothing = () => {};
 
 /** The search of `page`, one at a time: of what is asked meanwhile the last alone comes next. */
@@ -97,7 +101,14 @@ export function finding(page: Searched) {
     await isApart();
     if (isStale()) return;
     marked = wanted;
-    const found = await answered(step);
+    let found = await answered(step);
+    // The first search of a page in a frame marks what it finds, and Chromium is at none of it until
+    // it is asked to go on. Once: it may stay there.
+    if (step === "new" && isAtNone(found) && !isStale()) {
+      // The person asked for a step meanwhile, which goes on and has its own count.
+      if (next !== null) return;
+      found = await answered("next");
+    }
     if (!isStale()) page.say(found === null ? "" : countOf(found));
   };
   const go = async (step: Step) => {

@@ -9,6 +9,7 @@ import {
   ONCE,
   type StandIn,
   VERSION,
+  barInSight,
   boxes,
   expect,
   pick,
@@ -20,6 +21,8 @@ import {
 const ID = `host_${"1".repeat(32)}`;
 const MAC_ID = `host_${"2".repeat(32)}`;
 const PASS = "pass-of-the-dev-box-0123456789";
+/** How wide the strip is, as `apps/electron/src/strip.ts` has it. */
+const STRIP_WIDTH = 66;
 
 const servers: StandIn[] = [];
 test.afterEach(async () => {
@@ -282,6 +285,82 @@ test("adds a computer over ssh and shows its page, with a strip to switch", asyn
   await expect.poll(() => isSeen(running, page)).toBe(true);
   expect(await isSeen(running, other)).toBe(false);
 });
+
+test(
+  "gives each page all that the strip leaves of the window, as either changes",
+  ONCE,
+  async ({ desktop }) => {
+    const { running } = await beside(desktop);
+    const { app, page } = running;
+    /** What of the window is beside the page, and below it. */
+    const beyond = async (at: Page) => {
+      const [width = 0, height = 0] = await app.evaluate(
+        ({ BaseWindow }) => BaseWindow.getAllWindows()[0]?.getContentSize() ?? [],
+      );
+      const its = await at.evaluate(() => [innerWidth, innerHeight]);
+      return [width - (its[0] ?? 0), height - (its[1] ?? 0)];
+    };
+    const resize = (width: number, height: number) =>
+      app.evaluate(
+        ({ BaseWindow }, [w = 0, h = 0]) => BaseWindow.getAllWindows()[0]?.setContentSize(w, h),
+        [width, height],
+      );
+    await expect.poll(() => beyond(page)).toEqual([0, 0]);
+    await add(running);
+    const other = await otherPage(running);
+    await expect.poll(() => isSeen(running, other)).toBe(true);
+    await expect.poll(() => beyond(other)).toEqual([STRIP_WIDTH, 0]);
+    await resize(900, 620);
+    await expect.poll(() => other.evaluate(() => innerHeight)).toBe(620);
+    expect(await beyond(other)).toEqual([STRIP_WIDTH, 0]);
+    await press(await strip(app), "PC");
+    await expect.poll(() => beyond(page)).toEqual([STRIP_WIDTH, 0]);
+    await saysYes(app);
+    await press(await strip(app), "dev box", "right");
+    await expect.poll(() => beyond(page)).toEqual([0, 0]);
+  },
+);
+
+test(
+  "draws the bar that finds words over another computer's page alone, and leaves nothing of either",
+  ONCE,
+  async ({ desktop }) => {
+    const { there, running } = await beside(desktop);
+    there.adds(`<script>
+    let tell = null;
+    addEventListener("bazhen-find", ({ detail }) => {
+      if (detail.is === "wait") tell = detail.tell;
+    });
+    window.tells = async (what) => {
+      while (tell === null) await new Promise((next) => setTimeout(next, 10));
+      tell(what);
+    };
+  </script>`);
+    const { app, page } = running;
+    await add(running);
+    const other = await otherPage(running);
+    await expect.poll(() => isSeen(running, other)).toBe(true);
+    await expect.poll(() => keyboardIn(app)).toBe("another's");
+    await other.evaluate(() => globalThis.tells({ is: "open", x: 200, y: 20, width: 364 }));
+    await expect.poll(() => barInSight(running)).toBeGreaterThan(0.9);
+
+    await press(await strip(app), "PC");
+    await expect.poll(() => isSeen(running, page)).toBe(true);
+    await expect.poll(() => barInSight(running)).toBeLessThan(0.5);
+    await press(await strip(app), "dev box");
+    await expect.poll(() => barInSight(running)).toBeGreaterThan(0.9);
+
+    await saysYes(app);
+    await press(await strip(app), "dev box", "right");
+    // This computer's page and the strip, in the window and in all.
+    const left = () =>
+      app.evaluate(({ BaseWindow, webContents }) => [
+        BaseWindow.getAllWindows()[0]?.contentView.children.length,
+        webContents.getAllWebContents().length,
+      ]);
+    await expect.poll(left).toEqual([2, 2]);
+  },
+);
 
 test("keeps the pass out of every file", async ({ desktop }) => {
   const { running } = await beside(desktop);

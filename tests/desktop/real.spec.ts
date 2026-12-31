@@ -10,7 +10,7 @@ import {
   readlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Locator, Page } from "@playwright/test";
 import {
@@ -356,15 +356,19 @@ test("@real finds words in the file that is open, in the Notebook and in Details
   await press(page, "Set up");
   await isBazhens(page);
   await says(page, "Welcome to Bazhen");
-  const folder = "projects/trial";
-  const notebook = join(person.home, ".local/share/bazhen/notebook", folder);
-  mkdirSync(notebook, { recursive: true });
-  for (const [name, text] of Object.entries(FILES)) writeFileSync(join(notebook, name), text);
-  const launched = person.bazhen("agents", "launch", "claude-code", "--name", "tried", "--json");
-  expect(launched, launched.said).toMatchObject({ status: 0 });
-  const [{ id }] = JSON.parse(person.bazhen("agents", "--json").stdout).agents;
+  const starts = ["--launch", "claude-code", "--dir", person.home];
+  const about = ["--title", "A task with files", "--brief", "Two files."];
+  const made = person.bazhen("tasks", "create", ...about, ...starts);
+  expect(made, made.said).toMatchObject({ status: 0 });
+  // Details show the files of what the agent is on, and the Notebook has them too.
+  const [task] = JSON.parse(person.bazhen("tasks", "--json").stdout).tasks;
+  const notebook = join(person.home, ".local/share/bazhen/notebook");
+  const at = /^folder: (.+)$/m.exec(person.bazhen("tasks", "show", task.id).stdout)?.[1] ?? "";
+  const folder = relative(notebook, at);
+  for (const [name, text] of Object.entries(FILES))
+    writeFileSync(join(notebook, folder, name), text);
 
-  for (const place of ["/notebook", `/agents/${id}/files`]) {
+  for (const place of ["/notebook", `/agents/${task.agents[0].id}/files`]) {
     for (const name of Object.keys(FILES)) {
       const { origin } = new URL(page.url());
       await page.goto(`${origin}${place}/${folder}/${name}`);
