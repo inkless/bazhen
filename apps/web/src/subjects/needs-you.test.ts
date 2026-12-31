@@ -209,6 +209,21 @@ describe("useNeedsYou", () => {
     ]).toEqual([["a"], true]);
   });
 
+  it("leaves out an action it doesn't know, and keeps the row with the others", () => {
+    const { fake, render } = mount();
+    const seen: Async<NeedsYou>[] = [];
+    render(createElement(Seen, { seen, closed: 0 }));
+    const later = [["snooze", "dismiss"], ["snooze"]].map((actions, at) => ({
+      ...row(`${at}`, "From a later build"),
+      actions,
+    }));
+    act(() => fake.view(1, { ...BODY, lists: { open: later, closed: [] } }));
+    expect([openOf(seen.at(-1)).map((need) => need.actions), fake.logged]).toEqual([
+      [["dismiss"], []],
+      [],
+    ]);
+  });
+
   it("logs a row it can't read by its id and where it failed, and none of what it holds", () => {
     const { fake, render } = mount();
     render(createElement(Seen, { seen: [], closed: 0 }));
