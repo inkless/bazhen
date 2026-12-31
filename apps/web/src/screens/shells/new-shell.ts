@@ -5,7 +5,7 @@ import { typeForShell } from "../../shell/terminal-focus.ts";
 import { useToast } from "../../shell/toasts.tsx";
 import { useShellActions } from "../../subjects/shells.ts";
 import { useLastRoom } from "../../terminal/last-room.ts";
-import { failureOf } from "../needs-you/NeedRowView.tsx";
+import { failureOf } from "../../subjects/refusal.ts";
 import type { Place } from "./places.ts";
 
 /** What a press that opens a shell begins: what is typed from then on, and the way there. */

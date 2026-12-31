@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import { tasksBody } from "../fleet/fleet.fixture.ts";
-import { failureOf } from "./NeedRowView.tsx";
+import { failureOf } from "../../subjects/refusal.ts";
 import { NeedsYouScreen } from "./NeedsYou.tsx";
 import {
   NOTICE,

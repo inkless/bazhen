@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { navigateFromHere } from "../../shell/router.tsx";
 import { stillClosing, useToast } from "../../shell/toasts.tsx";
-import { refusalOf } from "../../subjects/refusal.ts";
+import { failureOf, refusalOf } from "../../subjects/refusal.ts";
 import {
   type HowOpened,
   type SeenShell,
@@ -11,7 +11,6 @@ import {
   useShellTries,
 } from "../../subjects/shells.ts";
 import { type LastRoom, useLastRoom } from "../../terminal/last-room.ts";
-import { failureOf } from "../needs-you/NeedRowView.tsx";
 import type { ShellLineRow } from "./folders.ts";
 import { CLOSES_WITHIN_MS, OFFER_LABELS, type ShellOffer, shellStanding } from "./standing.ts";
 

@@ -20,7 +20,7 @@ import { WayBack, WayBackButton } from "../../shell/WayBack.tsx";
 import { usePresets } from "../../subjects/presets.ts";
 import { useStartTexts } from "../../subjects/start-texts.ts";
 import { harnessName } from "../agent/agent.ts";
-import { failureOf } from "../needs-you/NeedRowView.tsx";
+import { failureOf } from "../../subjects/refusal.ts";
 import { FromLink } from "../FromLink.tsx";
 import { Fold, Mark, Told } from "./Told.tsx";
 import { DocsLink, FilePath, useOwnFile, WhichFile } from "./WhichFile.tsx";

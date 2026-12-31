@@ -1,8 +1,7 @@
 import { createElement, useCallback } from "react";
 import { failedFor, useToast } from "../../shell/toasts.tsx";
 import { AgentLabel } from "../../subjects/agent-name.tsx";
-import { refusalOf } from "../../subjects/refusal.ts";
-import { failureOf } from "../needs-you/NeedRowView.tsx";
+import { failureOf, refusalOf } from "../../subjects/refusal.ts";
 
 /**
  * What the daemon says of a folder, with the full stop it leaves out. Its first letter stays, as it may

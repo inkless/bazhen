@@ -31,3 +31,20 @@ export function refusalOf(error: unknown): Refusal {
     closing: typeof closing === "string" ? closing : null,
   };
 }
+
+/** What a refusal says when it carries no words of the daemon's. */
+export const FAILED = "That didn't go through.";
+
+/** The daemon's words for why an action failed, read from the error the action rejected with. */
+export function failureOf(error: unknown): string {
+  if (typeof error !== "object" || error === null || !("problem" in error)) return FAILED;
+  const { problem } = error;
+  if (typeof problem !== "object" || problem === null || !("message" in problem)) return FAILED;
+  return typeof problem.message === "string" ? problem.message : FAILED;
+}
+
+/**
+ * Whether the daemon itself said no. Any other failure may have come after it did what was asked:
+ * an answer lost on its way back looks the same as a request that never arrived.
+ */
+export const saidNo = (error: unknown) => typeof refusalOf(error).code === "string";

@@ -4,10 +4,9 @@ import { type SubmitEvent, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { navigateFromHere } from "../../shell/router.tsx";
 import { mayBeDone, useStartPreview } from "../../subjects/launch.ts";
-import { refusalOf } from "../../subjects/refusal.ts";
+import { failureOf, refusalOf } from "../../subjects/refusal.ts";
 import { useShellActions } from "../../subjects/shells.ts";
 import { useLastRoom } from "../../terminal/last-room.ts";
-import { failureOf } from "../needs-you/NeedRowView.tsx";
 import { useKeyOf } from "../request-key.ts";
 import { FolderField, Problem } from "../start-agent/fields.tsx";
 

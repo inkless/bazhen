@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useToast } from "../../shell/toasts.tsx";
 import { mayBeDone } from "../../subjects/launch.ts";
 import { type ReopenAsked, useTaskActions } from "../../subjects/task.ts";
-import { failureOf } from "../needs-you/NeedRowView.tsx";
+import { failureOf } from "../../subjects/refusal.ts";
 import type { ReadTask } from "./TaskPage.tsx";
 
 /** What the person can do to a task from its page. */

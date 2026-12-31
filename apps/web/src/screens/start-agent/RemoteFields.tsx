@@ -6,7 +6,7 @@ import type { Asking } from "../../subjects/elsewhere.ts";
 import { ConnectLauncher } from "../agent/ConnectLauncher.tsx";
 import { FirstStart } from "../agent/LauncherWords.tsx";
 import { since } from "../fleet/line.ts";
-import { failureOf } from "../needs-you/NeedRowView.tsx";
+import { failureOf } from "../../subjects/refusal.ts";
 import { stepRows } from "../row-keys.ts";
 import { OrDefault, Problem } from "./fields.tsx";
 import type { RemoteChoice } from "./remote-choice.ts";

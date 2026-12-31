@@ -26,7 +26,7 @@ import { useAgentCommands } from "./commands.ts";
 import { useSetNotes } from "./notes-request.ts";
 import { usePinAgent } from "../../shell/pin-agent.ts";
 import type { SizeClass } from "../../shell/Shell.tsx";
-import { failureOf } from "../needs-you/NeedRowView.tsx";
+import { failureOf } from "../../subjects/refusal.ts";
 
 /** How often how long it has run moves on. */
 const TICK_MS = 30_000;

@@ -8,7 +8,7 @@ import {
   useLastConversation,
 } from "../../subjects/conversations.ts";
 import { since } from "../fleet/line.ts";
-import { failureOf } from "../needs-you/NeedRowView.tsx";
+import { failureOf } from "../../subjects/refusal.ts";
 import { showWhole } from "./fields.tsx";
 import { ModelField, type ModelFieldProps } from "./ModelField.tsx";
 import { harnessName } from "../agent/agent.ts";
