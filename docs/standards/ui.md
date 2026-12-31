@@ -116,9 +116,9 @@ A height query has no class.
     `border.strong` in a form and the quiet `border` on a search box, whose icon or words say what
     it is, as an edge that changed would make the field one left look like the one in use. Nor has
     a region or a scroll pane a ring, nor a list where the grey itself moves with the keys: Go to
-    and the lists of projects. Nor has what the keys stand on in a card of Needs you: a `›` at the
-    card's edge and the grey, or a button's black, say it there, never with the ring as well. No other
-    button is black meanwhile, as the black one is what Enter presses.
+    and the lists of projects. Nor has what the keys stand on in a card of Needs you, where something
+    else says it: at an answer the grey and a `›` at the card's edge, at a button its black alone. No
+    other button is black meanwhile, as the black one is what Enter presses.
   - Forced colours draw every outline, at 2px, as the browser decides.
 - **Strokes**: `stroke.hairline` (1px) is every border and divider. A lamp's rings and corners are
   its own geometry, not strokes, and stay numbers.

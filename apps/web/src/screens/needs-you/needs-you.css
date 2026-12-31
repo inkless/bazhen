@@ -444,8 +444,9 @@ ul.need-choices {
   scroll-padding-block-end: calc(var(--size-hit-min) + 2 * var(--space-10));
 }
 
-/* The cursor, in place of the focus ring (docs/standards/ui.md, Tokens): a sign at the card's edge
-   beside what has focus, which is black where it is a button and grey where it is an answer. */
+/* The cursor, in place of the focus ring (docs/standards/ui.md, Tokens): an answer is grey, with a sign
+   at the card's edge beside it, as the card itself has. A button is black, and has no sign: beside a row
+   of them it would seem to mean the first. */
 .need {
   position: relative;
 }
@@ -463,8 +464,7 @@ ul.need-choices {
 }
 
 .need:focus-visible::before,
-.need-choice:has(:focus-visible)::before,
-.need-actions .button:focus-visible:not([data-pending])::before {
+.need-choice:has(:focus-visible)::before {
   position: absolute;
   inset-inline-start: var(--space-4);
   align-self: center;
