@@ -156,7 +156,7 @@ fn one_that_may_hold_work_stays_and_what_it_says_to_run_keeps_it() {
         does(&repo);
         let before = (repo.holds(), repo.git(TREE_AT, &["status", "--porcelain"]));
         let trees = repo.at("trees");
-        let second = at_once(repo.git.beside(&trees, "LK-1", &repo.at("app")));
+        let second = at_once(repo.git.beside(&trees, "LK-1", "LK-1", &repo.at("app")));
         let (why, keep, _) = stays(second.map(|(_, said)| said));
         assert_eq!(why, expected, "{work}");
         assert_eq!(stays(repo.ready(&repo.wanted("app"))).0, expected, "{work}");

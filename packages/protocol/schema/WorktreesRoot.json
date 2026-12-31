@@ -2,12 +2,16 @@
   "$id": "WorktreesRoot",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "branch": {
+      "type": "string"
+    },
     "folder": {
       "type": "string"
     }
   },
   "required": [
-    "folder"
+    "folder",
+    "branch"
   ],
   "type": "object"
 }

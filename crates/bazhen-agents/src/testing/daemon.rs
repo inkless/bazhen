@@ -21,6 +21,7 @@ use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::mail::SendMessageRequest;
 use bazhen_protocol::names::{Effort, ModelName};
+use bazhen_protocol::worktrees::BranchPattern;
 use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio_util::task::TaskTracker;
@@ -385,6 +386,20 @@ impl Daemon {
             .map_err(|(key, why)| Failed::from(format!("{key} {why}")))?;
         self.shared.live.replace(InForce {
             keep: Arc::new([rule]),
+            ..InForce::default()
+        });
+        Ok(())
+    }
+
+    /// Has the settings in force name the branches of new worktrees by `pattern`, as a
+    /// `worktrees.branch` of the user's that was applied.
+    ///
+    /// # Errors
+    ///
+    /// Why it can't be one.
+    pub fn try_name_branches(&self, pattern: &str) -> Result<(), Failed> {
+        self.shared.live.replace(InForce {
+            worktree_branch: BranchPattern::parse(pattern)?,
             ..InForce::default()
         });
         Ok(())

@@ -16,6 +16,7 @@ mod gone;
 mod included;
 mod leftover;
 mod plain;
+mod record;
 mod settings;
 mod taken;
 #[cfg(test)]
@@ -26,6 +27,7 @@ use claim::Claim;
 pub use diff::{Changed, Checkout, How};
 pub use gone::{Main, Place, Standing, by_hand};
 pub use plain::{Plain, to_its_end};
+use record::{Made, short, whole};
 pub use settings::Owner;
 
 /// How long git may take to say something of a repository it has at hand.
@@ -101,6 +103,11 @@ pub enum Error {
     Missing(String, String),
     #[error("a branch {0} is there already, and it isn't known to be a worktree's: rename it")]
     BranchThere(String),
+    #[error(
+        "the branch {0} can't be made, as there is a branch {1}: rename that one, or change \
+         [worktrees] branch in config.toml"
+    )]
+    InTheWay(String, String),
     #[error("{0} is there already, and no agent was started in it: move it away")]
     NotKnown(String),
     #[error("{0} is in no commit of a git repository, so there is nothing to make a worktree of")]
@@ -139,13 +146,15 @@ pub struct Wanted {
     pub source: Source,
     /// The folder all of them are in, by its real path.
     pub root: String,
-    /// What it is made for, its branch's name too.
+    /// What it is made for.
     pub name: String,
+    /// What its branch is called if one is made: one that has a branch already keeps that.
+    pub branch: String,
     /// The name of the one whose commit a new one starts from.
     pub from: Option<String>,
     /// Whether an agent was ever started in it, so a folder in its place is its own.
     pub known: bool,
-    /// Whether one ever ran there, so what it holds may be work, and a branch of its name its own.
+    /// Whether one ever ran there, so what it holds may be work, and its branch its own.
     pub ran: bool,
 }
 
@@ -169,10 +178,6 @@ impl Wanted {
     #[must_use]
     pub fn checkout_of(&self, name: &str) -> String {
         format!("{}/{name}/{}", self.root, self.source.name)
-    }
-
-    fn branch(&self) -> String {
-        format!("refs/heads/{}", self.name)
     }
 }
 
@@ -397,8 +402,8 @@ impl Git {
     }
 
     /// Has a worktree for `name` of the repository the folder `at` is in there, below `root`, beside
-    /// those `name` has of others, made if it isn't, answering its folder and what there is to say of
-    /// it.
+    /// those `name` has of others, made if it isn't, on a new branch called `branch`, answering its
+    /// folder and what there is to say of it.
     ///
     /// # Errors
     ///
@@ -407,6 +412,7 @@ impl Git {
         &self,
         root: &str,
         name: &str,
+        branch: &str,
         at: &str,
     ) -> Result<(String, String), Error> {
         let Some(mut source) = self.source(at).await? else {
@@ -423,6 +429,7 @@ impl Git {
             source,
             root: root.to_owned(),
             name: name.to_owned(),
+            branch: branch.to_owned(),
             from: None,
             known: true,
             ran: false,
@@ -498,11 +505,14 @@ impl Git {
             }
             return Err(Error::NotAWorktree(checkout, main.clone()));
         }
-        // One on its branch was made for it, though no agent was started there.
-        let on = format!("branch {}", wanted.branch());
-        let its = entry.is_some_and(|entry| entry.lines().any(|line| line == on));
-        if !wanted.known && !its {
-            return Err(Error::NotKnown(checkout));
+        if !wanted.known {
+            // One on its branch was made for it, though no agent was started there.
+            let made = self.made_for(main, &wanted.name).await?;
+            let mut on = entry.into_iter().flat_map(str::lines);
+            let on = on.find_map(|line| line.strip_prefix("branch "));
+            if on.is_none() || on != made.branch() {
+                return Err(Error::NotKnown(checkout));
+            }
         }
         if !Path::new(&cwd).is_dir() {
             return Err(Error::NoSubfolder(cwd));
@@ -523,32 +533,45 @@ impl Git {
         half_made: bool,
         claim: &Claim,
     ) -> Result<Vec<String>, Error> {
-        let (main, name) = (&wanted.source.main, &wanted.name);
-        let (branch, cwd) = (wanted.branch(), wanted.cwd());
+        let (main, name, cwd) = (&wanted.source.main, &wanted.name, wanted.cwd());
         if half_made && wanted.ran {
             return Err(self.ran_in(main, wanted.checkout()).await);
         }
-        let tip = self.tip(main, &branch).await?;
-        if tip.is_some() && wanted.ran {
-            let copied = self.check_out(wanted, claim).await?;
+        let made = self.made_for(main, name).await?;
+        let own = match made.branch() {
+            Some(own) => self.tip(main, own).await?.map(|tip| (own, tip)),
+            None => None,
+        };
+        if let Some((own, _)) = &own
+            && wanted.ran
+        {
+            let own = short(own);
+            let copied = self.check_out(wanted, own, claim).await?;
             let mut said = vec![format!(
                 "The folder {cwd} is a git worktree of {main}, made again as it was gone, \
-                 on the branch {name} as it is now."
+                 on the branch {own} as it is now."
             )];
             said.extend(copied);
             return Ok(said);
         }
+        // Where nothing says so, a branch of the worktree's own name may be anybody's: it is refused
+        // only where the new one would be called that.
+        let own = own.filter(|_| half_made || matches!(made, Made::Said(_)));
+        let goes = own.as_ref().map(|(own, _)| *own).filter(|_| half_made);
+        self.can_make(main, &wanted.branch, goes).await?;
         let base = self.base(wanted, listed).await?;
         if half_made {
-            self.clear(wanted, &base.commit, claim).await?;
+            self.clear(wanted, made.branch(), &base.commit, claim)
+                .await?;
         }
-        match tip {
+        match own {
             // What the start that was cut off made, with nothing of anybody's on it.
-            Some(tip) if half_made && self.holds(main, &base.commit, &tip).await? => {
-                self.git(main, &["update-ref", "-d", &branch, &tip], ASK)
+            Some((own, tip)) if half_made && self.holds(main, &base.commit, &tip).await? => {
+                self.git(main, &["update-ref", "-d", own, &tip], ASK)
                     .await?;
+                self.forget_made(main, name).await?;
             }
-            Some(_) => return Err(Error::BranchThere(name.clone())),
+            Some((own, _)) => return Err(Error::BranchThere(short(own).to_owned())),
             None => {}
         }
         let within = &wanted.source.within;
@@ -559,7 +582,7 @@ impl Git {
             }
         }
         let copied = self.branch_off(wanted, &base.commit, claim).await?;
-        let mut said = vec![told_of_new(&cwd, main, name, &base.said)];
+        let mut said = vec![told_of_new(&cwd, main, &wanted.branch, &base.said)];
         said.extend(copied);
         Ok(said)
     }
@@ -588,20 +611,23 @@ impl Git {
         base: &str,
         claim: &Claim,
     ) -> Result<Vec<String>, Error> {
-        let (main, branch) = (&wanted.source.main, wanted.branch());
-        // `update-ref` takes names that git gives no branch, such as HEAD.
-        let named = ["check-ref-format", "--branch", &wanted.name];
-        self.git(main, &named, ASK).await?;
+        let (main, name) = (&wanted.source.main, &wanted.name);
+        let branch = whole(&wanted.branch);
         // The empty old value has git refuse a branch that is already there.
         let new = ["update-ref", &branch, base, ""];
         self.git(main, &new, ASK).await.map_err(|err| match err {
             Error::Git { why, .. } if why.contains("reference already exists") => {
-                Error::BranchThere(wanted.name.clone())
+                Error::BranchThere(wanted.branch.clone())
             }
             err => err,
         })?;
-        let made = self.check_out(wanted, claim).await;
+        // Only after the branch, so that no other's is ever taken for this one's.
+        let made = match self.remember(main, name, &wanted.branch).await {
+            Ok(()) => self.check_out(wanted, &wanted.branch, claim).await,
+            Err(err) => Err(err),
+        };
         if made.is_err() {
+            let _ = self.forget_made(main, name).await;
             // One that can't be taken away is refused by name at the next start.
             let _ = self
                 .git(main, &["update-ref", "-d", &branch, base], ASK)
@@ -610,10 +636,15 @@ impl Git {
         made
     }
 
-    /// Checks the branch out in the worktree's folder, which this makes, copies the files git ignores
-    /// into it, and answers what there is to say of those. What a failed one left is taken away, and a
-    /// folder that is there already is never touched.
-    async fn check_out(&self, wanted: &Wanted, claim: &Claim) -> Result<Vec<String>, Error> {
+    /// Checks the branch called `branch` out in the worktree's folder, which this makes, copies the
+    /// files git ignores into it, and answers what there is to say of those. What a failed one left is
+    /// taken away, and a folder that is there already is never touched.
+    async fn check_out(
+        &self,
+        wanted: &Wanted,
+        branch: &str,
+        claim: &Claim,
+    ) -> Result<Vec<String>, Error> {
         let checkout = wanted.checkout();
         // Only an empty one goes, which a start that was cut off left.
         let _ = std::fs::remove_dir(&checkout);
@@ -626,7 +657,7 @@ impl Git {
                 },
             });
         }
-        let filled = self.filled(wanted, &checkout, claim).await;
+        let filled = self.filled(wanted, branch, &checkout, claim).await;
         if filled.is_err() {
             // The next start says what is left, if either fails.
             let _ = self.forget(wanted, claim).await;
@@ -645,11 +676,12 @@ impl Git {
     async fn filled(
         &self,
         wanted: &Wanted,
+        branch: &str,
         checkout: &str,
         claim: &Claim,
     ) -> Result<Vec<String>, Error> {
         let (main, held) = (&wanted.source.main, claim.handle());
-        let end = ["--", checkout, &wanted.name];
+        let end = ["--", checkout, branch];
         let add = [&["worktree", "add", "--quiet"][..], &MARKED, &end].concat();
         let marked = match self.changes(main, &add, held).await {
             // A git before 2.33 refuses to leave the mark, and has made nothing. There a copying that is

@@ -653,4 +653,18 @@ file = "~/bin/approver"
         let port = |name: &str| (name == "BAZHEN_PORT").then(|| "x".to_owned());
         assert_eq!(settings("", &port), [None], "the environment's own");
     }
+
+    #[test]
+    fn a_name_for_branches_that_two_tasks_share_or_git_refuses_is_a_mistake_on_its_line() {
+        let branch = |name: &str| found(&format!("[worktrees]\nbranch = \"{name}\"\n"));
+        assert_eq!(branch("me/{task}-{slug}"), []);
+        let says = |why: &str| vec![at(2, &format!("worktrees.branch: {why}"))];
+        assert_eq!(
+            ["me/{slug}", "me {task}"].map(branch),
+            [
+                says("me/{slug} must have {task} in it, or two tasks could want one branch"),
+                says("me {task} must be a name git takes for a branch, such as me/{task}-{slug}"),
+            ]
+        );
+    }
 }

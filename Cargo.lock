@@ -993,6 +993,7 @@ version = "0.1.0"
 dependencies = [
  "bazhen-fs-trust",
  "bazhen-harness",
+ "bazhen-protocol",
  "thiserror",
 ]
 

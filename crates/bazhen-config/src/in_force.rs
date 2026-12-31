@@ -16,6 +16,7 @@ use bazhen_protocol::agents::{HarnessDefaults, HarnessId, LaunchersResponse};
 use bazhen_protocol::daemon::ApplyConfigResponse;
 use bazhen_protocol::keys::KeysResponse;
 use bazhen_protocol::names::{Effort, LauncherName, ModelName};
+use bazhen_protocol::worktrees::BranchPattern;
 
 use crate::config::check::read;
 use crate::config::{
@@ -50,6 +51,8 @@ pub struct InForce {
     pub desktop_notifications: bool,
     /// `[[keep]]`: which files' old versions are kept, and no others.
     pub keep: Arc<[Rule]>,
+    /// How the branch of a worktree made from now on is named.
+    pub worktree_branch: BranchPattern,
 }
 
 impl InForce {
@@ -66,6 +69,7 @@ impl InForce {
             shorten_at: config.shorten_at,
             desktop_notifications: config.desktop_notifications,
             keep: config.keep.clone().into(),
+            worktree_branch: config.worktree_branch.clone(),
         }
     }
 
@@ -120,6 +124,10 @@ impl InForce {
             (
                 "permissions.deny_after_minutes",
                 self.deny_after != before.deny_after,
+            ),
+            (
+                "worktrees.branch",
+                self.worktree_branch != before.worktree_branch,
             ),
             (KEYS, self.keys != before.keys),
         ];
@@ -374,6 +382,7 @@ fn waiting(config: &Config, settings: &Settings) -> impl Iterator<Item = String>
         harnesses: _,
         approver: _,
         deny_after: _,
+        worktree_branch: _,
         // The environment's alone, which doesn't change while the daemon runs.
         web_port: _,
         // Of the others.

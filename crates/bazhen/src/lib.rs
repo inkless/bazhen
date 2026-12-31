@@ -201,7 +201,8 @@ may name no other. create --parent makes the task a part of <task>. start launch
 open task nobody is on, and create --launch does so for the task it makes. Bazhen names the agent by
 the task's short id, as LK-214, and it works on that task alone.
 In a git repository it gets a worktree of its own, ~/.bazhen/worktrees/LK-214/<repository>, on a new
-branch LK-214 from the repository's main branch, and what start prints says so. The task's next
+branch LK-214, or as [worktrees] branch in config.toml names it, from the repository's main branch,
+and what start prints says so. The task's next
 agent goes on in it. bazhen projects worktrees turns that off for a project; --worktree and
 --no-worktree say it for one start. --in starts the agent in the worktree of another task, as to
 review it; --from starts a new worktree from what another task's has committed. --dir names the
@@ -307,7 +308,8 @@ pub(crate) const WORKTREES_USAGE: &str = "usage:
   bazhen worktrees [list] [--all] [--json]
   bazhen worktrees create <folder> [--task <task>] [--json]
   bazhen worktrees remove <task> [--force] [--json]
-A worktree is the git worktree the agents of one task work in, on the branch of the same name.
+A worktree is the git worktree the agents of one task work in, on a branch of the same name, or one
+named as [worktrees] branch in config.toml says.
 create makes the task one more, of the repository <folder> is in, for a change there, and says where
 it is; the one the task has of it, if it has. An agent's is of its own task unless --task names one.
 list shows each and why it can't go yet, if it can't: in a repository, its folder or any worktree of

@@ -149,6 +149,7 @@ fn defaults(config: &Config) -> Vec<(&'static str, String)> {
         history_lines,
         terminal_caps,
         approver,
+        worktree_branch,
         // Nothing unless set.
         notebook: _,
         env_rules: _,
@@ -184,6 +185,7 @@ fn defaults(config: &Config) -> Vec<(&'static str, String)> {
         ("terminals.max_open", max_open_terminals.to_string()),
         ("terminals.history_lines", history_lines.to_string()),
         ("terminals", format!("{terminal_caps:?}")),
+        ("worktrees.branch", worktree_branch.as_str().to_owned()),
     ]
 }
 

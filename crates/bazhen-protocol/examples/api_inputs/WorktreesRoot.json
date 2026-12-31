@@ -2,13 +2,15 @@
   {
     "name": "example 1",
     "wire": {
-      "folder": "/home/me/.bazhen/worktrees"
+      "folder": "/home/me/.bazhen/worktrees",
+      "branch": "me/{task}-{slug}"
     }
   },
   {
     "name": "example 1, with a field no version defines in each of its objects",
     "wire": {
       "folder": "/home/me/.bazhen/worktrees",
+      "branch": "me/{task}-{slug}",
       "fieldFromANewerDaemon": {
         "any": [1]
       }

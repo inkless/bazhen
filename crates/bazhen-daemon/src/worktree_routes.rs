@@ -30,7 +30,8 @@ pub(crate) async fn root(State(shared): State<Shared>) -> Response {
     match agents_of(&shared) {
         Ok(agents) => {
             let folder = agents.worktrees().root();
-            axum::Json(WorktreesRoot { folder }).into_response()
+            let branch = agents.in_force().worktree_branch.as_str().to_owned();
+            axum::Json(WorktreesRoot { folder, branch }).into_response()
         }
         Err(err) => refusal(&err),
     }
@@ -478,7 +479,10 @@ pub(crate) mod tests {
         let folder = format!("{}/worktrees", there.home());
         assert_eq!(
             (status, body),
-            (200, serde_json::json!({ "folder": folder }))
+            (
+                200,
+                serde_json::json!({ "folder": folder, "branch": "{task}" })
+            )
         );
     }
 

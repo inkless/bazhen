@@ -8,6 +8,7 @@ use std::sync::Arc;
 use bazhen_client::paths::Paths;
 use bazhen_harness::BoxFuture;
 use bazhen_protocol::ids::AgentId;
+use bazhen_protocol::worktrees::BranchPattern;
 use bazhen_store::{InFolder, Reads};
 use bazhen_worktrees::{Error, Git, Owner, Place, Source, Wanted, by_hand, real};
 
@@ -43,6 +44,7 @@ pub(crate) enum Site {
 pub(crate) struct Own {
     root: String,
     from: Option<String>,
+    branch: BranchPattern,
     cwd: String,
     /// The repository `cwd` is in, or why git couldn't say.
     source: Result<Option<Source>, String>,
@@ -124,8 +126,13 @@ impl Worktrees {
         real(&self.root)
     }
 
-    /// What a launch in `cwd` can start its agent in.
-    pub(crate) async fn found(&self, asked: &Worktree, cwd: &str) -> Option<Site> {
+    /// What a launch in `cwd` can start its agent in, on a branch named by `branch` if it is new.
+    pub(crate) async fn found(
+        &self,
+        asked: &Worktree,
+        cwd: &str,
+        branch: BranchPattern,
+    ) -> Option<Site> {
         let from = match asked {
             Worktree::Folder => return None,
             Worktree::Of(_) => return Some(Site::Another(cwd.to_owned())),
@@ -135,6 +142,7 @@ impl Worktrees {
         Some(Site::Own(Own {
             root: self.root(),
             from,
+            branch,
             cwd: cwd.to_owned(),
             source,
         }))
@@ -179,12 +187,12 @@ impl Worktrees {
 
 impl Site {
     /// What the agent launched under `name` starts in, or none for the folder asked for. A new
-    /// worktree is made only where `new` says so, and one that is there is used either way.
+    /// worktree is made only for what is titled `new`, and one that is there is used either way.
     pub(crate) fn choose(
         self,
         reads: Reads<'_>,
         name: Option<&str>,
-        new: bool,
+        new: Option<&str>,
     ) -> Result<Option<Step>, AgentError> {
         let own = match self {
             Self::Another(cwd) => return Ok(Some(Step::Keep(cwd))),
@@ -195,7 +203,7 @@ impl Site {
         };
         let source = match own.source {
             Ok(source) => source,
-            Err(why) if new => {
+            Err(why) if new.is_some() => {
                 return Err(AgentError::Invalid(format!(
                     "this agent gets no worktree: {why}; {WITHOUT}"
                 )));
@@ -208,24 +216,25 @@ impl Site {
                 return Ok(Some(Step::Keep(cwd)));
             }
             return match own.from {
-                Some(from) if new => Err(AgentError::Invalid(format!(
+                Some(from) if new.is_some() => Err(AgentError::Invalid(format!(
                     "{} is in no commit of a git repository, so nothing there starts from {from}",
                     own.cwd
                 ))),
-                _ => Ok(new.then_some(Step::Plain(own.cwd))),
+                _ => Ok(new.map(|_| Step::Plain(own.cwd))),
             };
         };
         let mut wanted = Wanted {
             source,
             root: own.root,
             name: name.to_owned(),
+            branch: own.branch.name(name, new.unwrap_or_default()),
             from: own.from,
             known: false,
             ran: false,
         };
         let used = reads.used_folder(&wanted.checkout())?;
         (wanted.known, wanted.ran) = (used.known, used.ran);
-        if !(new || wanted.known && Path::new(&wanted.checkout()).exists()) {
+        if !(new.is_some() || wanted.known && Path::new(&wanted.checkout()).exists()) {
             return Ok(None);
         }
         Ok(Some(Step::Make(Box::new(wanted))))

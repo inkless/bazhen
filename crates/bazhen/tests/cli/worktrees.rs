@@ -224,7 +224,7 @@ fn with_other() -> Res<(Scene, String)> {
     let s = Scene::new()?;
     repository(&s, "other")?;
     let trees = s.root.join("trees").display().to_string();
-    let answer = json!({ "folder": trees });
+    let answer = json!({ "folder": trees, "branch": "me/{task}-{slug}" });
     s.daemon
         .answer::<WorktreesRoot>("GET /v1/worktrees/root", answer)?;
     Ok((s, trees))
@@ -240,17 +240,20 @@ fn create_gives_an_agents_own_task_a_worktree_of_the_repository_named() -> Res<(
             "assignments": [assigned(TASK, AGENT, json!({}))],
         })),
     )?;
+    let own = detail(json!({ "shortId": "LK-214", "title": "Fix the holder's restart" }));
+    s.daemon.answer::<TaskDetail>("GET /v1/tasks/LK-214", own)?;
     let env = [("BAZHEN_AGENT_ID", AGENT)];
     let made = s.bazhen_with(&["worktrees", "create", "other"], &env)?;
     let folder = format!("{trees}/LK-214/other");
     let other = s.dir.join("other").display().to_string();
+    let branch = "me/LK-214-fix-the-holders-restart";
     let said =
-        format!("The folder {folder} is a git worktree of {other}, on the new branch LK-214");
+        format!("The folder {folder} is a git worktree of {other}, on the new branch {branch}, ");
     assert_eq!(made.code, 0, "{}", made.stderr);
     assert!(made.stdout.starts_with(&said), "{}", made.stdout);
     assert_eq!(
         fs::read_to_string(s.dir.join("other/.git/worktrees/other/HEAD"))?,
-        "ref: refs/heads/LK-214\n"
+        format!("ref: refs/heads/{branch}\n")
     );
     Ok(())
 }

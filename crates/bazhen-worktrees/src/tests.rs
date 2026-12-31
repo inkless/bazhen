@@ -11,6 +11,7 @@ mod beside;
 mod diff;
 mod gone;
 mod leftover;
+mod named;
 mod shared;
 mod taken;
 mod unfinished;
@@ -99,6 +100,7 @@ impl Repo {
             source: self.source(at).unwrap(),
             root: self.at("trees"),
             name: "LK-1".to_owned(),
+            branch: "LK-1".to_owned(),
             from: None,
             known: false,
             ran: false,
@@ -268,6 +270,7 @@ fn with_no_origin_or_one_never_fetched_a_worktree_starts_from_the_commit_checked
     repo.git("app", &["remote", "remove", "origin"]);
     let second = Wanted {
         name: "LK-2".to_owned(),
+        branch: "LK-2".to_owned(),
         ..repo.wanted("app")
     };
     let said = repo.ready(&second).unwrap();
@@ -282,6 +285,7 @@ fn a_worktree_from_anothers_starts_at_its_commit_and_only_when_it_is_new() {
     repo.commit("trees/LK-1/app", "work", b"work");
     let from = |from: &str| Wanted {
         name: "LK-2".to_owned(),
+        branch: "LK-2".to_owned(),
         from: Some(from.to_owned()),
         ..repo.wanted("app")
     };
@@ -367,7 +371,7 @@ fn a_name_that_git_gives_no_branch_is_refused_making_nothing() {
     let repo = Repo::new();
     let before = repo.holds();
     let refused = repo.ready(&Wanted {
-        name: "HEAD".to_owned(),
+        branch: "HEAD".to_owned(),
         ..repo.wanted("app")
     });
     assert!(matches!(refused, Err(Error::Git { .. })), "{refused:?}");
@@ -528,7 +532,7 @@ fn a_checkout_that_is_there_is_never_taken_away_by_another_that_cant_be_made() {
     repo.write("trees/LK-1/app/draft", b"half");
     let before = repo.holds();
     let claim = Claim::of(&repo.dir.join("trees/LK-1")).unwrap().unwrap();
-    let second = at_once(repo.git.check_out(&repo.again(), &claim));
+    let second = at_once(repo.git.check_out(&repo.again(), "LK-1", &claim));
     assert!(matches!(second, Err(Error::Making(_))), "{second:?}");
     assert_eq!(repo.holds(), before);
     assert_eq!(repo.read("trees/LK-1/app/draft"), "half");

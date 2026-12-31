@@ -6,11 +6,13 @@ use std::path::Path;
 use super::{ASK, Claim, Error, Git, HALF_MADE, Wanted, entry, failed, word};
 
 impl Git {
-    /// Takes a half-made worktree away that would be made from the commit `base`. No git makes it now,
-    /// as one that did would have the claim. What git ignores in it isn't looked at.
+    /// Takes a half-made worktree, whose own branch is `branch`, away that would be made from the
+    /// commit `base`. No git makes it now, as one that did would have the claim. What git ignores in it
+    /// isn't looked at.
     pub(crate) async fn clear(
         &self,
         wanted: &Wanted,
+        branch: Option<&str>,
         base: &str,
         claim: &Claim,
     ) -> Result<(), Error> {
@@ -18,7 +20,7 @@ impl Git {
         let holds = match self.indexed(&checkout).await {
             Ok(false) => None,
             Ok(true) => self
-                .work_in(&checkout, &wanted.branch(), base)
+                .work_in(&checkout, branch, base)
                 .await
                 .unwrap_or_else(|err| Some(unseen(&err))),
             Err(err) => Some(unseen(&err)),
@@ -57,7 +59,7 @@ impl Git {
     async fn work_in(
         &self,
         checkout: &str,
-        branch: &str,
+        branch: Option<&str>,
         base: &str,
     ) -> Result<Option<String>, Error> {
         if let Some(changed) = self.changed(checkout).await? {
@@ -66,7 +68,12 @@ impl Git {
         if self.has_submodule(checkout).await? {
             return Ok(Some("a submodule is checked out in it".to_owned()));
         }
-        let more = ["rev-list", "--count", "HEAD", branch, "--not", base, "--"];
+        let tips = ["HEAD"].into_iter().chain(branch);
+        let more: Vec<_> = ["rev-list", "--count"]
+            .into_iter()
+            .chain(tips)
+            .chain(["--not", base, "--"])
+            .collect();
         let none = self.git(checkout, &more, ASK).await? == "0";
         Ok((!none).then(|| "it has commits that aren't in what it would be made from".to_owned()))
     }

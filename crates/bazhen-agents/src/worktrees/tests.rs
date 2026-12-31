@@ -92,6 +92,7 @@ impl Repo {
                     source,
                     root: format!("{home}/worktrees"),
                     name: "LK-1".to_owned(),
+                    branch: "LK-1".to_owned(),
                     from: None,
                     known: false,
                     ran: false,

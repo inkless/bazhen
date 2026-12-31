@@ -119,6 +119,9 @@ history_lines = 10000 # lines each new terminal keeps, up to 100000; see termina
 memory_max = "50%" # each terminal's memory, where it can be contained; see holder.md
 total_memory_max = "80%" # every terminal's together: at least 64M, 1-100%, or "infinity"
 swap_max = "0" # each terminal's swap: bytes, "0" for none, or "infinity"
+
+[worktrees]
+branch = "{task}" # what a task's branch is called, as "me/{task}-{slug}"; see tasks.md
 ```
 
 `[keys]` has a page of its own: [Keys](keys.md).

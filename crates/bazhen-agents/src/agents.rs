@@ -1445,7 +1445,8 @@ impl Agents {
             }
             fits => !fits?,
         };
-        let worktree = self.deps.worktrees.found(asked, &cwd).await;
+        let branch = self.in_force().worktree_branch.clone();
+        let worktree = self.deps.worktrees.found(asked, &cwd, branch).await;
         let project = self.project(req.project.clone(), by, &cwd).await?;
         // A given prompt is the launch's instructions, so a request with one can't also ask for none.
         debug_assert!(
@@ -2065,7 +2066,7 @@ pub(crate) fn unnamed<A, E>(
     |_, _| {
         Ok(Naming {
             name: None,
-            worktree: false,
+            worktree: None,
             also,
         })
     }
@@ -2131,7 +2132,7 @@ fn record<A, E>(
     };
     let prompt = launch.prompt.named(&name);
     let step = match launch.worktree {
-        Some(found) => found.choose(reads, named.as_deref(), new)?,
+        Some(found) => found.choose(reads, named.as_deref(), new.as_deref())?,
         None => None,
     };
     budget
@@ -4299,7 +4300,7 @@ pub(crate) mod tests {
             let naming = move |_: &bazhen_store::Writer<'_>, _: &str| {
                 Ok::<_, Infallible>(Naming {
                     name: named.and_then(|name| AgentName::parse(name).ok()),
-                    worktree: false,
+                    worktree: None,
                     also: |_: &bazhen_store::Writer<'_>, _: &AgentId| Ok::<(), Infallible>(()),
                 })
             };
