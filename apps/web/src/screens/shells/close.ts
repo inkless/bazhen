@@ -1,8 +1,7 @@
 import { type ReactNode, useCallback, useRef } from "react";
 import { failedFor, stillClosing, useToast } from "../../shell/toasts.tsx";
-import { refusalOf } from "../../subjects/refusal.ts";
+import { failureOf, refusalOf } from "../../subjects/refusal.ts";
 import { type SeenShell, useShellActions } from "../../subjects/shells.ts";
-import { failureOf } from "../needs-you/NeedRowView.tsx";
 
 /** What a failure comes to that the caller answers itself; none leaves it to the toast. */
 type Answers = (error: unknown) => { answer: string | null } | undefined;

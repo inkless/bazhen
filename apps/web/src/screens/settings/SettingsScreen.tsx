@@ -22,7 +22,7 @@ import { useKeys } from "../../subjects/keys.ts";
 import { usePresets } from "../../subjects/presets.ts";
 import { useSpending } from "../../subjects/spending.ts";
 import { type ThemeOutcome, useThemeChoice } from "../../subjects/theme.ts";
-import { failureOf } from "../needs-you/NeedRowView.tsx";
+import { failureOf } from "../../subjects/refusal.ts";
 import { ConfigFile, ConfigProblem } from "./ConfigFile.tsx";
 import { Devices } from "./Devices.tsx";
 import { OtherComputers } from "./OtherComputers.tsx";

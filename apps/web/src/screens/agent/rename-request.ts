@@ -2,8 +2,7 @@ import { createElement, useCallback } from "react";
 import { failedFor, useToast } from "../../shell/toasts.tsx";
 import { AgentLabel } from "../../subjects/agent-name.tsx";
 import { useAgentActions } from "../../subjects/agent.ts";
-import { refusalOf } from "../../subjects/refusal.ts";
-import { failureOf } from "../needs-you/NeedRowView.tsx";
+import { failureOf, refusalOf } from "../../subjects/refusal.ts";
 
 /**
  * Asks for an agent's new name. It gives why the name is refused, for its field to say, or null

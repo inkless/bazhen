@@ -11,7 +11,7 @@ import {
 } from "../../subjects/agent-mail.ts";
 import { AgentLabel } from "../../subjects/agent-name.tsx";
 import { since } from "../fleet/line.ts";
-import { failureOf } from "../needs-you/NeedRowView.tsx";
+import { failureOf } from "../../subjects/refusal.ts";
 
 export type AgentMessagesProps = Omit<Read, "failed"> & {
   /** Why the latest couldn't be read, or null. */

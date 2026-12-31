@@ -11,7 +11,7 @@ import { AgentLabel, agentLabel } from "../../subjects/agent-name.tsx";
 import { presetOf, usePresets } from "../../subjects/presets.ts";
 import { useAgentTold, useStartTexts } from "../../subjects/start-texts.ts";
 import { presetName } from "../agent/agent.ts";
-import { failureOf } from "../needs-you/NeedRowView.tsx";
+import { failureOf } from "../../subjects/refusal.ts";
 import { headOf, Says, StartsLayout, TodaysText } from "./PresetsScreen.tsx";
 import { Fold, Told } from "./Told.tsx";
 

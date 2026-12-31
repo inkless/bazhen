@@ -1,9 +1,8 @@
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { LeaveDetails } from "../../shell/frame.ts";
-import { refusalOf } from "../../subjects/refusal.ts";
+import { failureOf, refusalOf } from "../../subjects/refusal.ts";
 import { type ShellRow, useShell, useShellActions } from "../../subjects/shells.ts";
 import { useClock } from "../live.ts";
-import { failureOf } from "../needs-you/NeedRowView.tsx";
 import { useShellAttempts, useShellClose } from "./close.ts";
 import { useLeaveClosed } from "./leave.ts";
 import { ShellDetails, type ShellDetailsProps } from "./ShellDetails.tsx";

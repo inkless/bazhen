@@ -2,11 +2,10 @@ import type { AskedQuestion } from "@bazhen/protocol/web";
 import type { KeyboardEvent } from "react";
 import { takePartKey } from "../../shell/keys/part-keys.ts";
 import { LIST_KEY_TABLE } from "../../shell/keys/table.ts";
-import type { Answered, NeedRow } from "../../subjects/needs-you.ts";
+import type { Answered } from "../../subjects/needs-you.ts";
 import { alone } from "../row-keys.ts";
 import { nextOpen, pickedAfter, questionFor } from "./asked-text.ts";
-
-export type Action = NeedRow["actions"][number];
+import type { Action } from "./card-actions.ts";
 
 /** Whether `element` is a box for the person's words: a card has no other text fields. */
 export const isBox = (element: EventTarget | null) => element instanceof HTMLTextAreaElement;
@@ -22,7 +21,7 @@ export interface KeyedCard {
   /** The box for a denial's reason shows, whose own button alone answers. */
   readonly isReasoning: boolean;
   readonly offers: (action: Action) => boolean;
-  readonly press: Readonly<Record<Action, () => void>>;
+  readonly press: (action: Action) => void;
   /** Shows the box for the words of the question `at` and goes into it. */
   readonly write: (at: number) => void;
   /** Opens its agent's terminal, where it has one. */
@@ -78,7 +77,7 @@ export function pressOnCard(event: KeyboardEvent, card: KeyedCard): void {
   /** Presses the first of `actions` the card offers. */
   const first = (...actions: readonly Action[]) => {
     const offered = isFree && !isInReply ? actions.find(card.offers) : undefined;
-    return offered && card.press[offered];
+    return offered && (() => card.press(offered));
   };
   takePartKey(
     event,

@@ -2,7 +2,7 @@ import type { NoneFound as Found } from "@bazhen/protocol/web";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { useState } from "react";
 import { useLookAgain } from "../../subjects/launchers.ts";
-import { failureOf } from "./NeedRowView.tsx";
+import { failureOf } from "../../subjects/refusal.ts";
 
 const STILL_NONE =
   "Still none found. Does claude, codex or opencode start in a new terminal there?";

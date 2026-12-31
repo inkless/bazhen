@@ -10,8 +10,7 @@ import {
   useProjectActions,
   useSuggestedLetters,
 } from "../../subjects/projects.ts";
-import { refusalOf } from "../../subjects/refusal.ts";
-import { failureOf } from "../needs-you/NeedRowView.tsx";
+import { failureOf, refusalOf } from "../../subjects/refusal.ts";
 import { useKeyOf } from "../request-key.ts";
 import { FolderField, KeptProblem, Problem, Said } from "../start-agent/fields.tsx";
 import { WorktreesSwitch } from "./WorktreesSwitch.tsx";

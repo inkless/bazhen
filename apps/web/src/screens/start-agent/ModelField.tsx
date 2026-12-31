@@ -2,7 +2,7 @@ import type { HarnessModel } from "@bazhen/protocol/web";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { useEffect, useId, useRef } from "react";
 import type { ModelLists, OfferedModels } from "../../subjects/models.ts";
-import { failureOf } from "../needs-you/NeedRowView.tsx";
+import { failureOf } from "../../subjects/refusal.ts";
 import { OrDefault } from "./fields.tsx";
 import { modelsOf, ownDefault, type StartWith } from "./start-with.ts";
 

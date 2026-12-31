@@ -1,7 +1,7 @@
 import type { ListedLauncher } from "@bazhen/protocol/web";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { type Connecting, useConnecting } from "../../subjects/elsewhere.ts";
-import { failureOf } from "../needs-you/NeedRowView.tsx";
+import { failureOf } from "../../subjects/refusal.ts";
 import { FirstStart, isFirstStart } from "./LauncherWords.tsx";
 import "./connect-launcher.css";
 

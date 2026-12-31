@@ -9,8 +9,7 @@ import {
   useAgentActions,
 } from "../../subjects/agent.ts";
 import { AgentLabel, agentLabel } from "../../subjects/agent-name.tsx";
-import { refusalOf } from "../../subjects/refusal.ts";
-import { failureOf } from "../needs-you/NeedRowView.tsx";
+import { failureOf, refusalOf } from "../../subjects/refusal.ts";
 import type { CloseRequest } from "./CloseAgent.tsx";
 import { useRenameAgent } from "./rename-request.ts";
 

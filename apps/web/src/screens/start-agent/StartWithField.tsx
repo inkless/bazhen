@@ -4,7 +4,7 @@ import type { ReadLaunchers } from "../../subjects/launchers.ts";
 import { RemoteTag } from "../../subjects/RemoteTag.tsx";
 import { harnessName } from "../agent/agent.ts";
 import { CommandOf, isFirstStart } from "../agent/LauncherWords.tsx";
-import { failureOf } from "../needs-you/NeedRowView.tsx";
+import { failureOf } from "../../subjects/refusal.ts";
 import { HARNESSES, type StartWith } from "./start-with.ts";
 
 export interface StartWithFieldProps {

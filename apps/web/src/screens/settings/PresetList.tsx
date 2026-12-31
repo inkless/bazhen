@@ -2,7 +2,7 @@ import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
 import { PageLink } from "../../shell/PageMessage.tsx";
 import type { usePresets } from "../../subjects/presets.ts";
 import { PresetIcon } from "../fleet/PresetIcon.tsx";
-import { failureOf } from "../needs-you/NeedRowView.tsx";
+import { failureOf } from "../../subjects/refusal.ts";
 import { DocsLink } from "../presets/WhichFile.tsx";
 import "./preset-list.css";
 import "./parts.css";

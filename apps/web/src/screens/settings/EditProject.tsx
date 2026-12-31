@@ -9,8 +9,7 @@ import {
   type ProjectChanges,
   useProjectActions,
 } from "../../subjects/projects.ts";
-import { refusalOf } from "../../subjects/refusal.ts";
-import { failureOf } from "../needs-you/NeedRowView.tsx";
+import { failureOf, refusalOf } from "../../subjects/refusal.ts";
 import { lettersProblem } from "../new-project/checks.ts";
 import "../new-project/new-project.css";
 import { WorktreesSwitch } from "../new-project/WorktreesSwitch.tsx";
