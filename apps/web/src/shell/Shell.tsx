@@ -73,7 +73,7 @@ import {
   useRoute,
 } from "./router.tsx";
 import { HOME, parseRoute, pathOf, type Route, type RouteName } from "./routes.ts";
-import { DETAILS_PANE, scrollPaneIn } from "./ScrollPane.tsx";
+import { DETAILS_PANE, beginIn, scrollPaneIn } from "./ScrollPane.tsx";
 import { useSizeClass } from "./size.ts";
 import { useSettingsProblemsToast } from "./settings-problems.ts";
 import { StartFormContext } from "./start-form.ts";
@@ -371,13 +371,15 @@ interface Landing {
 /** The page's element every overlay mounts in, beside the app's root (index.html). */
 const OVERLAYS = "overlays";
 
-/** Puts focus on the screen's scroll pane or its message's first way on, or else on the centre. */
+/** Puts focus where the screen's scroll pane has it begin, or on its message's first way on, or else on the centre. */
 function landOn(centre: Landing) {
   const region = centre.current;
   if (region === null) return;
   // Details are in the centre too, and aren't where to land.
   const screen = region.querySelector<HTMLElement>(":scope > * > .bz-shell-screen") ?? region;
-  (scrollPaneIn(screen) ?? firstWayIn(screen) ?? region).focus();
+  const pane = scrollPaneIn(screen);
+  if (pane === null) (firstWayIn(screen) ?? region).focus();
+  else beginIn(pane);
 }
 
 /** The screen's region, which takes focus, or its scroll pane does, when nothing else holds it. */
@@ -723,13 +725,7 @@ function Frame({
     });
     if (isHidden) detailsRef.current?.focus();
   };
-  useAppKey("needs-you", () => {
-    flushSync(() => navigate(HOME));
-    // The cursor stays where it is seen in the list, as in a box, which the browser alone can say. From
-    // all else, as a card only clicked, it comes to the list anew, which has it go on to its first card.
-    const list = centreRef.current && scrollPaneIn(centreRef.current);
-    if (!list?.querySelector(":focus-visible")) landOn(centreRef);
-  });
+  useAppKey("needs-you", () => navigate(HOME));
   useAppKey("tasks", () => {
     navigate({ name: "tasks" });
     focusSearchOf("tasks");

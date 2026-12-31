@@ -40,6 +40,15 @@ const currentPlace = () => placeAt(currentPath());
 /** How many times `navigate` was asked for the place the page was at already. */
 let reopened = 0;
 
+/** Whether the page came up by itself, in place of one that has come to nothing under the person. */
+let isInstead = false;
+
+/**
+ * Whether the person made the last move of the page, or loaded it. Where they didn't, they may still
+ * be typing for what was there, and those keys must meet nothing they can press.
+ */
+export const isPersonsMove = (): boolean => !isInstead;
+
 /**
  * Another value after each move of the page to a place, one to where it already is included. Opening
  * a file in an agent's Details and going back from it, by the browser's Back too, is no such move.
@@ -57,7 +66,9 @@ export function followSteps(): () => void {
   const moved = () => {
     const was = place;
     place = currentPlace();
-    if (isOwn || place === was) return;
+    if (isOwn) return;
+    isInstead = false;
+    if (place === was) return;
     const route = parseRoute(currentPath());
     if (route?.name === "agent") focusOpened({ name: "agent", id: route.id });
     if (route?.name === "shell") focusOpened(route);
@@ -211,6 +222,7 @@ export function navigate(
   else if (window.location.pathname !== to && (going === "back" || !isWithFile(route))) {
     window.history.pushState(entryAt(route, behindOf(route, going)), "", to);
   }
+  if (!replace) isInstead = false;
   if (!replace && currentPlace() === place) reopened += 1;
   tell();
   if (!replace) focusOpened(route, since === undefined ? {} : { since });
@@ -284,6 +296,7 @@ export function navigateFromHere(typed?: TypeAhead): (route: Route) => void {
  * Focus goes to the terminal `route` opens.
  */
 export function navigateInstead(route: Route): void {
+  isInstead = true;
   replaceWith(route);
   tell();
   // Nothing typed is kept for it: that was meant for the one that is gone.

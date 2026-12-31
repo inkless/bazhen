@@ -95,7 +95,7 @@ test("reaches a row by J from the page's own focus, and its agent's terminal by 
   await expect(page).toHaveURL(appPage(`/agents/${agentId}`));
 });
 
-test("puts the cursor on the first card by its key, from a terminal typed in or only clicked, from a page and from itself", async ({
+test("puts the cursor on the first card however the person comes to the page, from a terminal typed in or only clicked", async ({
   page,
 }) => {
   const home = daemonHome();
@@ -104,40 +104,68 @@ test("puts the cursor on the first card by its key, from a terminal typed in or 
   const line = page.getByRole("navigation", { name: "Rail" }).locator(`[data-agent="${agentId}"]`);
   const terminal = page.locator(".docked-room-main .terminal-host");
   const bar = page.getByRole("banner");
-  const first = page.getByRole("list", { name: "Open" }).getByRole("listitem").first();
-  /** Opens the agent's terminal as with a mouse, on which no key was pressed yet. */
-  const openTerminal = async () => {
-    await page.goto(appPage("/tasks"));
-    await line.getByRole("button").first().click();
-    await expect(terminal.getByRole("textbox")).toBeFocused();
+  const list = page.getByRole("list", { name: "Open" });
+  const first = list.getByRole("listitem").first();
+  const seen = first.locator(":focus-visible");
+  const from = {
+    "only clicked": () => terminal.click(),
+    "typed in": () => page.keyboard.type("x"),
   };
   const ways = {
-    "a terminal opened by a click": openTerminal,
-    "a terminal clicked in": async () => {
-      await openTerminal();
-      await terminal.click();
+    "its key": () => page.keyboard.press("Control+Shift+KeyI"),
+    "a click on it": () => bar.getByRole("link", { name: /^Needs you/ }).click(),
+    "Go to": async () => {
+      await bar.getByRole("button", { name: "Go to" }).click();
+      const goTo = page.getByRole("dialog", { name: "Go to" });
+      await goTo.getByRole("textbox", { name: "Go to" }).fill("needs you");
+      await goTo.getByRole("menuitem", { name: /^Needs you/ }).click();
     },
-    "a terminal typed in": async () => {
-      await openTerminal();
-      await page.keyboard.type("x");
-    },
-    "a page": () => bar.getByRole("link", { name: "Tasks", exact: true }).click(),
-    "Needs you": () => bar.getByRole("link", { name: /^Needs you/ }).click(),
+    back: () => page.goBack(),
   };
-  const marked: Record<string, number[]> = {};
-  for (const [from, go] of Object.entries(ways)) {
-    await go();
-    const before = await first.locator(":focus-visible").count();
-    await page.keyboard.press("Control+Shift+KeyI");
-    await expect(first).toBeVisible();
-    await page.waitForTimeout(SETTLED);
-    marked[from] = [before, await first.locator(":focus-visible").count()];
+  const marked: Record<string, number> = {};
+  for (const [at, use] of Object.entries(from)) {
+    for (const [way, go] of Object.entries(ways)) {
+      // By a load of the page, on which nothing was pressed yet.
+      await page.goto(appPage("/needs-you"));
+      await expect(seen).toHaveCount(1);
+      await line.getByRole("button").first().click();
+      await expect(terminal.getByRole("textbox")).toBeFocused();
+      await use();
+      await go();
+      await expect(first).toBeVisible();
+      await page.waitForTimeout(SETTLED);
+      marked[`${at}, by ${way}`] = await seen.count();
+    }
   }
-  expect(marked).toEqual(Object.fromEntries(Object.keys(ways).map((from) => [from, [0, 1]])));
+  const all = Object.keys(from).flatMap((at) => Object.keys(ways).map((way) => `${at}, by ${way}`));
+  expect(marked).toEqual(Object.fromEntries(all.map((one) => [one, 1])));
   // And the keys work at once.
   const on = await first.locator(":focus").textContent();
   await page.keyboard.press("ArrowDown");
   await expect(first.locator(":focus")).not.toHaveText(on ?? "");
+});
+
+test("puts the cursor back on a card by F6 to the list, and as the window grows narrow under it", async ({
+  page,
+}) => {
+  const home = daemonHome();
+  const agentId = await launch(page, uniqueName("needs"));
+  await raiseApproval(home, agentId, "ship release-one");
+  await page.goto(appPage("/needs-you"));
+  const seen = page
+    .getByRole("list", { name: "Open" })
+    .getByRole("listitem")
+    .first()
+    .locator(":focus-visible");
+  await expect(seen).toHaveCount(1);
+  await page.keyboard.press("F6");
+  await expect(seen).toHaveCount(0);
+  await page.keyboard.press("Shift+F6");
+  await expect(seen).toHaveCount(1);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(page.getByRole("tab", { name: /^Needs you/ })).toBeVisible();
+  await page.waitForTimeout(SETTLED);
+  await expect(seen).toHaveCount(1);
 });
 
 test("brings the cursor to the first card by its key from a card or an answer only clicked, and leaves the pick, and words with the caret in them", async ({

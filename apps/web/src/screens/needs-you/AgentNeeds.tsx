@@ -47,7 +47,7 @@ export function AgentNeeds({ id, now, isShown }: { id: string; now: number; isSh
   const early = useMovedRows(isShown ? rows : NO_ROWS, NO_TASKS, place, detailsPaneAround, NO_ROWS);
   useBoxShown(place, aroundDetails);
   return (
-    <div ref={place} className="agent-needs" hidden={!isShown} {...left}>
+    <div ref={place} className="agent-needs" hidden={!isShown} {...left.handlers}>
       {shown !== undefined && rows.length > 0 && (
         <NotebookContext value={shown.notebook}>
           <ul className="needs-list" aria-label="Needs you">

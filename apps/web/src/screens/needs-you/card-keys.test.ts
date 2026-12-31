@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import { NeedsYouScreen } from "./NeedsYou.tsx";
 import { SETTLE_MS } from "../../shell/keys/wait.ts";
-import { navigate } from "../../shell/router.tsx";
+import { beginIn } from "../../shell/ScrollPane.tsx";
+import { navigate, navigateInstead } from "../../shell/router.tsx";
 import { followPresses } from "../../shell/terminal-focus.ts";
 import { askedPage, mounted, needRow, needsBody } from "./needs.fixture.ts";
 
@@ -164,18 +165,14 @@ function paneOf(element: HTMLElement): HTMLElement {
   return pane;
 }
 
-/** Has focus come to the list of `element` from elsewhere, as when the page opens. */
-function comeTo(element: HTMLElement) {
-  act(() => element.querySelector<HTMLElement>(":focus")?.blur());
-  act(() => paneOf(element).focus());
-  return at();
-}
-
-/** Has the window left with focus on `element`, and come back to. */
-function comeBack(element: HTMLElement) {
-  for (const told of ["focusout", "focusin"]) {
-    act(() => void element.dispatchEvent(new FocusEvent(told, { bubbles: true })));
-  }
+/** The screen with `rows` as the person comes to it: focus is where that puts it. */
+function arrive(rows: Rows) {
+  const { fake, element, render } = mount();
+  render(createElement(NeedsYouScreen, { now: 0 }));
+  const show = (open: Rows) => act(() => fake.view(fake.subOf("needs_you"), needsBody(open)));
+  show(rows);
+  const posted = () => fake.sent.filter((sent) => sent.type === "act");
+  return { element, show, posted };
 }
 
 /** Asks for the page where it is open already, as its key and its link do. */
@@ -279,108 +276,104 @@ describe("the cursor", () => {
     expect([early, page.posted().map(([to]) => to)]).toEqual([0, ["/v1/attention/a/answer"]]);
   });
 
-  it("begins on the first card as focus comes to the page, and opens its agent's terminal by O", async () => {
-    const { element } = screen([approval("a"), one("b")]);
-    act(() => element.querySelector<HTMLElement>("[data-need=a]")?.blur());
-    act(() => element.querySelector<HTMLElement>(".bz-scroll-pane")?.focus());
-    const first = at();
-    await press("o", "Enter");
-    const early = window.location.pathname;
-    await pressSlowly("o");
-    expect([first, early, window.location.pathname]).toEqual([
+  it("begins on the first card for who comes to the page by a click, and is seen there", () => {
+    const stop = followPresses();
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    tap();
+    arrive([approval("a"), one("b")]);
+    stop();
+    expect([at(), focus.mock.lastCall]).toEqual([
       "a Allow",
-      "/",
-      `/agents/${wireId("agent", 1)}`,
+      [expect.objectContaining({ focusVisible: true })],
     ]);
   });
 
-  it("begins on no card by itself where there is no mouse, but by the first key", async () => {
+  it("answers nothing for half a second where the person has just come to, and opens the agent's terminal by O after", async () => {
+    const { posted } = arrive([approval("a"), one("b")]);
+    await press("a", "o", "Enter");
+    const early = [posted(), window.location.pathname];
+    await pressSlowly("o");
+    expect([early, window.location.pathname]).toEqual([[[], "/"], `/agents/${wireId("agent", 1)}`]);
+  });
+
+  it("begins on no card by itself where there is no mouse, but by a key", async () => {
     vi.spyOn(window, "matchMedia").mockReturnValue(Object.assign(new EventTarget(), NO_MOUSE));
     const stop = followPresses();
-    const { element } = screen([approval("a"), one("b")]);
-    const open = () => comeTo(element);
     tap();
-    const byArrow = [open(), ...(await path("ArrowDown"))];
-    tap();
-    const byTab = [open(), ...(await path("Tab"))];
-    const afterKey = open();
+    const { element } = arrive([approval("a"), one("b")]);
+    const byTap = at();
+    act(() => paneOf(element).focus());
+    const [byArrow] = await path("ArrowDown");
+    unmount();
+    arrive([approval("a")]);
     stop();
-    expect([byArrow, byTab, afterKey]).toEqual([
-      ["nowhere", "a Allow"],
-      ["nowhere", "a Allow"],
-      "a Allow",
-    ]);
+    expect([byTap, byArrow, at()]).toEqual(["nowhere", "a Allow", "a Allow"]);
   });
 
-  it("begins on the first card by a key pressed since the last click, whatever the browser takes focus for", async () => {
-    const stop = followPresses();
-    const { element } = screen([approval("a")]);
-    const isMatch = vi.spyOn(paneOf(element), "matches");
-    tap();
-    await press("ctrl+i");
-    isMatch.mockImplementation((what) => what !== ":focus-visible");
-    const byKey = comeTo(element);
-    tap();
-    isMatch.mockReturnValue(true);
-    const byClick = comeTo(element);
-    stop();
-    expect([byKey, byClick]).toEqual(["a Allow", "nowhere"]);
+  it("begins on the first card as the page is asked for again, from where it isn't seen", () => {
+    const { element } = arrive([approval("a"), approval("b")]);
+    const isSeen = vi.spyOn(paneOf(element), "querySelector");
+    const second = element.querySelector<HTMLElement>("[data-need=b]");
+    act(() => second?.focus());
+    const seen = askAgain();
+    isSeen.mockImplementationOnce(() => null);
+    expect([seen, askAgain()]).toEqual(["b card", "a Allow"]);
   });
 
-  it("begins on the first card as the page is asked for again by a key, and not by a click", async () => {
-    window.history.replaceState(null, "", "/needs-you");
-    const stop = followPresses();
-    const { element } = screen([approval("a")]);
-    tap();
-    comeTo(element);
-    const byClick = askAgain();
-    await press("ctrl+i");
-    const byKey = askAgain();
-    stop();
-    expect([byClick, byKey]).toEqual(["nowhere", "a Allow"]);
+  it("goes to no card as focus comes to the list by itself, as with its window or a click on its ground", () => {
+    const { element } = arrive([approval("a")]);
+    act(() => element.querySelector<HTMLElement>(":focus")?.blur());
+    act(() => paneOf(element).focus());
+    expect(at()).toBe("nowhere");
   });
 
-  it("begins on no card as the window comes back to a list that was clicked, whatever key it was left by", async () => {
-    window.history.replaceState(null, "", "/needs-you");
-    const stop = followPresses();
-    const { element } = screen([approval("a")]);
-    tap();
-    comeTo(element);
-    await press("ctrl+c", "Control");
-    comeBack(paneOf(element));
+  it("begins, as the shell takes focus to the list, on the card that lost it with its button, and else on the first", () => {
+    const id = wireId("attn", 2);
+    const about = needRow(id, { ...question(id), kind: "escalation" });
+    const { element, asks: asksPage } = screen([approval("a"), about]);
+    asksPage(id);
+    act(() => element.querySelector<HTMLElement>("[data-stop=page]")?.focus());
+    asksPage("another");
+    const fell = at();
+    act(() => beginIn(paneOf(element)));
     const back = at();
-    const byKey = askAgain();
-    stop();
-    expect([back, byKey]).toEqual(["nowhere", "a Allow"]);
+    act(() => element.querySelector<HTMLElement>(":focus")?.blur());
+    act(() => beginIn(paneOf(element)));
+    expect([fell, back, at()]).toEqual(["nowhere", `${id} card`, "a Allow"]);
   });
 
-  it("begins on the first card to come for who came to the empty list by a key, and not by a click", async () => {
-    const stop = followPresses();
-    const { element, show } = screen([]);
-    await press("ctrl+i");
-    comeTo(element);
+  it("begins on the first card to come to the empty list, unless the person has gone elsewhere", () => {
+    const { show } = arrive([]);
     show([approval("a")]);
-    const byKey = at();
-    show([]);
-    tap();
-    comeTo(element);
-    await press("ctrl+c");
-    show([approval("b")]);
-    stop();
-    expect([byKey, at()]).toEqual(["a Allow", "nowhere"]);
+    const waited = at();
+    unmount();
+    const { element, show: showLater } = arrive([]);
+    act(() => element.querySelector<HTMLElement>(":focus")?.blur());
+    showLater([approval("a")]);
+    expect([waited, at()]).toEqual(["a Allow", "nowhere"]);
   });
 
-  it("begins on the first card as focus comes to the list from another card or from above it", async () => {
+  it("begins on the next card to come once a key has done with the last, and not once a click has", async () => {
     const stop = followPresses();
-    const { element } = screen([approval("a"), approval("b")], "default");
-    await press("ctrl+i");
-    const from = ['[data-need="b"]', '[data-stop="notify"]'].map((selector) => {
-      act(() => element.querySelector<HTMLElement>(selector)?.focus());
-      act(() => paneOf(element).focus());
-      return at();
-    });
+    const { show } = arrive([approval("a")]);
+    await pressSlowly("a");
+    show([]);
+    show([approval("b")]);
+    const byKey = at();
+    tap();
+    show([]);
+    show([approval("c")]);
     stop();
-    expect(from).toEqual(["a Allow", "a Allow"]);
+    expect([byKey, at()]).toEqual(["b Allow", "nowhere"]);
+  });
+
+  it("begins on no card where the page came up by itself, in place of one that is gone", () => {
+    window.history.replaceState(null, "", "/shells/gone");
+    navigateInstead({ name: "needs-you" });
+    const { show } = arrive([]);
+    show([approval("a")]);
+    const byItself = at();
+    expect([byItself, askAgain()]).toEqual(["nowhere", "a Allow"]);
   });
 
   it("begins on Send where a card has words not sent", async () => {

@@ -74,11 +74,11 @@ function around(stop: Element): Element {
 }
 
 /**
- * Puts focus on `stop`, or on a part itself, with as much around it in sight as there is room for. For
- * a person at the keys it is seen there; after a click that is left to the browser.
+ * Puts focus on `stop`, or on a part itself, with as much around it in sight as there is room for. It
+ * is seen there if it `isSeen`, as for a person at the keys; else that is left to the browser.
  */
-export function putOn(stop: HTMLElement): void {
-  stop.focus({ preventScroll: true, ...(lastPress() === "key" && { focusVisible: true }) });
+export function putOn(stop: HTMLElement, isSeen: boolean = lastPress() === "key"): void {
+  stop.focus({ preventScroll: true, ...(isSeen && { focusVisible: true }) });
   const isLong = stop === partOf(stop) && isTall(stop);
   around(stop).scrollIntoView({ block: isLong ? "start" : "nearest" });
 }

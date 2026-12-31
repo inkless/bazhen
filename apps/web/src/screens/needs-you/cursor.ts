@@ -6,12 +6,12 @@ const cardOf = (on: Element) => on.closest<HTMLElement>("[data-need]");
 
 /**
  * Puts focus where `card` begins, which it says itself (`data-begin`). One too tall to be seen at once
- * is read first, unless something of it is only left to send.
+ * is read first, unless something of it is only left to send. `isSeen` is as `putOn` has it.
  */
-export function beginOn(card: HTMLElement): void {
+export function beginOn(card: HTMLElement, isSeen?: boolean): void {
   const { begin = "" } = card.dataset;
   const stop = begin === "send" || !isTall(card) ? stopIn(card, begin) : undefined;
-  putOn(stop ?? card);
+  putOn(stop ?? card, isSeen);
 }
 
 /**

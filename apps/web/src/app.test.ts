@@ -9,7 +9,8 @@ import { fakeHost } from "./host/host.fixture.ts";
 import { type Host, browserHost } from "./host/host.ts";
 import { DeviceContext } from "./shell/device-settings.ts";
 import { followOpenFiles, openFiles } from "./shell/open-files.ts";
-import { navigate } from "./shell/router.tsx";
+import { needRow, needsBody } from "./screens/needs-you/needs.fixture.ts";
+import { navigate, navigateInstead } from "./shell/router.tsx";
 import type { Route } from "./shell/routes.ts";
 import { fakeStores } from "./store/stores.fixture.ts";
 import { useNeedsYou } from "./subjects/needs-you.ts";
@@ -218,6 +219,20 @@ describe("the page", () => {
     expect(document.querySelector('nav[aria-label="Rail"]')).toBeNull();
     act(() => navigate({ name: "tasks" }));
     expect(opensOf(sent, "agents")).toEqual([{ live: 200 }]);
+  });
+
+  it("marks no card of Needs you where that came up by itself, as focus is taken there, and does for a move", () => {
+    const { fake } = openPage("/tasks");
+    const come = (go: () => void) => {
+      act(go);
+      act(() => fake.view(fake.subOf("needs_you"), needsBody([needRow("a")])));
+      const on = document.activeElement;
+      return [on?.getAttribute("role"), on?.closest("[data-need]") !== null];
+    };
+    const byItself = come(() => navigateInstead({ name: "needs-you" }));
+    act(() => navigate({ name: "tasks" }));
+    const [, byMove] = come(() => navigate({ name: "needs-you" }));
+    expect([byItself, byMove]).toEqual([["region", false], true]);
   });
 
   it("draws the rail beside every screen but Settings", () => {
