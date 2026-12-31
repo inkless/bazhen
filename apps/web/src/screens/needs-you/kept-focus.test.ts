@@ -266,6 +266,19 @@ describe("useKeptFocus, of clicks and taps", () => {
     expect(held("a", "b")).toEqual(["a", "b"]);
   });
 
+  it("holds every row as focus going on to the next one scrolls the pane", () => {
+    const { scroll, show, held } = pressed();
+    show("a", "b", "c");
+    focus("b");
+    const onFocus = () => {
+      scroll.top = 100;
+    };
+    document.addEventListener("focusin", onFocus);
+    show("a", "c");
+    document.removeEventListener("focusin", onFocus);
+    expect(held("a", "c")).toEqual(["a", "c"]);
+  });
+
   it("holds no row above the one that closed in a pane the person had scrolled", () => {
     const { scroll, show, held } = pressed();
     show("a", "b", "c");

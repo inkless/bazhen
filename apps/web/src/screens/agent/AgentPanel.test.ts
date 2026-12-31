@@ -3,7 +3,7 @@ import type { AgentMessage } from "@bazhen/protocol/web";
 import { treeRoom } from "@bazhen/web-ui/page-tree.fixture.ts";
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { mounted } from "../needs-you/needs.fixture.ts";
+import { mounted, needRow, needsBody } from "../needs-you/needs.fixture.ts";
 import {
   eitherOf,
   fileAt,
@@ -14,6 +14,7 @@ import {
   shelving,
 } from "../task-files/task-files.fixture.ts";
 import { press as pressed, refusing, settle } from "../tasks/forms.fixture.ts";
+import { navigateWithin } from "../../shell/router.tsx";
 import type { SizeClass } from "../../shell/Shell.tsx";
 import { AgentPanel } from "./AgentPanel.tsx";
 import { fleetBody, tasksBody, wireAgent } from "../fleet/fleet.fixture.ts";
@@ -857,5 +858,70 @@ describe("AgentPanel", () => {
     page.render(null);
     act(() => page.fake.up());
     expect([before, hidden, gone, mailReads(page).length]).toEqual([1, 1, 1, 1]);
+  });
+});
+
+const HELD = "A session on its screen doesn't have this agent's mode yet.";
+const asked = (id: string) =>
+  needRow(id, { kind: "question", actions: ["reply"], agentId: wireId("agent", 1) });
+const open = ({ fake }: Page, ...ids: string[]) =>
+  act(() => fake.view(fake.subOf("needs_you"), needsBody(ids.map(asked))));
+/** The box of the first card in Details. */
+const box = () => document.querySelector<HTMLTextAreaElement>(".agent-needs textarea");
+const write = (words: string) =>
+  act(() => {
+    box()?.focus();
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+      box(),
+      words,
+    );
+    box()?.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+const facts = () => [...document.querySelectorAll(".agent-facts dt")].map((e) => e.textContent);
+
+/** Whether the cards are out of sight. */
+const isHidden = () => document.querySelector(".agent-needs")?.closest("[hidden]") !== null;
+/** Whether `first` stands before `then` on the page. */
+const isBefore = (first: string, then: string) => {
+  const all = [...document.querySelectorAll(`${first}, ${then}`)];
+  return all.length > 1 && all[0]?.matches(first) === true;
+};
+
+describe("the cards of Needs you in Details", () => {
+  it("stand over all else, and leave what the harness says it waits for", async () => {
+    const activity = {
+      value: "waiting_input" as const,
+      source: "native" as const,
+      confidence: 1,
+      observedAt: ago(5),
+      detail: HELD,
+    };
+    const page = await panel(agentBody({ live: { ...wireLive(), activity } }));
+    open(page, "q");
+    const isOver = isBefore("[data-need=q]", "h3, .agent-details");
+    expect([facts().includes("Needs you"), isOver]).toEqual([true, true]);
+  });
+
+  it("keep the box and what is typed in it as the agent gets another task", async () => {
+    const page = await panel(agentBody(), tasksBody({ 1: "Merge the log" }));
+    open(page, "q");
+    write("not yet");
+    const had = box();
+    act(() => page.fake.view(subOf(page, "work.assignments"), tasksBody({ 2: "Tag it" })));
+    await settle();
+    expect([document.activeElement === had, box()?.value]).toEqual([true, "not yet"]);
+  });
+
+  it("are out of sight while a file is open, with their words kept", async () => {
+    const page = await panel();
+    open(page, "q");
+    write("not yet");
+    const before = isHidden();
+    act(() =>
+      navigateWithin({ name: "agent", id: wireId("agent", 1), file: "tasks/LK-214/a.txt" }),
+    );
+    const during = isHidden();
+    act(() => navigateWithin({ name: "agent", id: wireId("agent", 1) }));
+    expect([before, during, isHidden(), box()?.value]).toEqual([false, true, false, "not yet"]);
   });
 });

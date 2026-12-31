@@ -9,9 +9,10 @@
   letter-spacing: var(--typography-body-letter-spacing);
 }
 
-/* On a phone its quiet buttons take a second row, whose own room is room enough around it. */
+/* On a phone its quiet buttons take a second row where one leads to the terminal, and that row's own room
+   is room enough around it. */
 @media (width < 600px) {
-  .need[data-page] .need-actions {
+  .need[data-page] .need-actions:has(> [data-stop="terminal"]) {
     row-gap: 0;
     margin-block-end: calc(-1 * var(--space-10));
   }

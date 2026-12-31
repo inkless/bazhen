@@ -18,3 +18,10 @@ export function ScrollPane({ label, children }: { label: string; children?: Reac
 /** The first scroll pane in `region`, if a screen drew one there. */
 export const scrollPaneIn = (region: Element) =>
   region.querySelector<HTMLElement>(".bz-scroll-pane");
+
+/** The class of what the shell scrolls Details in, on every size of window. */
+export const DETAILS_PANE = "bz-shell-details-body";
+
+/** What scrolls the Details that `inside` is in, if it is in any. */
+export const detailsPaneAround = (inside: Element) =>
+  inside.closest<HTMLElement>(`.${DETAILS_PANE}`);

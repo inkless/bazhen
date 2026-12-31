@@ -67,7 +67,17 @@ Codex 0.166 lets an agent ask only in **Plan mode**, or with
 `[features] default_mode_request_user_input = true` in your Codex config, a setting still under
 development. Otherwise Codex refuses the question before it reaches Bazhen.
 
+## In an agent's Details
+
+What an agent asks stands at the top of its Details too, beside its terminal, all of it with the same
+buttons. What you answer in one place is gone in the other, and what you have written but not sent is in
+both. Details doesn't open by itself for it, and shows none while a file is open there.
+
 ## By keyboard
+
+These keys are for the page Needs you. In an agent's Details the letters and numbers belong to the
+terminal beside it. There ⌘Enter and Ctrl+Enter send your answer, Tab goes through the page as anywhere,
+and Enter presses the button it is on.
 
 Every item can be answered without a mouse. The buttons show their keys, and the answers their numbers.
 
