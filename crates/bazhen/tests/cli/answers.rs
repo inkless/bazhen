@@ -1,11 +1,11 @@
-//! `--json` of `tasks list`, `tasks show`, `agents list` and `projects list`: what a script is told it
-//! may count on. Each test holds a whole answer, so a field more or fewer fails it.
+//! `--json` of `tasks list`, `tasks show`, `agents list`, `projects list` and `inbox list`: what a
+//! script is told it may count on. Each test holds a whole answer, so a field more or fewer fails it.
 
-use bazhen::bazhen_protocol::{agents, computers, tasks, views};
+use bazhen::bazhen_protocol::{agents, computers, daemon, tasks, views};
 use serde_json::{Value, json};
 
 use crate::support::fixtures::{
-    AGENT, OTHER, TASK, TASK2, THIRD, agent, ago, assigned, detail, snapshot, task,
+    AGENT, OTHER, TASK, TASK2, THIRD, agent, ago, assigned, detail, health, snapshot, task,
 };
 use crate::support::{Res, Scene};
 
@@ -217,6 +217,122 @@ fn projects_list_json_holds_these_fields_and_no_others() -> Res<()> {
     Ok(())
 }
 
+/// A row of the view of Needs you: a question of `AGENT`, with `over` in it.
+fn need(over: Value) -> Value {
+    let mut row = json!({
+        "id": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d", "source": "item", "kind": "escalation",
+        "label": "Question", "tone": "attention", "agentId": AGENT, "agentLabel": "larkspur/ada",
+        "project": "larkspur", "summary": "May I go on?", "summaryCut": false,
+        "openedAt": "2026-07-01T04:25:00.000Z", "aLaterField": 1,
+    });
+    if let (Some(row), Value::Object(over)) = (row.as_object_mut(), over) {
+        row.extend(over);
+    }
+    row
+}
+
+fn needs(s: &Scene, open: &Value, count: u64) -> Res<()> {
+    s.daemon.answer::<views::ViewResponse>(
+        "GET /v1/views/needs_you",
+        json!({ "at": 5, "body": {
+            "fields": { "openCount": count, "closedCount": 3 },
+            "lists": { "open": open, "closed": [need(json!({ "id": "attn_3", "summary": "Over" }))] },
+        } }),
+    )?;
+    Ok(())
+}
+
+#[test]
+fn inbox_list_json_holds_these_fields_and_no_others() -> Res<()> {
+    let s = Scene::new()?;
+    state(
+        &s,
+        json!({ "agents": [agent(AGENT, "ada", json!({ "project": "larkspur" }))] }),
+    )?;
+    let notice = json!({
+        "id": "notice_disk", "source": "notice", "kind": "disk_low", "agentId": null, "agentLabel": null, "project": null,
+        "summary": "The disk is nearly full",
+    });
+    let gone = json!({ "id": "attn_2", "agentId": OTHER, "project": null, "summary": "Pin 24?\n\n- or 26" });
+    needs(&s, &json!([need(json!({})), need(gone), need(notice)]), 51)?;
+    s.daemon.answer::<daemon::HealthResponse>(
+        "GET /v1/health",
+        health(json!({ "page": "http://127.0.0.1:7100" })),
+    )?;
+    let since = "2026-07-01T04:25:00.000Z";
+    assert_eq!(
+        printed(&s, &["inbox", "list", "--json"])?,
+        json!({
+            "needsYou": "http://127.0.0.1:7100/needs-you",
+            "openCount": 51,
+            "open": [
+                {
+                    "agent": { "id": AGENT, "name": "ada" }, "project": "larkspur",
+                    "kind": "escalation", "question": "May I go on?", "since": since,
+                },
+                {
+                    "agent": { "id": OTHER, "name": null }, "project": null,
+                    "kind": "escalation", "question": "Pin 24?\n\n- or 26", "since": since,
+                },
+                {
+                    "agent": null, "project": null,
+                    "kind": "disk_low", "question": "The disk is nearly full", "since": since,
+                },
+            ],
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn inbox_list_json_has_an_empty_list_and_no_address_where_there_is_none() -> Res<()> {
+    let s = Scene::new()?;
+    state(&s, json!({}))?;
+    needs(&s, &json!([]), 0)?;
+    s.daemon
+        .answer::<daemon::HealthResponse>("GET /v1/health", health(json!({})))?;
+    assert_eq!(
+        printed(&s, &["inbox", "list", "--json"])?,
+        json!({ "needsYou": null, "openCount": 0, "open": [] })
+    );
+    Ok(())
+}
+
+#[test]
+fn inbox_list_tells_an_agent_whose_the_list_is() -> Res<()> {
+    let s = Scene::new()?;
+    s.daemon.fail(
+        "GET /v1/views/needs_you",
+        403,
+        json!({ "error": "forbidden", "message": "an agent can't read the view needs_you" }),
+    )?;
+    let ran = s.bazhen(&["inbox", "list", "--json"])?;
+    assert_eq!(
+        (ran.code, ran.stdout.as_str(), ran.stderr.as_str()),
+        (
+            1,
+            "",
+            "an agent can't read Needs you: the list is the human's\n"
+        )
+    );
+    Ok(())
+}
+
+#[test]
+fn inbox_list_without_json_says_what_to_add_before_anything_is_asked() -> Res<()> {
+    let s = Scene::new()?;
+    let ran = s.bazhen(&["inbox", "list"])?;
+    assert_eq!((ran.code, ran.stdout.as_str()), (2, ""));
+    assert!(
+        ran.stderr
+            .starts_with("inbox list is for a script: add --json\n"),
+        "{}",
+        ran.stderr
+    );
+    assert_eq!(s.daemon.routes(), Vec::<String>::new());
+    Ok(())
+}
+
 #[test]
 fn json_has_an_empty_list_or_a_null_for_what_there_is_none_of() -> Res<()> {
     let s = Scene::new()?;
@@ -279,7 +395,8 @@ fn json_keeps_a_title_that_looks_like_fields_in_the_title() -> Res<()> {
 fn json_is_refused_with_find_and_by_the_tasks_verbs_that_print_none_before_anything_is_asked()
 -> Res<()> {
     let s = Scene::new()?;
-    let elsewhere = "--json is for agents list, agents send --reply, tasks list and tasks show\n";
+    let elsewhere =
+        "--json is for agents list, agents send --reply, inbox list, tasks list and tasks show\n";
     for (argv, why) in [
         (
             &["tasks", "--find", "login"][..],
@@ -293,6 +410,7 @@ fn json_is_refused_with_find_and_by_the_tasks_verbs_that_print_none_before_anyth
         (&["tasks", "note", "Halfway."], elsewhere),
         (&["agents", "whoami"], elsewhere),
         (&["presets", "list"], elsewhere),
+        (&["inbox", "withdraw", "attn_1"], elsewhere),
     ] {
         let ran = s.bazhen(&[argv, &["--json"]].concat())?;
         assert_eq!((ran.code, ran.stdout.as_str()), (2, ""), "{argv:?}");

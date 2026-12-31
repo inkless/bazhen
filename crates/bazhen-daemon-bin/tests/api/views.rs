@@ -67,6 +67,44 @@ fn sends_an_open_needs_you_view_an_agents_escalation_as_it_changes() -> Res<()> 
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_script_lists_what_is_open_in_needs_you_and_an_agent_is_refused_it() -> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    let daemon = Daemon::start()?;
+    let (agent, _terminal) = daemon.program(&["sh", "-c", "exec sleep 600"])?;
+    let raised = daemon.as_agent(&agent, &["inbox", "escalate", "Pin 24?"])?;
+    let list = ["inbox", "list", "--json"];
+    let by_script = daemon.bazhen(&list)?;
+    let by_agent = daemon.as_agent(&agent, &list)?;
+    let listed: serde_json::Value = serde_json::from_str(&by_script.stdout)
+        .map_err(|e| format!("{e}: {} {}", raised.out(), by_script.out()))?;
+    let open = &listed["open"][0];
+    assert_eq!(
+        [
+            &open["agent"]["id"],
+            &open["kind"],
+            &open["question"],
+            &listed["openCount"]
+        ],
+        [
+            &json!(agent),
+            &json!("escalation"),
+            &json!("Pin 24?"),
+            &json!(1)
+        ]
+    );
+    assert_ne!(by_agent.code, Some(0), "{}", by_agent.out());
+    assert_eq!(
+        (by_agent.stdout.as_str(), by_agent.stderr.as_str()),
+        (
+            "",
+            "an agent can't read Needs you: the list is the human's\n"
+        )
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn an_agent_takes_back_its_own_question_and_no_others_and_the_inbox_says_so() -> Res<()> {
     bazhen_test_signal::require_sandbox()?;
     let daemon = Daemon::start()?;

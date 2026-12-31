@@ -74,6 +74,9 @@ data by hand, run `chmod -R u+w` on that folder first.
 - **With these variables of yours, and no others:** `PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `LANG`, `TZ`,
   `TMPDIR`, and what starts with `LC_` or `XDG_`. It always gets `BAZHEN_SOCKET` too, so `bazhen` in a script
   reaches the Bazhen that runs it. A script behind a proxy must set the proxy itself.
+- **What it can read of Bazhen:** `bazhen tasks list --all --json`, `tasks show`, `agents list`,
+  `projects list` and `inbox list`, each with `--json`: [what each prints](command-line.md#what-a-script-can-read).
+  The last is what waits for you in Needs you. An agent is refused it, also when it tries your script by hand.
 - **For how long:** at its time limit, or when Bazhen stops, Bazhen ends the script and the processes in its
   group. One that left the group, as `setsid` makes it do, goes on. If Bazhen crashes, nothing ends a run at its
   limit any more.

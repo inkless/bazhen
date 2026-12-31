@@ -13,6 +13,7 @@ use bazhen_protocol::agents::{
     StateSnapshot,
 };
 use bazhen_protocol::computers::{Computer, ComputersResponse};
+use bazhen_protocol::daemon::HealthResponse;
 use bazhen_protocol::ids::AssignmentId;
 use bazhen_protocol::ids::{AgentId, MessageId, TaskId, is_id, kind};
 use bazhen_protocol::mail::{
@@ -33,7 +34,7 @@ use bazhen_protocol::tasks::{
     FinishTaskRequest, Launch, LinkLabel, TaskCommandResponse, TaskDetail, TaskOutcome,
 };
 use bazhen_protocol::text::task_note_text;
-use bazhen_protocol::views::Tone;
+use bazhen_protocol::views::{Tone, ViewResponse};
 use serde::{Deserialize, Serialize};
 
 use crate::args::Parsed;
@@ -625,8 +626,8 @@ impl Verb<'_> {
             ("timeout", sends, "agents send"),
             (
                 "json",
-                lists || (sends && self.has("reply")),
-                "agents list, agents send --reply, tasks list and tasks show",
+                lists || name == "list" || (sends && self.has("reply")),
+                "agents list, agents send --reply, inbox list, tasks list and tasks show",
             ),
             ("force", false, "agents close and shells close"),
             (
@@ -674,6 +675,7 @@ impl Verb<'_> {
             ("agents" | "presets", _) => (name.to_owned(), 1),
             ("whoami", _) => ("agents whoami".to_owned(), 1),
             ("notes", _) => ("agents notes".to_owned(), 3),
+            ("list", _) => ("inbox list".to_owned(), 1),
             _ => (String::new(), usize::MAX),
         };
         if let Some(extra) = self.word(words) {
@@ -701,6 +703,7 @@ impl Verb<'_> {
             "notes" => self.notes(),
             "escalate" => self.escalate(),
             "withdraw" => self.withdraw(),
+            "list" => self.needs(),
             "send" => self.send(out),
             _ => self.task(out),
         }
@@ -806,6 +809,28 @@ impl Verb<'_> {
         )?;
         let id = r.attention_id;
         Ok(format!("escalated as {id}; the human answers in the inbox").into())
+    }
+
+    /// What is open in Needs you, for a script. The daemon gives an agent no such list.
+    fn needs(&self) -> Step<Answer> {
+        if !self.has("json") {
+            return usage("inbox list is for a script: add --json");
+        }
+        let view: ViewResponse = match self.daemon.get("/v1/views/needs_you", CALL) {
+            Err(Failed::Rejected(rejection)) if rejection.status == 403 => {
+                return Err(Stop::Refused(
+                    "an agent can't read Needs you: the list is the human's".to_owned(),
+                ));
+            }
+            read => read?,
+        };
+        let open = view.body.lists().get("open").map_or(&[][..], Vec::as_slice);
+        let count = view.body.fields().get("openCount");
+        let count = count.and_then(serde_json::Value::as_u64);
+        let state = self.state()?;
+        let health: HealthResponse = self.daemon.get("/v1/health", CALL)?;
+        let needs = answers::needs(open, count, &state, health.page.as_deref());
+        Ok(lifecycle::pretty(&needs)?.into())
     }
 
     fn withdraw(&self) -> Step<Answer> {
