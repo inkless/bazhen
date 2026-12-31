@@ -138,6 +138,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-work-config/src/preset_file.rs::parse_preset" = "parse_preset"
 "crates/bazhen-channel/src/rpc.rs::decode" = "rpc_frame"
 "crates/bazhen-work-config/src/skills.rs::described" = "parse_skill"
+"crates/bazhen-lent/src/frame.rs::heard" = "lent_frame"
 "crates/bazhen-work-config/src/template.rs::Template::parse" = "parse_template"
 "crates/bazhen-harness/src/claude_code/mod.rs::ClaudeCode::ingest" = "ingest"
 "crates/bazhen-harness/src/claude_code/mod.rs::ClaudeCode::past_sessions" = "past_sessions"
@@ -1797,6 +1798,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-opencode/src/api.rs::Api::ask" = "sends a request; the reply goes to answer"
 "crates/bazhen-opencode/src/answers.rs::reply" = """\
   the reply opencode's adapter wrote, as the daemon's own hook client prints it"""
+"crates/bazhen-opencode/src/api.rs::answer_within" = """\
+  what answer does, with its caller's limits; the server_says target fuzzes it through answer"""
 "crates/bazhen-opencode/src/api.rs::Api::exchange" = """\
   writes a request and reads its reply to where bazhen-client's Framing says it ends; the reply \
   goes to answer"""
@@ -1829,6 +1832,16 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-opencode/src/report.rs::Hook::ask" = """\
   writes to the hook client and hands back what it prints: a caller asks whether that is empty, \
   mail::hand reads a wait's, and answers::reply a permission request's"""
+"crates/bazhen-opencode/src/report.rs::Teller::hold_while_there" = """\
+  waits for the daemon's answer and hands it on whole; what is in it goes to hand"""
+"crates/bazhen-opencode/src/report.rs::Teller::put_read" = """\
+  keeps the state its caller read through the API, whose answers go to answer"""
+"crates/bazhen-opencode/src/joined.rs::Report::read" = """\
+  has put_read keep the state its caller read; reads no bytes"""
+"crates/bazhen-opencode/src/joined.rs::hand_over" = """\
+  counts the daemon's own list of prompts, which goes whole to hand"""
+"crates/bazhen-opencode/src/joined.rs::keep" = """\
+  looks at the session through the API each time an event comes; the events go to session_in"""
 "crates/bazhen-opencode/src/session.rs::open" = """\
   makes a session and compares what the server gives back with what it was given; each reply was \
   read by answer, which the server_says target fuzzes"""

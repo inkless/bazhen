@@ -587,7 +587,7 @@ pub(crate) const TESTED_WITH: [(&str, &str); 8] = [
 /// Pairs the source scan finds that are no edge, each with why: the name is data, and a never
 /// runs or reads b.
 #[cfg(test)]
-const NOT_EDGES: [(&str, &str, &str); 35] = [
+const NOT_EDGES: [(&str, &str, &str); 36] = [
     (
         "bazhen-access",
         "bazhen",
@@ -624,6 +624,11 @@ const NOT_EDGES: [(&str, &str, &str); 35] = [
         "bazhen",
         "bazhen-hook",
         "a file its tests of an install write themselves",
+    ),
+    (
+        "bazhen-lent",
+        "bazhen",
+        "the name the lent tools go by in a session",
     ),
     (
         "bazhen-opencode",

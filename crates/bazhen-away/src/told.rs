@@ -33,7 +33,7 @@ fn tell(
         words(&sent)
     );
     match queue(w, agents.harnesses(), &sent.from, bazhen(&note), fresh) {
-        Ok(_) | Err(Sending::Gone { .. } | Sending::NoAgent(_) | Sending::Remote(_)) => Ok(()),
+        Ok(_) | Err(Sending::Gone { .. } | Sending::NoAgent(_)) => Ok(()),
         Err(err) => Err(err),
     }
 }

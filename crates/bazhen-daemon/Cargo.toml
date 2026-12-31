@@ -32,6 +32,7 @@ bazhen-holder-proto = { workspace = true }
 bazhen-host-guard = { workspace = true, features = ["holders"] }
 bazhen-install = { workspace = true }
 bazhen-json = { workspace = true }
+bazhen-lent = { workspace = true }
 bazhen-panic = { workspace = true }
 bazhen-peer = { workspace = true }
 bazhen-pid = { workspace = true }

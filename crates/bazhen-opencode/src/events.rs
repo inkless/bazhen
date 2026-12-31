@@ -26,7 +26,7 @@ pub fn session_in(line: &str) -> Option<String> {
 const ID_MAX: usize = 128;
 
 /// Whether `id` is one a server gives a session or a request: it goes into a path.
-pub(crate) fn is_id(id: &str) -> bool {
+pub fn is_id(id: &str) -> bool {
     (1..=ID_MAX).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 

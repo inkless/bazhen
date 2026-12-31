@@ -211,6 +211,7 @@ dependencies = [
  "bazhen-holder-proto",
  "bazhen-host-guard",
  "bazhen-json",
+ "bazhen-lent",
  "bazhen-peer",
  "bazhen-protocol",
  "bazhen-secret",
@@ -383,6 +384,7 @@ dependencies = [
  "bazhen-host-guard",
  "bazhen-install",
  "bazhen-json",
+ "bazhen-lent",
  "bazhen-malloc",
  "bazhen-panic",
  "bazhen-peer",
@@ -607,6 +609,21 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "bazhen-lent"
+version = "0.1.0"
+dependencies = [
+ "bazhen-json",
+ "bazhen-opencode",
+ "bazhen-protocol",
+ "futures-util",
+ "serde_json",
+ "tokio",
+ "tokio-tungstenite",
+ "tokio-util",
+ "tracing",
 ]
 
 [[package]]

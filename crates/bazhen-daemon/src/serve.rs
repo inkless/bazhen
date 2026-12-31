@@ -1233,6 +1233,7 @@ async fn let_go(
             Arc::clone(commands),
             shared.stop.token().clone(),
         ));
+        tracker.spawn(crate::lends::follow(shared.for_agents.clone()));
         let (views, presence) = (Arc::clone(&shared.views), Arc::clone(&shared.presence));
         tracker.spawn(crate::away::follow(
             shared.for_away.clone(),

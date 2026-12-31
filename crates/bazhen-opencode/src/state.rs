@@ -2,6 +2,7 @@
 //! so an event missed costs little. One is read only for the session it says began a turn, which
 //! may be over before the state is read.
 
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 use std::thread;
@@ -48,6 +49,9 @@ pub(crate) struct State {
     pub(crate) away: Option<String>,
     /// Of a server elsewhere: what names the computer it is on, once that is known.
     pub(crate) on: Option<String>,
+    /// Of a server elsewhere: where it was found, and the session's folder there as it names that.
+    /// None while it can't be reached, or isn't looked for yet.
+    pub(crate) there: Option<(SocketAddr, Option<String>)>,
 }
 
 impl State {
@@ -61,6 +65,7 @@ impl State {
             background: Vec::new(),
             away: None,
             on: None,
+            there: None,
         }
     }
 
@@ -81,6 +86,15 @@ impl State {
         // Others' jobs are on that server too.
         state.background = background(api, &format!("?sessionID={session}&descendants=true"))?;
         Ok(state)
+    }
+
+    /// This state of an agent whose server was found `on` that computer, and `there`.
+    pub(crate) fn seen(
+        self,
+        on: Option<String>,
+        there: Option<(SocketAddr, Option<String>)>,
+    ) -> Self {
+        Self { on, there, ..self }
     }
 
     /// Reads what waits for an answer in the sessions at work.
@@ -143,6 +157,10 @@ impl State {
             if let (Some(value), Some(fields)) = (value, said.as_object_mut()) {
                 fields.insert(name.to_owned(), json!(value));
             }
+        }
+        if let (Some((at, folder)), Some(fields)) = (&self.there, said.as_object_mut()) {
+            fields.insert("at".to_owned(), json!(at));
+            fields.insert("folder".to_owned(), json!(folder));
         }
         if let (false, Some(fields)) = (took.is_empty(), said.as_object_mut()) {
             fields.insert("messages".to_owned(), json!(took));

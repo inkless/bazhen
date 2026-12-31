@@ -279,6 +279,9 @@ pub enum Observed {
     /// Every request only the TUI can take an answer to that waits now, each with its summary: any
     /// asked before that isn't among them is over.
     AskedOnScreen(Vec<(ToolKey, String)>),
+    /// Where the server elsewhere was seen that the session is on, and the session's folder as it
+    /// names that; none while it can't be reached.
+    SeenAt(Option<(std::net::SocketAddr, String)>),
     /// A request the inbox could answer was settled elsewhere.
     ApprovalSettled {
         key: ToolKey,
@@ -391,10 +394,7 @@ impl std::fmt::Debug for Observed {
                 .field("key", key)
                 .field("use_id", use_id)
                 .finish(),
-            Self::ToolSettled { use_id } => f
-                .debug_struct("ToolSettled")
-                .field("use_id", use_id)
-                .finish(),
+            Self::ToolSettled { use_id } => write!(f, "ToolSettled({use_id:?})"),
             Self::ApprovalAsked {
                 key,
                 summary,
@@ -414,6 +414,7 @@ impl std::fmt::Debug for Observed {
                 .field("here", here)
                 .finish(),
             Self::AskedOnScreen(asked) => write!(f, "AskedOnScreen({})", asked.len()),
+            Self::SeenAt(seen) => f.debug_tuple("SeenAt").field(seen).finish(),
             Self::ApprovalSettled { key, how } => f
                 .debug_struct("ApprovalSettled")
                 .field("key", key)

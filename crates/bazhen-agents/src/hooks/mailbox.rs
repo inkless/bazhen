@@ -396,7 +396,8 @@ impl Mailbox {
         };
         let left = wakes_after
             .min(self.deadlines.wakes_after)
-            .saturating_sub(held_for);
+            .saturating_sub(held_for)
+            .max(shared.lent.waits(agent).unwrap_or_default());
         if !left.is_zero() {
             mail.settling = Some(self.offer_after(shared, agent, left));
             return Ok(());

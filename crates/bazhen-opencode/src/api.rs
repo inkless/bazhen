@@ -14,6 +14,7 @@ use bazhen_client::framing::{self, Framing};
 use serde_json::Value;
 
 use crate::gate::{Gate, Pass};
+use crate::plain::one_line;
 
 /// Longer than the server takes to answer what is asked of it here.
 const ANSWERED: Duration = Duration::from_secs(30);
@@ -22,6 +23,12 @@ const LIMITS: Limits = Limits {
     head: 64 << 10,
     body: 16 << 20,
     chunked: true,
+};
+
+/// Of a server elsewhere that is asked about one session or folder: far more than it has to say.
+const LITTLE: Limits = Limits {
+    body: 256 << 10,
+    ..LIMITS
 };
 
 /// The most of a refusal's text that is told.
@@ -74,6 +81,9 @@ enum Way {
 pub(crate) struct Api {
     way: Way,
     authorization: Option<String>,
+    /// When all that is asked has to be answered, each by its own time all the same.
+    by: Option<Instant>,
+    limits: Limits,
 }
 
 /// A connection to the server, which the gate it came through can cut.
@@ -134,6 +144,8 @@ impl Api {
         Self {
             way: Way::At(at),
             authorization: Some(basic(password)),
+            by: None,
+            limits: LIMITS,
         }
     }
 
@@ -142,6 +154,17 @@ impl Api {
         Self {
             way: Way::At(at),
             authorization: None,
+            by: None,
+            limits: LIMITS,
+        }
+    }
+
+    /// As [`Self::open_at`], for as many questions as are answered `by` then, each in few words.
+    pub(crate) fn open_until(at: SocketAddr, by: Instant) -> Self {
+        Self {
+            by: Some(by),
+            limits: LITTLE,
+            ..Self::open_at(at)
         }
     }
 
@@ -150,6 +173,8 @@ impl Api {
         Self {
             way: Way::Gate(gate),
             authorization: None,
+            by: None,
+            limits: LIMITS,
         }
     }
 
@@ -169,9 +194,13 @@ impl Api {
         self.ask("PATCH", path, body.to_string().as_bytes())
     }
 
+    pub(crate) fn delete(&self, path: &str) -> Result<Value, ApiError> {
+        self.ask("DELETE", path, &[])
+    }
+
     fn ask(&self, method: &str, path: &str, body: &[u8]) -> Result<Value, ApiError> {
         let response = self.exchange(method, path, body).map_err(ApiError::Io)?;
-        answer(path, &response)
+        answer_within(path, &response, self.limits)
     }
 
     /// Opens the stream at `path`, read as far as its head: what comes after is events.
@@ -203,10 +232,10 @@ impl Api {
         })
     }
 
-    fn link(&self) -> io::Result<Link> {
+    pub(crate) fn link(&self) -> io::Result<Link> {
         match &self.way {
             Way::At(at) => Ok(Link {
-                stream: connected(at)?,
+                stream: connected_within(at, left(self.answered_by())?)?,
                 at: *at,
                 pass: None,
             }),
@@ -232,16 +261,35 @@ impl Api {
     }
 
     fn exchange(&self, method: &str, path: &str, body: &[u8]) -> io::Result<Vec<u8>> {
+        let by = self.answered_by();
+        response(&*self.send(method, path, body)?, by, self.limits)
+    }
+
+    /// When what is asked now has to be answered.
+    fn answered_by(&self) -> Instant {
         let by = Instant::now() + ANSWERED;
-        response(&*self.send(method, path, body)?, by)
+        self.by.map_or(by, |all| all.min(by))
     }
 }
 
 /// A connection to `at` that no write holds up for ever.
 pub(crate) fn connected(at: &SocketAddr) -> io::Result<TcpStream> {
-    let stream = TcpStream::connect_timeout(at, ANSWERED)?;
-    stream.set_write_timeout(Some(ANSWERED))?;
+    connected_within(at, ANSWERED)
+}
+
+fn connected_within(at: &SocketAddr, time: Duration) -> io::Result<TcpStream> {
+    let stream = TcpStream::connect_timeout(at, time)?;
+    stream.set_write_timeout(Some(time))?;
     Ok(stream)
+}
+
+/// The time there is `by` then, which is never none.
+fn left(by: Instant) -> io::Result<Duration> {
+    let left = by.saturating_duration_since(Instant::now());
+    if left.is_zero() {
+        return Err(io::ErrorKind::TimedOut.into());
+    }
+    Ok(left)
 }
 
 /// Whether what answers on `link` has `session`. `link` takes no request after it: what leads there
@@ -255,8 +303,13 @@ pub(crate) fn has_session(link: &Link, session: &str) -> Result<bool, ApiError> 
     let mut stream: &TcpStream = link;
     let response = stream
         .write_all(head.as_bytes())
-        .and_then(|()| response(stream, Instant::now() + ANSWERED));
-    match answer(&path, &response.map_err(ApiError::Io)?) {
+        .and_then(|()| response(stream, Instant::now() + ANSWERED, LIMITS));
+    is_there(session, answer(&path, &response.map_err(ApiError::Io)?))
+}
+
+/// Whether a server that `said` this, asked for `session`, has it. An error where it doesn't say.
+pub(crate) fn is_there(session: &str, said: Result<Value, ApiError>) -> Result<bool, ApiError> {
+    match said {
         Ok(said) => Ok(said.pointer("/data/id").and_then(Value::as_str) == Some(session)),
         Err(ApiError::Status { status: 404, .. }) => Ok(false),
         Err(error) => Err(error),
@@ -264,8 +317,8 @@ pub(crate) fn has_session(link: &Link, session: &str) -> Result<bool, ApiError> 
 }
 
 /// One whole response from `stream`, which has come `by` then.
-fn response(mut stream: &TcpStream, by: Instant) -> io::Result<Vec<u8>> {
-    let mut framing = Framing::new(LIMITS);
+fn response(mut stream: &TcpStream, by: Instant, limits: Limits) -> io::Result<Vec<u8>> {
+    let mut framing = Framing::new(limits);
     let mut response = Vec::new();
     let mut chunk = vec![0; 64 << 10];
     loop {
@@ -273,11 +326,7 @@ fn response(mut stream: &TcpStream, by: Instant) -> io::Result<Vec<u8>> {
             response.truncate(end);
             return Ok(response);
         }
-        let left = by.saturating_duration_since(Instant::now());
-        if left.is_zero() {
-            return Err(io::ErrorKind::TimedOut.into());
-        }
-        stream.set_read_timeout(Some(left))?;
+        stream.set_read_timeout(Some(left(by)?))?;
         match stream.read(&mut chunk) {
             Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
             Ok(n) => response.extend_from_slice(chunk.get(..n).unwrap_or_default()),
@@ -294,6 +343,10 @@ fn response(mut stream: &TcpStream, by: Instant) -> io::Result<Vec<u8>> {
 /// [`ApiError::Status`] when its status isn't a success, and [`ApiError::Failed`] when it isn't a
 /// response, or its body isn't JSON.
 pub fn answer(path: &str, response: &[u8]) -> Result<Value, ApiError> {
+    answer_within(path, response, LIMITS)
+}
+
+fn answer_within(path: &str, response: &[u8], limits: Limits) -> Result<Value, ApiError> {
     let unread = || ApiError::Failed(format!("opencode's answer to {path} can't be read"));
     let (head, _) = framing::split_head(response).ok_or_else(unread)?;
     let status: u16 = head
@@ -301,13 +354,19 @@ pub fn answer(path: &str, response: &[u8]) -> Result<Value, ApiError> {
         .and_then(|rest| rest.get(..3))
         .and_then(|digits| digits.parse().ok())
         .ok_or_else(unread)?;
-    let body = framing::body(response, LIMITS).ok_or_else(unread)?;
+    if framing::content_length(head).is_some_and(|length| length > limits.body) {
+        // None of it was read, which isn't an empty one.
+        return Err(unread());
+    }
+    let body = framing::body(response, limits).ok_or_else(unread)?;
     if !(200..300).contains(&status) {
         let text = String::from_utf8_lossy(&body);
+        let start: String = text.chars().take(WHY_MAX).collect();
         return Err(ApiError::Status {
             path: path.to_owned(),
             status,
-            why: text.chars().take(WHY_MAX).collect(),
+            // It goes into logs too, and may be another computer's.
+            why: one_line(&start, WHY_MAX),
         });
     }
     if body.is_empty() {
@@ -346,6 +405,12 @@ mod tests {
         let told = answer("/x", &response("404 Not Found", &"w".repeat(WHY_MAX + 1))).unwrap_err();
         let expected = format!("opencode answered 404 to /x: {}", "w".repeat(WHY_MAX));
         assert_eq!(told.to_string(), expected);
+    }
+
+    #[test]
+    fn tells_a_refusal_in_one_line() {
+        let told = answer("/x", &response("500 No", "a\r\nb\u{1b}[2Jc\u{2028}d")).unwrap_err();
+        assert_eq!(told.to_string(), "opencode answered 500 to /x: a b [2Jc d");
     }
 
     #[test]

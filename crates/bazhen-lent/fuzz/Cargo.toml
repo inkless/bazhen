@@ -1,0 +1,25 @@
+# The fuzz target of what a server elsewhere sends to be lent tools. libFuzzer needs nightly, so this crate is a workspace
+# of its own, built only by `cargo +nightly fuzz` (.github/workflows/fuzz.yml).
+[package]
+name = "bazhen-lent-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+bazhen-lent = { path = ".." }
+bazhen-json = { path = "../../bazhen-json" }
+libfuzzer-sys = "=0.4.13"
+
+[[bin]]
+name = "lent_frame"
+path = "fuzz_targets/lent_frame.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]

@@ -323,8 +323,13 @@ impl Way {
 /// A request without the folder it names, from its `head`, whose every line has its end, and `body`.
 fn without_folder(head: &str, body: Vec<u8>) -> Res<(String, Vec<u8>)> {
     let (first, rest) = head.split_once("\r\n").ok_or("no first line")?;
-    let first = match first.split_once("?location") {
-        Some((path, _)) => format!("{path} HTTP/1.1"),
+    let first = match first.split_once('?') {
+        Some((path, asked)) => {
+            let asked = asked.strip_suffix(" HTTP/1.1").ok_or("no version")?;
+            let others = asked.split('&').filter(|one| !one.starts_with("location"));
+            let others = others.collect::<Vec<_>>().join("&");
+            format!("{path}?{others} HTTP/1.1")
+        }
         None => first.to_owned(),
     };
     let mut asked: Value = serde_json::from_slice(&body).unwrap_or_default();

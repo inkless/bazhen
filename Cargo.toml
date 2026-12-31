@@ -46,6 +46,7 @@ bazhen-holder-proto = { path = "crates/bazhen-holder-proto" }
 bazhen-host-guard = { path = "crates/bazhen-host-guard", default-features = false }
 bazhen-install = { path = "crates/bazhen-install" }
 bazhen-json = { path = "crates/bazhen-json" }
+bazhen-lent = { path = "crates/bazhen-lent" }
 bazhen-malloc = { path = "crates/bazhen-malloc" }
 bazhen-opencode = { path = "crates/bazhen-opencode" }
 bazhen-page-marks = { path = "crates/bazhen-page-marks" }

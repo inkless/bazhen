@@ -24,6 +24,7 @@ use crate::events::{Followed, watch};
 use crate::find::{LINE_MAX, Unfound, Word, find};
 use crate::gate::Gate;
 use crate::kin::Kin;
+use crate::mail;
 use crate::models::{Offered, offered};
 use crate::plain::{is_plain, one_line};
 use crate::plan::Model;
@@ -37,6 +38,13 @@ const AGAIN: [Duration; 2] = [Duration::from_secs(1), Duration::from_secs(10)];
 
 /// How often it is looked whether the server is there again, before the screen is started anew.
 const LOOK: Duration = Duration::from_millis(200);
+
+/// How long mail handed over is kept for a way that was lost meanwhile. The daemon takes it back
+/// after ten minutes.
+const HANDED: Duration = Duration::from_mins(8);
+
+/// How often mail is offered to a server that is there and doesn't take it.
+const REFUSED: u32 = 3;
 
 /// How soon what the agent does is read again when the server couldn't say, at first and at most.
 const READ_AGAIN: [Duration; 2] = [Duration::from_millis(500), Duration::from_secs(4)];
@@ -369,7 +377,7 @@ fn check_named(asked: &str, named: Option<&Value>, made: bool) -> Result<(), Joi
 
 /// Whether two whole paths are one: opencode gives a path back without what changes nothing in it,
 /// such as a slash at its end. It follows no link.
-fn is_same_folder(one: &str, other: &str) -> bool {
+pub(crate) fn is_same_folder(one: &str, other: &str) -> bool {
     let parts = |path: &str| {
         let mut parts: Vec<String> = Vec::new();
         for part in path.split('/') {
@@ -438,21 +446,75 @@ impl Report {
         opened(hook.clone(), &state.session);
         let teller = Arc::new(Teller::new(hook, state, asks));
         tell_each(Arc::clone(&teller), changes);
-        let holding = Arc::clone(&teller);
-        thread::spawn(move || holding.hold_for_nothing());
         Self(Some((teller, tell)))
     }
 
-    fn put(&self, state: State) {
-        if let Some((teller, changed)) = &self.0
-            && teller.put(state)
-        {
+    /// Has what `read` gives be told of the agent.
+    fn read(&self, read: impl FnOnce() -> Result<State, ApiError>) -> Result<(), ApiError> {
+        let Some((teller, changed)) = &self.0 else {
+            return read().map(drop);
+        };
+        if teller.put_read(read)? {
             let _ = changed.send(());
         }
+        Ok(())
     }
 
     fn away(&self, session: &str, on: Option<&str>, why: &str) {
-        self.put(State::away(session, on, why));
+        let _ = self.read(|| Ok(State::away(session, on, why)));
+        if let Some((teller, _)) = &self.0 {
+            teller.let_go();
+        }
+    }
+
+    /// Takes the agent's mail from the daemon and gives it to opencode, behind `gate`, for as long
+    /// as this program runs.
+    fn take_mail(&self, gate: &Arc<Gate>) {
+        let Some((teller, _)) = self.0.clone() else {
+            return;
+        };
+        let gate = Arc::clone(gate);
+        thread::spawn(move || {
+            let api = Api::behind(gate);
+            let session = teller.latest().session;
+            let mut kin = Kin::new(&session);
+            teller.hold_while_there(&mut |handed| {
+                let took = hand_over(&api, &session, handed);
+                // opencode counts a session at work before it answers its prompt.
+                while teller.latest().there.is_some()
+                    && teller
+                        .put_read(|| {
+                            let latest = teller.latest();
+                            let state = State::of(&api, &session, kin.active(&api)?)?;
+                            Ok(state.seen(latest.on, latest.there))
+                        })
+                        .is_err()
+                {
+                    thread::sleep(AGAIN[0]);
+                }
+                took
+            });
+        });
+    }
+}
+
+/// Gives opencode what the daemon `handed` over for `session`, again where the way was lost over it:
+/// opencode keeps one prompt of an id. Answers the ids of what it has. What it refuses is left to the
+/// daemon.
+fn hand_over(api: &Api, session: &str, handed: &[u8]) -> Vec<String> {
+    let all = bazhen_json::from_slice(handed).ok();
+    let all = all.as_ref().and_then(Value::as_array).map_or(0, Vec::len);
+    let began = Instant::now();
+    let mut refused = 0;
+    loop {
+        let took = mail::hand(api, session, handed);
+        if api.get(&format!("/api/session/{session}")).is_ok() {
+            refused += 1;
+        }
+        if took.len() >= all || refused >= REFUSED || began.elapsed() >= HANDED {
+            return took;
+        }
+        thread::sleep(AGAIN[0]);
     }
 }
 
@@ -513,6 +575,7 @@ pub fn join(plan: &Join, tell: &mut dyn FnMut(&str)) -> Result<ExitStatus, JoinE
         opened.session.clone(),
         Arc::clone(&gate),
     );
+    report.take_mail(&gate);
     let keeping = thread::spawn(move || keep(&server, &gate, turn, &opened, &report));
     let mut at = Some(turn);
     loop {
@@ -608,14 +671,19 @@ fn once(plan: &Join, makes: &mut u32, tell: &mut dyn FnMut(&str)) -> Result<Open
     if let (None, Some(asked)) = (&plan.session, &plan.folder) {
         check_named(asked, folder, true)?;
     }
-    let folder = folder.and_then(Value::as_str).filter(|it| is_folder(it));
     Ok(Opened {
         at: seen.there.at,
         on: seen.there.on,
         session,
-        folder: folder.map(str::to_owned),
+        folder: folder_of(&seen.session),
         info: seen.there.info,
     })
+}
+
+/// The folder that `session` is in, as its server gives both.
+fn folder_of(session: &Value) -> Option<String> {
+    let folder = session.pointer("/location/directory")?.as_str()?;
+    is_folder(folder).then(|| folder.to_owned())
 }
 
 /// Makes the plan's session under an id no try before had, so one left on another server is never
@@ -659,6 +727,7 @@ fn is_lost(error: &ApiError, session: &str) -> bool {
 /// each time the way to it is lost. Ends only when the session was deleted.
 fn keep(server: &[String], gate: &Arc<Gate>, turn: u64, opened: &Opened, report: &Report) {
     let (mut turn, mut on) = (turn, opened.on.clone());
+    let mut there = (opened.at, opened.folder.clone());
     let session = opened.session.as_str();
     let api = Api::behind(Arc::clone(gate));
     // One that is deleted ends with no other event.
@@ -669,12 +738,13 @@ fn keep(server: &[String], gate: &Arc<Gate>, turn: u64, opened: &Opened, report:
         let began = Instant::now();
         let mut soon = READ_AGAIN[0];
         let ended = watch(&api, &events.path(), Some(SILENCE), &mut |_| {
-            let read = kin.active(&api);
-            match read.and_then(|active| State::of(&api, session, active)) {
-                Ok(mut state) => {
+            let read = || {
+                let state = State::of(&api, session, kin.active(&api)?)?;
+                Ok(state.seen(on.clone(), Some(there.clone())))
+            };
+            match report.read(read) {
+                Ok(()) => {
                     soon = READ_AGAIN[0];
-                    state.on.clone_from(&on);
-                    report.put(state);
                     Ok(None)
                 }
                 Err(error) if is_lost(&error, session) => Err(error),
@@ -717,6 +787,7 @@ fn keep(server: &[String], gate: &Arc<Gate>, turn: u64, opened: &Opened, report:
                 }
             }
         };
+        there = (seen.there.at, folder_of(&seen.session));
         on = seen.there.on;
         turn = gate.open(seen.there.at, Some(seen.there.info));
     }

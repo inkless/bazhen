@@ -430,10 +430,7 @@ impl Undelivered {
     /// layer that tells agents what it did passes over: what it did happened all the same.
     #[must_use]
     pub const fn to_no_one(&self) -> bool {
-        matches!(
-            self.0,
-            Sending::NoAgent(_) | Sending::Gone { .. } | Sending::Remote(_)
-        )
+        matches!(self.0, Sending::NoAgent(_) | Sending::Gone { .. })
     }
 
     /// Refuses mail `body` past the mailbox's limit, as a verb checks what it will tell before it
