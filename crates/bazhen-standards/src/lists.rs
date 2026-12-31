@@ -72,6 +72,17 @@ pub struct CrateDeps {
     pub taken_by: Option<Vec<String>>,
 }
 
+/// What a crate has that only one other may name.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NamedByOne {
+    /// The crate that may.
+    pub by: String,
+    /// Each name, a path from the crate's root. A module stands for all in it.
+    pub names: Vec<String>,
+    pub why: String,
+}
+
 /// A line limit of a crate's own, in place of the default.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -167,6 +178,8 @@ pub struct Crates {
     pub outside_core: Reasons,
     #[serde(rename = "CRATE_DEPS")]
     pub crate_deps: BTreeMap<String, CrateDeps>,
+    #[serde(rename = "NAMED_BY_ONE")]
+    pub named_by_one: BTreeMap<String, NamedByOne>,
     #[serde(rename = "CRATE_LINES_DEFAULT")]
     pub crate_lines_default: usize,
     #[serde(rename = "CRATE_LINES_MAX")]
@@ -284,6 +297,7 @@ claude = { free = false, why = "why" }
 "crates/h/src/lib.rs" = { names = ["claude"], why = "why" }
 [CORE_CRATES]
 [CRATE_DEPS]
+[NAMED_BY_ONE]
 [CRATE_LINES_MAX.a]
 max = 12
 why = "why"

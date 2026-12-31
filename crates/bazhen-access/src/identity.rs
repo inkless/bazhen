@@ -15,7 +15,7 @@ use crate::peer::{self, PeerRead, PeerSocket, Peers, Reading, Via};
 /// where it is told who calls: in [`called`] on the socket, and in [`Passes`](crate::passes::Passes)
 /// for a good pass or ticket. Only the daemon, `bazhen-agents` and `bazhen-away` take this crate
 /// (`CRATE_DEPS` in `standards/crates.toml`). The last two make none, and none of them hands on what
-/// makes one, so a layer has one only from a request that was let through.
+/// makes one (`NAMED_BY_ONE` there), so a layer has one only from a request that was let through.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Caller(pub(crate) Option<AgentId>);
 

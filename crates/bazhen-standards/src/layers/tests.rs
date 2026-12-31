@@ -67,6 +67,7 @@ fn crates(given: &Given<'_>) -> Crates {
                 (c.to_owned(), entry)
             })
             .collect(),
+        named_by_one: BTreeMap::new(),
         crate_lines_default: usize::MAX,
         crate_lines_max: BTreeMap::new(),
         workflow_words: reasons(["task", "role"]),
