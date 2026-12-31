@@ -185,6 +185,7 @@ pub(crate) fn served(world: World, launchers: &NamedLaunchers) -> Harnesses {
 
 #[cfg(test)]
 mod tests {
+    use crate::testing::Made as _;
     use std::collections::BTreeMap;
 
     use bazhen_harness::{HarnessId, LauncherName};

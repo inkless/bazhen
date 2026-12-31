@@ -498,7 +498,7 @@ fn shrink_failures(
         }
     }
     if let Some(was) = entries(&lists, "WORKFLOW_NAMED", "names") {
-        out.extend(named_grew(&was, crates));
+        out.extend(named_grew(&was, &new_to_core(&lists, crates), crates));
         out.extend(rename_failures(&was, &renamed_at(&lists), crates));
     }
     if let Some(was) = entries(&lists, "WORKFLOW_TABLES", "columns") {
@@ -592,9 +592,45 @@ fn grew(table: &str, what: &str) -> Finding {
     )
 }
 
+/// The core's crates that main's lists, `lists`, place nowhere: new in this change. None where main
+/// has no `CORE_CRATES` to tell by.
+fn new_to_core<'a>(lists: &toml::Table, crates: &'a Crates) -> BTreeSet<&'a str> {
+    let placed = |table: &str| lists.get(table).and_then(toml::Value::as_table);
+    let Some(core) = placed("CORE_CRATES") else {
+        return BTreeSet::new();
+    };
+    let outside = placed("OUTSIDE_CORE");
+    let core_now = crates.core_crates.keys().map(String::as_str);
+    core_now
+        .filter(|name| !core.contains_key(*name))
+        .filter(|name| !outside.is_some_and(|outside| outside.contains_key(*name)))
+        .collect()
+}
+
+/// Whether main's list, `was`, held `name` for a crate of the core that takes the new crate `split`,
+/// as its `taken_by` names it. `split` may then keep the name: a crate cut in two can leave fields of
+/// one name on both sides, and the core holds no more of it than it did. It goes by the lists alone,
+/// so it also passes a crate that was renamed, several new ones at once, and a taker that is new to
+/// the core: those are left to whoever reviews the line the list gains.
+fn cut_with(
+    name: &str,
+    split: &str,
+    was: &BTreeMap<String, BTreeSet<String>>,
+    crates: &Crates,
+) -> bool {
+    let taken_by = crates
+        .crate_deps
+        .get(split)
+        .and_then(|entry| entry.taken_by.as_ref());
+    taken_by.into_iter().flatten().any(|from| {
+        crates.core_crates.contains_key(from) && was.get(from).is_some_and(|old| old.contains(name))
+    })
+}
+
 /// Whether each crate that newly holds `name` has it from another, which main's list, `was`, held
 /// it for and this one doesn't: a move within the core, one gain for one loss, so the core holds
-/// no more of it than it did. What a crate outside the core loses pays for none, and a name a
+/// no more of it than it did. A crate cut in two that leaves the name on both sides is `cut_with`'s
+/// to judge, not a move. What a crate outside the core loses pays for none, and a name a
 /// rename took the place of is spent there.
 fn moved(name: &str, was: &BTreeMap<String, BTreeSet<String>>, crates: &Crates) -> bool {
     let held = |crate_name: &str| {
@@ -622,9 +658,14 @@ fn moved(name: &str, was: &BTreeMap<String, BTreeSet<String>>, crates: &Crates) 
 }
 
 /// Each name `WORKFLOW_NAMED` holds for a crate that main's list, `was`, doesn't, unless it
-/// `moved` there from another crate of the core, or a `WORKFLOW_RENAMED` entry puts it in place of
+/// `moved` there from another crate of the core, the crate is one of the `new` and was
+/// `cut_with` it from another, or a `WORKFLOW_RENAMED` entry puts it in place of
 /// a name main's held there and this one doesn't.
-fn named_grew(was: &BTreeMap<String, BTreeSet<String>>, crates: &Crates) -> Vec<Finding> {
+fn named_grew(
+    was: &BTreeMap<String, BTreeSet<String>>,
+    new: &BTreeSet<&str>,
+    crates: &Crates,
+) -> Vec<Finding> {
     let empty = BTreeSet::new();
     let mut out = Vec::new();
     for (crate_name, entry) in &crates.workflow_named {
@@ -640,7 +681,9 @@ fn named_grew(was: &BTreeMap<String, BTreeSet<String>>, crates: &Crates) -> Vec<
                 .get(crate_name)
                 .and_then(|r| r.get(name));
             let Some(rename) = rename else {
-                if !moved(name, was, crates) {
+                let cut =
+                    new.contains(crate_name.as_str()) && cut_with(name, crate_name, was, crates);
+                if !cut && !moved(name, was, crates) {
                     out.push(grew("WORKFLOW_NAMED", &format!("{name} to {crate_name}")));
                 }
                 continue;

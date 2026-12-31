@@ -3,7 +3,9 @@
 
 use std::time::Duration;
 
-use super::{TempDir, runtime};
+use bazhen_agents::testing::{try_paused, try_runtime};
+
+use super::{Runtime, TempDir};
 use crate::routes::Shared;
 
 /// What `router` makes of a writer on an empty store of its own, for routes that read the store
@@ -71,6 +73,41 @@ pub(crate) fn let_in(shared: Shared, router: impl FnOnce(Shared) -> axum::Router
             next.run(request)
         },
     ))
+}
+
+/// Makes a directory of the test's own, or panics.
+pub(crate) trait Made {
+    fn new(name: &str) -> Self;
+    fn short(name: &str) -> Self;
+}
+
+impl Made for TempDir {
+    fn new(name: &str) -> Self {
+        Self::try_new(name).unwrap()
+    }
+
+    fn short(name: &str) -> Self {
+        Self::try_short(name).unwrap()
+    }
+}
+
+pub(crate) fn runtime() -> Runtime {
+    try_runtime().unwrap()
+}
+
+pub(crate) fn paused() -> Runtime {
+    try_paused().unwrap()
+}
+
+/// `test` within `limit`, so a test that would wait forever on a reply fails instead.
+pub(crate) async fn within<T>(limit: Duration, test: impl Future<Output = T>) -> T {
+    tokio::time::timeout(limit, test)
+        .await
+        .unwrap_or_else(|_| panic!("the test still waits after {limit:?}"))
+}
+
+pub(crate) async fn bounded<T>(test: impl Future<Output = T>) -> T {
+    within(Duration::from_secs(5), test).await
 }
 
 /// Makes a browser, or panics.
@@ -196,6 +233,48 @@ pub(crate) mod shells {
 
         async fn opening_unanswered(&self) -> String {
             self.try_opening_unanswered().await.unwrap()
+        }
+    }
+}
+
+/// The fake terminals of the daemon's tests, each mistake of a test's a panic.
+pub(crate) mod fake {
+    use bazhen_protocol::ids::AgentId;
+    use bazhen_terminals::terminals::fake::{Fake, try_recorded_at};
+
+    /// The incarnation of `terminal_id` at `generation`, as the store records it.
+    pub(crate) fn recorded_at(terminal_id: &str, generation: u64) -> crate::terminals::Recorded {
+        try_recorded_at(terminal_id, generation, None).unwrap()
+    }
+
+    /// What a test has the fake's terminals do, or panics where it runs none of that name.
+    pub(crate) trait Acts {
+        fn run_in_foreground(&self, terminal_id: &str, program: &str);
+        fn exit(&self, terminal_id: &str);
+        fn gone(&self, terminal_id: &str);
+        fn start_unseen(&self, terminal_id: &str, agent_id: &AgentId, generation: u64);
+    }
+
+    impl Acts for Fake {
+        fn run_in_foreground(&self, terminal_id: &str, program: &str) {
+            self.try_change(terminal_id, |running| {
+                running.foreground = Some(program.to_owned());
+            })
+            .unwrap();
+        }
+
+        fn exit(&self, terminal_id: &str) {
+            self.try_exit(terminal_id).unwrap();
+        }
+
+        fn gone(&self, terminal_id: &str) {
+            self.try_change(terminal_id, |running| running.gone = true)
+                .unwrap();
+        }
+
+        fn start_unseen(&self, terminal_id: &str, agent_id: &AgentId, generation: u64) {
+            self.try_start_unseen(terminal_id, agent_id, generation)
+                .unwrap();
         }
     }
 }

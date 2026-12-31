@@ -1,5 +1,6 @@
 //! What this computer dials, with a program of the test's own in the place of `ssh`.
 
+use crate::testing::Made as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::sync::{Arc, Mutex};
 

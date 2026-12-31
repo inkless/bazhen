@@ -954,6 +954,8 @@ mod edge;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::Made as _;
+    use crate::testing::agents::Asked as _;
     use crate::testing::fake::Acts as _;
     use crate::testing::shells::Asked as _;
 
@@ -1430,14 +1432,14 @@ mod tests {
         let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), f.store.clone())
             .with_hooks(Arc::clone(f.agents.hooks()))
             .with_agents(Arc::clone(&f.agents));
-        let mut waiting = shared.hooks.waiter(&agent);
+        let waiting = shared.hooks.waited(&agent);
         let body = json!({ "idempotencyKey": "c-1", "generation": generation + ahead });
         let (status, _) = send(
             socket_router(shared),
             post(&format!("/v1/agents/{agent}/close"), &[], &body),
         );
         let answered = crate::testing::runtime()
-            .block_on(async { tokio::time::timeout(within, waiting.answered()).await });
+            .block_on(async { tokio::time::timeout(within, waiting).await });
         (status, answered)
     }
 

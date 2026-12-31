@@ -110,6 +110,7 @@ fn invalid(rule: &str) -> Response {
 
 #[cfg(test)]
 mod tests {
+    use crate::testing::Made as _;
     use bazhen_install::stand_in::StandIn;
     use bazhen_protocol::ids::DeviceId;
     use bazhen_protocol::latest::Latest;

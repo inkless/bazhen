@@ -103,8 +103,8 @@ CRATE_LINES_DEFAULT = 40_000
 test = "nextest and clippy's --all-targets build the test configuration"
 feature = """\
   bazhen-holder's sandbox-tripwire, the schema of the protocol crates and of bazhen-work's views, \
-  and the testing of bazhen-access, bazhen-channel, bazhen-config, bazhen-daemon, \
-  bazhen-plugins, bazhen-store and bazhen-terminals (the \
+  and the testing of bazhen-access, bazhen-agents, bazhen-channel, bazhen-config, \
+  bazhen-daemon, bazhen-plugins, bazhen-store and bazhen-terminals (the \
   parts their tests, and those of the crates above, build them from, src/testing.rs), are each on in every test \
   build, by the crate's dev-dependency on itself (those the daemon's tests need by bazhen-work's \
   too), which the workspace's clippy and nextest build; and off in the crate as it ships, which \
@@ -200,9 +200,12 @@ feature = ["holders", "packed-page", "sandbox-tripwire", "schema", "testing"]
 [HEAVY_ALLOWED]
 bazhen-access = """\
   who connects to the daemon and whether they may: it serves the listeners' connections with hyper \
-  and axum under tokio, and finds an agent by its token in the store, as only the daemon does"""
+  and axum under tokio, and finds an agent by its token in the store, which only the daemon's crates do"""
 bazhen-answers = """\
   answers over HTTP in axum's types, which only the daemon's crates serve with"""
+bazhen-agents = """\
+  the agents and what serves them: they run under tokio, are kept in the store, and answer the \
+  daemon's routes for them in axum's types, which only the daemon's crates do"""
 bazhen-capped = """\
   builds no runtime: it takes bazhen-host-guard without the holders feature, which alone brings \
   tokio, but Cargo.lock, which this reads, lists an optional dependency all the same"""
@@ -413,6 +416,9 @@ OpencodeStarter.why = "a readiness sign, recorded as the adapter gives it"
 "crates/bazhen-access/src/peer.rs".why = """\
   caller identity, as identity.rs: a Codex app-server among the caller's ancestors, the session \
   it is in, and whether one runs in the caller's session. Permanent"""
+"crates/bazhen-agents/src/agents/testing.rs".names = ["\"claude", "ClaudeCode"]
+"crates/bazhen-agents/src/agents/testing.rs".why = """\
+  test code: its agents are of the harness whose hooks tell most, behind a launcher that runs it"""
 "crates/bazhen-access/src/testing/agents.rs".names = ["\"claude-code"]
 "crates/bazhen-access/src/testing/agents.rs".why = """\
   a test's two agents, written into the store as rows, which name the harness they are on"""
@@ -475,7 +481,8 @@ OpencodeStarter.why = "a readiness sign, recorded as the adapter gives it"
 # the work layer's above all, is one the core can't build. A crate leaves this list only by
 # leaving the workspace (docs/standards/rust.md § Crates).
 [CORE_CRATES]
-bazhen-daemon = "the daemon: its API, harness sessions, the inbox, callers and pairing"
+bazhen-daemon = "the daemon: its API, what it shows, callers and pairing"
+bazhen-agents = "the agents and what serves them: their launches, hooks, mail, channels and worktrees, and what waits for the human"
 bazhen-store = "the daemon's database: its tables, migrations and event log"
 bazhen-protocol = "the daemon's wire: every type its API and events carry"
 bazhen-core = "the daemon's rules over sessions, with no I/O"
@@ -557,6 +564,7 @@ bazhen-config.deps = [
 ]
 bazhen-config.taken_by = [
   "bazhen-access",
+  "bazhen-agents",
   "bazhen-channel",
   "bazhen-daemon",
   "bazhen-daemon-bin",
@@ -581,13 +589,36 @@ bazhen-access.deps = [
   "tokio",
   "tower",
 ]
-bazhen-access.taken_by = ["bazhen-daemon"]
+bazhen-access.taken_by = ["bazhen-agents", "bazhen-daemon"]
 bazhen-access.never = "a route, a terminal or an agent's life: it says who connects and whether they may, not what they ask for"
+bazhen-agents.deps = [
+  "axum",
+  "bazhen-access",
+  "bazhen-answers",
+  "bazhen-channel",
+  "bazhen-client",
+  "bazhen-config",
+  "bazhen-core",
+  "bazhen-folders",
+  "bazhen-harness",
+  "bazhen-host-guard",
+  "bazhen-json",
+  "bazhen-peer",
+  "bazhen-protocol",
+  "bazhen-secret",
+  "bazhen-store",
+  "bazhen-terminals",
+  "bazhen-worktrees",
+  "rusqlite",
+  "tokio",
+]
+bazhen-agents.taken_by = ["bazhen-daemon"]
+bazhen-agents.never = "who may call a route, or a device: it is told who called and makes no caller itself, and serves the agents, their hooks and mail, not who may ask for them"
 bazhen-answers.deps = ["axum", "bazhen-protocol"]
-bazhen-answers.taken_by = ["bazhen-access", "bazhen-daemon", "bazhen-plugins"]
+bazhen-answers.taken_by = ["bazhen-access", "bazhen-agents", "bazhen-daemon", "bazhen-plugins"]
 bazhen-answers.never = "a caller, a route or a database: it says how a request is refused, not who asks or why"
 bazhen-channel.deps = ["bazhen-config", "bazhen-harness", "bazhen-json", "bazhen-protocol", "tokio"]
-bazhen-channel.taken_by = ["bazhen-daemon"]
+bazhen-channel.taken_by = ["bazhen-agents", "bazhen-daemon"]
 bazhen-channel.never = "an agent, a task or a terminal: it carries what an adapter says to its harness's server and back, not whose it is or what it means"
 bazhen-terminals.deps = [
   "bazhen-client",
@@ -602,10 +633,10 @@ bazhen-terminals.deps = [
   "rusqlite",
   "tokio",
 ]
-bazhen-terminals.taken_by = ["bazhen-daemon"]
+bazhen-terminals.taken_by = ["bazhen-agents", "bazhen-daemon"]
 bazhen-terminals.never = "a route, a caller or an agent's life, its hooks and mail: it runs terminals and shells, and an agent is an id a terminal carries"
 bazhen-folders.deps = ["bazhen-config", "bazhen-fs-trust", "bazhen-protocol"]
-bazhen-folders.taken_by = ["bazhen-daemon"]
+bazhen-folders.taken_by = ["bazhen-agents", "bazhen-daemon"]
 bazhen-folders.never = "a caller, a route, a database or an agent's life: it finds, lists and reads what is in one folder, not who asks or what a file is for"
 bazhen-plugins.deps = [
   "bazhen-answers",
@@ -622,7 +653,13 @@ bazhen-plugins.deps = [
 bazhen-plugins.taken_by = ["bazhen-daemon"]
 bazhen-plugins.never = "a caller, a route, a terminal or an agent: it reads what a person keeps as plugins and runs what they confirmed, not who asks or what for"
 bazhen-secret.deps = []
-bazhen-secret.taken_by = ["bazhen-access", "bazhen-daemon", "bazhen-plugins", "bazhen-terminals"]
+bazhen-secret.taken_by = [
+  "bazhen-access",
+  "bazhen-agents",
+  "bazhen-daemon",
+  "bazhen-plugins",
+  "bazhen-terminals",
+]
 bazhen-secret.never = "a fifth function: random bytes, a token of them, its hash and the comparison of two. It says nothing of whose a secret is, where it is kept or what it opens"
 
 # The crates with a line limit of their own, higher or lower than CRATE_LINES_DEFAULT: `max` is the
@@ -630,10 +667,16 @@ bazhen-secret.never = "a fifth function: random bytes, a token of them, its hash
 # small changes, and falls with each part that leaves. The project's lead decides on a new entry and on
 # a higher number (docs/standards/rust.md § Crates).
 [CRATE_LINES_MAX.bazhen-daemon]
-max = 103_500
+max = 54_000
 why = """\
   it was one crate for all the daemon does, and its subjects leave it one by one; one rustc takes \
   what is left at once, up to the memory cap of the test build"""
+[CRATE_LINES_MAX.bazhen-agents]
+max = 51_000
+why = """\
+  the agents, their hooks and their channels name each other in a circle, so no part of them can \
+  leave by itself; this is what they have and little room, so that what is new there finds a place \
+  of its own first"""
 [CRATE_LINES_MAX.bazhen-work]
 max = 43_000
 why = """\
@@ -660,9 +703,12 @@ fleet = "the fleet: its prompt, and agents seen as a team on tasks"
 
 # The names in each core crate's product code that hold a WORKFLOW_WORDS word: the AI workflow
 # the core still holds, which moves to the work layer. Each entry only loses names, but for one
-# that moves with its code from another core crate's entry, and the table ends empty
-# (docs/standards/rust.md § Crates).
+# that moves with its code from another core crate's entry, or that a new crate keeps from one
+# that takes it, and the table ends empty (docs/standards/rust.md § Crates).
 [WORKFLOW_NAMED]
+"bazhen-agents".names = ["project"]
+"bazhen-agents".why = """\
+  an agent's project, which moves to the work layer"""
 "bazhen-client".names = ["bazhen_notebook", "config_notebook", "notebook"]
 "bazhen-client".why = """\
   the notebook's folder: the work layer's to place and serve"""

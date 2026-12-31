@@ -203,6 +203,7 @@ fn pass_for(shared: &Shared, device: &DeviceId) -> io::Result<String> {
 
 #[cfg(test)]
 mod tests {
+    use crate::testing::Made as _;
     use tokio::sync::mpsc;
 
     use super::*;

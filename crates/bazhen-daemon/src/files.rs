@@ -225,6 +225,7 @@ fn refused(refusal: &Refusal) -> Response {
 
 #[cfg(test)]
 mod tests {
+    use crate::testing::Made as _;
     use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
     use std::sync::Arc;
 

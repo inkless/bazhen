@@ -526,12 +526,13 @@ const E2E_ROOTS: [&str; 5] = [
 /// `(a, b)`: a's own code, in `src/` or `build.rs`, runs b's binary or reads b's files, which no
 /// cargo dependency shows; so what a builds changes with b. With `TESTED_WITH` and `NOT_EDGES`,
 /// kept to what the sources show by `names_each_edge_its_sources_show`.
-pub(crate) const RUNS: [(&str, &str); 39] = [
-    ("bazhen", "bazhen-daemon"),
+pub(crate) const RUNS: [(&str, &str); 40] = [
+    ("bazhen", "bazhen-agents"),
     ("bazhen", "bazhen-daemon-bin"),
     ("bazhen", "bazhen-work-config"),
+    ("bazhen-agents", "bazhen"),
+    ("bazhen-agents", "bazhen-capped"),
     ("bazhen-daemon", "bazhen"),
-    ("bazhen-daemon", "bazhen-capped"),
     ("bazhen-daemon", "bazhen-hook"),
     ("bazhen-falsify", "bazhen-capped"),
     ("bazhen-harness", "bazhen-daemon-bin"),
@@ -2587,7 +2588,7 @@ mod tests {
         ),
         (
             "crates/bazhen/src/docs.rs",
-            "crates/bazhen-daemon/config/",
+            "crates/bazhen-agents/config/",
             "in RUNS, so its change runs every test of the CLI",
         ),
     ];

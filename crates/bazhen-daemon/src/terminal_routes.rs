@@ -139,6 +139,7 @@ pub(crate) async fn screen(
 
 #[cfg(test)]
 mod tests {
+    use crate::testing::agents::Asked as _;
     use crate::testing::fake::Acts as _;
     use crate::testing::shells::Asked as _;
     use std::sync::Arc;

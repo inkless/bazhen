@@ -1,3 +1,4 @@
+use crate::testing::Made as _;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use bazhen_install::stand_in::StandIn as StandInInstall;

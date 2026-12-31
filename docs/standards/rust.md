@@ -91,9 +91,10 @@ reaches, so it needs an entry of its own: the daemon's crates go there, and the 
 **A crate split from the daemon stays apart.** `CRATE_DEPS` in `standards/crates.toml` names each
 workspace crate it takes, and each of `HEAVY_CRATES`, with the line it never crosses. `make check`
 holds the manifest to exactly that, so code that needs more goes in a crate above it. An entry may
-also name, in `taken_by`, the only crates that take it, their tests aside: `bazhen-access`,
-`bazhen-channel`, `bazhen-folders`, `bazhen-plugins` and `bazhen-terminals` are the daemon's alone,
-and `bazhen-config`, which holds the person's environment, theirs and the daemon's program's alone.
+also name, in `taken_by`, the only crates that take it, their tests aside: `bazhen-agents` and
+`bazhen-plugins` are the daemon's alone; `bazhen-access`, `bazhen-channel`, `bazhen-folders` and
+`bazhen-terminals` the daemon's and `bazhen-agents`'; and `bazhen-config`, which holds the person's
+environment, theirs and the daemon's program's alone.
 
 **A crate stays small enough for one compiler.** Each crate has at most `CRATE_LINES_DEFAULT` lines of
 Rust in its `src` directory, tests and all, unless `CRATE_LINES_MAX` gives it a number of its own or
@@ -124,18 +125,21 @@ says otherwise. The workflow the core still holds is listed so it can only leave
 
 `make check` holds both lists to the merge base with main: they lose entries and never gain one,
 and they end empty. A name that moves with its code from one core crate to another moves in the
-list too, one gain for one loss. `WORKFLOW_FREE` takes an item whose name only looks like workflow, such as a
-tokio `tasks` field, with why. It is keyed by the item (`Type.field`, `Enum::Variant`), never by
-a word, and it may grow; the check prints each entry main doesn't hold, for review.
-`WORKFLOW_RENAMED` exists for renames only: it lets a new name take the place of an old one that
-main's list holds, one new name for one old. Once the rename is on main, its entry has landed.
-It allows nothing then, and it passes while the table is the same as main's, so merging a rename
-fails neither main nor the branches after it. The check prints it among the entries to drop. A
-change that edits the table in any way (adds, changes or removes an entry) fails on each landed
-entry until it drops them, so they go the next time anyone touches the table. A change that drops
-a renamed name from `WORKFLOW_NAMED` drops its entry with it.
-Function names, locals, macro-made items and the text of strings aren't read. A core field that
-means something to only one workflow becomes a label or an event instead, which review checks.
+list too, one gain for one loss. A crate that main doesn't have yet may keep a name that main lists
+for a core crate its `taken_by` names, as a crate cut in two can leave fields of one name on both
+sides. A renamed crate, several new ones at once and a taker new to the core pass by that too:
+whoever reviews the line the list gains judges them. `WORKFLOW_FREE` takes an item whose name only
+looks like workflow, such as a tokio `tasks` field, with why. It is keyed by the item (`Type.field`,
+`Enum::Variant`), never by a word, and it may grow; the check prints each entry main doesn't hold,
+for review. `WORKFLOW_RENAMED` exists for renames only: it lets a new name take the place of an old
+one that main's list holds, one new name for one old. Once the rename is on main, its entry has
+landed. It allows nothing then, and it passes while the table is the same as main's, so merging a
+rename fails neither main nor the branches after it. The check prints it among the entries to drop.
+A change that edits the table in any way (adds, changes or removes an entry) fails on each landed
+entry until it drops them, so they go the next time anyone touches the table. A change that drops a
+renamed name from `WORKFLOW_NAMED` drops its entry with it. Function names, locals, macro-made items
+and the text of strings aren't read. A core field that means something to only one workflow becomes
+a label or an event instead, which review checks.
 
 The crates this gives, by what builds them:
 
@@ -171,7 +175,10 @@ The crates this gives, by what builds them:
   `bazhen-folders`, the folder whose files the daemon serves: what is in it, listed and read, and the
   part of it each project's agents may use. It knows no route, no caller, no database and no agent's
   life. `bazhen-plugins`, the plugins a person confirmed: how their folders are read, and the daemon's
-  own copies that run. It knows no route, no caller, no terminal and no agent.
+  own copies that run. It knows no route, no caller, no terminal and no agent. `bazhen-agents`, the
+  agents and what serves them: how one is launched, watched, started again and closed, its hooks,
+  mail and channel, the worktree it works in, and what waits for the human. It is told who called a
+  route, and never decides who may.
   `bazhen-core`, what Bazhen decides about agents, mail, tasks and presets,
   without I/O. `bazhen-store`, the home's SQLite database and the thread that writes it. `bazhen-harness`, the harness adapters,
   one crate until their dependencies differ. `bazhen-runtime-holder`, the daemon's side of its

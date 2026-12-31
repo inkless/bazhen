@@ -5,7 +5,7 @@ use axum::http::StatusCode;
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 pub(crate) use bazhen_access::identity::{
-    Called, Caller, CallerProcess, Identity, Presented, called, caller_of, identified, presented_by,
+    Called, Caller, CallerProcess, Identity, called, caller_of, presented_by,
 };
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::ids::AgentId;
@@ -472,6 +472,7 @@ mod tests {
     }
 
     mod guarded {
+        use crate::testing::Made as _;
         use std::os::fd::AsFd as _;
         use std::os::unix::net::UnixStream;
         use std::sync::Arc;

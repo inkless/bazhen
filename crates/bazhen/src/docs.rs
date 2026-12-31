@@ -184,7 +184,7 @@ const TOLD: [(&str, &str); 10] = [
     ),
     (
         "prompts/approver.md",
-        include_str!("../../bazhen-daemon/config/prompts/approver.md"),
+        include_str!("../../bazhen-agents/config/prompts/approver.md"),
     ),
     (
         "reminders/nearly-full.md",

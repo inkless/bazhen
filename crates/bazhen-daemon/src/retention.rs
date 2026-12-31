@@ -48,6 +48,7 @@ pub(crate) async fn prune(writer: &Writer, now: Timestamp, stop: &CancellationTo
 
 #[cfg(test)]
 mod tests {
+    use crate::testing::Made as _;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicU32, Ordering};
 

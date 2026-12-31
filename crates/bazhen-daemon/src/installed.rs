@@ -73,6 +73,7 @@ impl Installed {
 
 #[cfg(test)]
 mod tests {
+    use crate::testing::Made as _;
     use std::os::unix::fs::symlink;
 
     use super::*;

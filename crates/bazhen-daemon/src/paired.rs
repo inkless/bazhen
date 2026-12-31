@@ -143,10 +143,6 @@ fn steady_ms() -> i64 {
     i64::try_from(START.elapsed().as_millis()).unwrap_or(i64::MAX)
 }
 
-pub(crate) fn iso(ms: i64) -> String {
-    jiff::Timestamp::from_millisecond(ms).map_or_else(|_| String::new(), |at| format!("{at:.3}"))
-}
-
 /// The gate's state: the listener's allowlists, and what every route shares.
 #[derive(Debug, Clone)]
 pub(crate) struct Gated {
@@ -453,7 +449,7 @@ pub(crate) async fn issue(State(shared): State<Shared>) -> Response {
             tracing::info!("bazhen: gave out a pairing code, in place of any before it");
             Json(PairingCodeResponse {
                 code,
-                expires_at: iso(now_ms() + crate::pairing::CODE_LIFETIME_MS),
+                expires_at: bazhen_store::iso_ms(now_ms() + crate::pairing::CODE_LIFETIME_MS),
                 origins: shared.pairing.origins.to_vec(),
             })
             .into_response()
@@ -721,6 +717,7 @@ async fn close_lapsed(shared: &Shared) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::Made as _;
 
     use axum::Router;
     use axum::body::Body;

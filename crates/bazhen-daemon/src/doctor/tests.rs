@@ -1,3 +1,4 @@
+use crate::testing::Made as _;
 use std::io::BufRead as _;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::unix::process::CommandExt as _;

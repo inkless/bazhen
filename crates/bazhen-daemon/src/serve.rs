@@ -1318,6 +1318,8 @@ fn heard(stop: &Stop, hurry: &CancellationToken, reason: Reason) {
 
 #[cfg(test)]
 mod tests {
+    use crate::testing::Made as _;
+    use crate::testing::agents::Asked as _;
     use std::os::unix::fs::PermissionsExt as _;
     use std::time::Instant;
 

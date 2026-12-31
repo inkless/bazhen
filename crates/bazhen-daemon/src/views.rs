@@ -492,6 +492,7 @@ fn theme(
 
 #[cfg(test)]
 mod tests {
+    use crate::testing::Made as _;
     use bazhen_protocol::views::JsonObject;
     use serde_json::json;
 

@@ -194,6 +194,7 @@ fn named_in(path: &Path) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use crate::testing::Made as _;
     use std::os::unix::fs::PermissionsExt as _;
     use std::process::{Child, Command, Stdio};
 

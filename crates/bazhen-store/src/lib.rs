@@ -709,6 +709,11 @@ fn iso(at: jiff::Timestamp) -> String {
     format!("{at:.3}")
 }
 
+/// The time `ms` milliseconds after 1970, written so; empty for one no calendar has.
+pub fn iso_ms(ms: i64) -> String {
+    jiff::Timestamp::from_millisecond(ms).map_or_else(|_| String::new(), iso)
+}
+
 fn now_ms() -> u64 {
     u64::try_from(jiff::Timestamp::now().as_millisecond()).unwrap_or(0)
 }

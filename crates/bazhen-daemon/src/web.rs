@@ -491,6 +491,7 @@ const MIMES: &[(&str, &str)] = &[
 
 #[cfg(test)]
 mod tests {
+    use crate::testing::Made as _;
     use axum::Router;
     use proptest::prelude::*;
     use tower::ServiceExt;

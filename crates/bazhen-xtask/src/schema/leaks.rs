@@ -34,6 +34,7 @@ pub(crate) const TESTING: Guard = Guard {
     feature: "testing",
     declarers: &[
         "bazhen-access",
+        "bazhen-agents",
         "bazhen-channel",
         "bazhen-config",
         "bazhen-daemon",
@@ -347,6 +348,7 @@ mod tests {
      {
         for name in [
             "bazhen-access",
+            "bazhen-agents",
             "bazhen-channel",
             "bazhen-install",
             "bazhen-plugins",
