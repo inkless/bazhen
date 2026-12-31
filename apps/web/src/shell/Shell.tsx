@@ -73,7 +73,7 @@ import {
   useRoute,
 } from "./router.tsx";
 import { HOME, parseRoute, pathOf, type Route, type RouteName } from "./routes.ts";
-import { scrollPaneIn } from "./ScrollPane.tsx";
+import { DETAILS_PANE, scrollPaneIn } from "./ScrollPane.tsx";
 import { useSizeClass } from "./size.ts";
 import { useSettingsProblemsToast } from "./settings-problems.ts";
 import { StartFormContext } from "./start-form.ts";
@@ -879,7 +879,7 @@ function Frame({
           />
         </div>
       )}
-      <div className="bz-shell-details-body">{detailsBody}</div>
+      <div className={DETAILS_PANE}>{detailsBody}</div>
     </Landmark>
   );
   const detailsTab = hasDetails

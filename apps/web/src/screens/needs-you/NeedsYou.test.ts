@@ -16,6 +16,8 @@ import {
   needRow,
   needsBody,
   inputOf,
+  point,
+  scrolledIn,
 } from "./needs.fixture.ts";
 import { becomesNo } from "./waited.ts";
 
@@ -162,33 +164,6 @@ function pageScreen(count: number, done: number[] = []) {
   return { ...page, card: () => row(ABOUT) };
 }
 
-/** Presses `button` as a finger, pen or mouse does; `.click()` is a screen reader's press. */
-async function point(
-  button: Element,
-  pointerType = "mouse",
-  whileDown = () => {},
-  afterUp = () => {},
-) {
-  const init = { bubbles: true, cancelable: true, button: 0, detail: 1, pointerType };
-  const contact = { pointerId: 1, width: 1, height: 1 };
-  await act(async () => {
-    button.dispatchEvent(
-      new PointerEvent("pointerdown", { ...init, ...contact, pressure: 0.5, buttons: 1 }),
-    );
-  });
-  // Drawn between the two, as in a browser.
-  act(whileDown);
-  await act(async () => {
-    button.dispatchEvent(new PointerEvent("pointerup", { ...init, ...contact }));
-    // The rest of a tap comes in a task of its own.
-    await new Promise((resolve) => setTimeout(resolve));
-  });
-  act(afterUp);
-  await act(async () => {
-    button.dispatchEvent(new PointerEvent("click", init));
-  });
-}
-
 /** The page's clock, which only a test moves. */
 const clock = { at: 10_000 };
 beforeEach(() => {
@@ -219,39 +194,12 @@ function working() {
 
 const NAMED = ["Task Merge the log"];
 
-/** How far the list goes for a reply's box 60 px past its end, as it gets smaller in a window `width` wide. */
-function scrolledIn(width: number) {
-  vi.spyOn(window, "innerWidth", "get").mockReturnValue(width);
-  const told: (() => void)[] = [];
-  class Observer {
-    constructor(tell: () => void) {
-      told.push(tell);
-    }
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  }
-  vi.stubGlobal("ResizeObserver", Observer);
-  const { fake, sub, row, element } = screen();
-  act(() => fake.view(sub(1), needsBody([question("a")])));
-  const pane = element.querySelector<HTMLElement>(".bz-scroll-pane");
-  if (pane === null) throw new Error("no pane");
-  pane.style.overflowY = "auto";
-  const field = fieldOf(row("a"));
-  vi.spyOn(pane, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 100, 300, 200));
-  vi.spyOn(field, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 320, 300, 40));
-  act(() => field.focus());
-  act(() => {
-    for (const tell of told) tell();
-  });
-  return pane.scrollTop;
-}
-
 describe("NeedsYouScreen", () => {
   it("brings the reply's box back into sight as a phone's keyboard takes from the list, and moves nothing in a wide window", () => {
-    const onPhone = scrolledIn(390);
+    const list = createElement(NeedsYouScreen, { now: 0 });
+    const onPhone = scrolledIn(mount(), list, 390);
     unmount();
-    expect([onPhone, scrolledIn(1200)]).toEqual([60, 0]);
+    expect([onPhone, scrolledIn(mount(), list, 1200)]).toEqual([60, 0]);
   });
 
   it("names the task of a row's agent apart from it, whole and as a link, though both are one name", () => {

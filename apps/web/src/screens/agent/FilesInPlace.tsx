@@ -57,13 +57,18 @@ export type FilesInPlaceProps = {
   children: ReactNode;
 };
 
+/** The path of the file open in the Details of the agent of `agentId`, which has all their room. */
+export function useOpenFile(agentId: string): string | undefined {
+  const route = useRoute();
+  return route?.name === "agent" && route.id === agentId ? route.file : undefined;
+}
+
 /**
  * Details in which a file of `folders` opens in their place, so the terminal beside them stays; any
  * other link goes where it says. The page's address names the one that is open.
  */
 export function FilesInPlace({ agentId, folders, size, now, children }: FilesInPlaceProps) {
-  const route = useRoute();
-  const path = route?.name === "agent" && route.id === agentId ? route.file : undefined;
+  const path = useOpenFile(agentId);
   const { found, isLookedFor, isGone } = useFileAt(path, folders);
   const { stands, stand } = useStanding(
     found && { own: topOf(found.file), place: placeOf(found.file), isRead: true },

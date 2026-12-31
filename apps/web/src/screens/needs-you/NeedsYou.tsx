@@ -2,7 +2,6 @@ import { Button } from "@bazhen/web-ui/Button.tsx";
 import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
-import { keepFieldShown } from "@bazhen/web-ui/show-field.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useHost } from "../../host/hooks.ts";
 import type { NotifyPermission } from "../../host/host.ts";
@@ -12,7 +11,6 @@ import { Mark } from "../../shell/Mark.tsx";
 import { PartContext, usePart } from "../../shell/keys/part.ts";
 import { PageHead } from "../../shell/PageHead.tsx";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
-import { useSizeClass } from "../../shell/size.ts";
 import { useAskedPages } from "../../subjects/asked-pages.ts";
 import { useAgentTasks } from "../../subjects/fleet.ts";
 import { CLOSED_STEP, type NeedsYou, useNeedsYou } from "../../subjects/needs-you.ts";
@@ -21,6 +19,7 @@ import { ClosedRowView, NeedRowView } from "./NeedRowView.tsx";
 import { screenKeys } from "./cursor.ts";
 import { useDrawnRows } from "./drawn-rows.ts";
 import { useKeptFocus } from "./kept-focus.ts";
+import { useBoxShown } from "./use-box-shown.ts";
 import { Welcome } from "./Welcome.tsx";
 import "./needs-you.css";
 
@@ -37,6 +36,8 @@ const HEADING = "needs-you-heading";
 
 /** How long it says that a key was too early. */
 const NOTE_MS = 1000;
+
+const itself = (screen: HTMLElement) => screen;
 
 /** Whether a key was just too early to be taken, and what to call as one is. */
 function useTooEarly() {
@@ -95,10 +96,7 @@ export function NeedsYouScreen({ now }: { now?: number }) {
     (_, on) => (screen.current === null ? {} : screenKeys(screen.current, on)),
     { onEarly: tooEarly },
   );
-  const isPhone = useSizeClass() === "compact";
-  useEffect(() => {
-    return isPhone && screen.current !== null ? keepFieldShown(screen.current) : undefined;
-  }, [isPhone, screen]);
+  useBoxShown(screen, itself);
   const { isEmpty } = useBeginning();
   const isClear = shown?.openCount === 0 && drawn?.length === 0;
   const isWelcome = isClear && isEmpty === true;

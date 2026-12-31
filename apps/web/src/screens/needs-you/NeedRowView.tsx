@@ -1,7 +1,8 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
 import { Fragment, type ReactNode, memo, useId } from "react";
-import { partChord, usePart } from "../../shell/keys/part.ts";
+import { LIST_KEY_TABLE, type ListKeyRow } from "../../shell/keys/table.ts";
+import { type PartKeys, partChord, usePart } from "../../shell/keys/part.ts";
 import { useProjectName } from "../../shell/project.tsx";
 import { RouteLink } from "../../shell/router.tsx";
 import { taskRoute } from "../../shell/routes.ts";
@@ -19,6 +20,7 @@ import { leftOpen } from "./asked-text.ts";
 import { ACTIONS, type Action, DRAWN } from "./card-actions.ts";
 import { cardKeys, keyedActions } from "./card-keys.ts";
 import { quoted, titleOf } from "./card-kinds.tsx";
+import { type CardPlace, IN_LIST } from "./card-place.ts";
 import { CARD, LINK, PAGE } from "./card-stops.ts";
 import { useAttempt } from "./use-attempt.ts";
 import { useNeedCard } from "./use-need-card.tsx";
@@ -60,6 +62,7 @@ export const NeedRowView = memo(function NeedRowView({
   page,
   now,
   early,
+  place = IN_LIST,
 }: {
   row: NeedRow;
   /** It is open no more, and is drawn for the words in its box. */
@@ -70,13 +73,20 @@ export const NeedRowView = memo(function NeedRowView({
   page?: AskedPageRow | undefined;
   now: number;
   early: (id: string) => boolean;
+  /** What it leaves to where it stands. */
+  place?: CardPlace;
 }) {
   const card = useNeedCard(row, ended, page);
-  const { answers, boxed, denies, offers, open, over, pending, press, questions } = card;
+  const { answers, boxed, denies, offers, over, pending, press, questions } = card;
   const { reasoning, reply, sending, several, takesWords, unsent } = card;
+  const open = place.saysAgent ? card.open : undefined;
   const keys = usePart((stop, on) =>
-    cardKeys(card, on === card.element.current ? CARD : on.matches("a") ? LINK : stop),
+    keysAt(
+      place,
+      cardKeys(card, on === card.element.current ? CARD : on.matches("a") ? LINK : stop),
+    ),
   );
+  const hint = (key: ListKeyRow["id"]) => (place.takes(key) ? { kbd: partChord(key) } : {});
   const keyed = keyedActions(card);
   const project = useProjectName()(row.project);
 
@@ -87,10 +97,11 @@ export const NeedRowView = memo(function NeedRowView({
   const taskId = useId();
   const noId = useId();
   const no = row.refusesAt === null || ended ? null : becomesNo(row.refusesAt, now);
-  const where = [
+  const whose = [
     project,
     row.agentShortLabel === null ? null : <AgentLabel key="agent" label={row.agentShortLabel} />,
   ].filter((part) => part !== null);
+  const where = place.saysAgent ? whose : [];
   const described = [
     where.length === 0 ? [] : whereId,
     task === undefined ? [] : taskId,
@@ -107,7 +118,7 @@ export const NeedRowView = memo(function NeedRowView({
       <Button
         key={action}
         data-stop={action}
-        {...(key !== undefined && keyed.get(key) === action && { kbd: partChord(key) })}
+        {...(key !== undefined && keyed.get(key) === action && hint(key))}
         variant={action === "dismiss" && boxed ? "quiet" : variantOf(action)}
         isPending={card.isDoing(name)}
         isDisabled={pending && !card.isDoing(name)}
@@ -145,6 +156,7 @@ export const NeedRowView = memo(function NeedRowView({
       className="need"
       data-choices={questions.some(({ options }) => options.length > 0) || several || undefined}
       data-need={row.id}
+      data-numbered={place.takes("answer.pick") || undefined}
       data-page={page !== undefined || undefined}
       aria-label={`${row.label}: ${titleOf(row)}`}
       aria-describedby={described === "" ? undefined : described}
@@ -160,7 +172,7 @@ export const NeedRowView = memo(function NeedRowView({
             {dotted(where)}
           </span>
         )}
-        {row.agentPlace === "elsewhere" && <RemoteTag />}
+        {place.saysAgent && row.agentPlace === "elsewhere" && <RemoteTag />}
         <span className="need-waited">{waited(row.openedAt, now)}</span>
       </p>
       {!several && <Said row={row} />}
@@ -194,7 +206,7 @@ export const NeedRowView = memo(function NeedRowView({
             name={titleOf(row)}
             answered={answered}
             label={
-              several || row.agentLabel === null ? (
+              several || row.agentLabel === null || !place.saysAgent ? (
                 reply
               ) : (
                 <>
@@ -228,7 +240,7 @@ export const NeedRowView = memo(function NeedRowView({
           {denies && offers("deny") && !boxed && (
             <Button
               data-stop="write"
-              kbd={partChord("answer.write")}
+              {...hint("answer.write")}
               variant="quiet"
               isDisabled={pending}
               onPress={(event) => {
@@ -241,7 +253,7 @@ export const NeedRowView = memo(function NeedRowView({
           {offers("reply") && !boxed && (
             <Button
               data-stop="write"
-              kbd={partChord("answer.write")}
+              {...hint("answer.write")}
               variant={variantOf("reply")}
               isDisabled={pending}
               onPress={(event) => {
@@ -254,7 +266,7 @@ export const NeedRowView = memo(function NeedRowView({
           {boxed && !over && (
             <Button
               data-stop="send"
-              kbd={partChord("answer.send")}
+              {...hint("answer.send")}
               variant={
                 denies || lead === undefined || page !== undefined ? "primary" : variantOf("reply")
               }
@@ -285,12 +297,7 @@ export const NeedRowView = memo(function NeedRowView({
           {over && unsent !== "nothing" && <CopyWords text={card.answer} />}
           {others.map(button)}
           {open !== undefined && (
-            <Button
-              data-stop="terminal"
-              kbd={partChord("need.terminal")}
-              variant="quiet"
-              onPress={open}
-            >
+            <Button data-stop="terminal" {...hint("need.terminal")} variant="quiet" onPress={open}>
               Open terminal
               <span className="visually-hidden">
                 {`, ${row.agentLabel === null ? quoted(row) : saidAgent(row.agentLabel)}`}
@@ -314,6 +321,13 @@ export const NeedRowView = memo(function NeedRowView({
     </li>
   );
 });
+
+/** What the keys do on a card, less those `place` has it leave alone. */
+const keysAt = (place: CardPlace, keys: PartKeys<ListKeyRow["id"]>): PartKeys => {
+  const all: PartKeys = keys;
+  const taken = LIST_KEY_TABLE.filter(({ id }) => place.takes(id));
+  return Object.fromEntries(taken.map(({ id }) => [id, all[id]]));
+};
 
 /** The parts there are, as one line. */
 const dotted = (parts: readonly ReactNode[]) =>

@@ -196,6 +196,20 @@ body {
   overscroll-behavior: contain;
 }
 
+/* A phone has Details among the terminal's tabs, where the browser would draw its own controls, such as
+   an answer's radio, in the terminal's scheme. */
+[data-terminal] .bz-shell-details-body {
+  color-scheme: light dark;
+}
+
+:root[data-theme="light"] [data-terminal] .bz-shell-details-body {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] [data-terminal] .bz-shell-details-body {
+  color-scheme: dark;
+}
+
 .bz-shell-details-head {
   display: flex;
   align-items: center;

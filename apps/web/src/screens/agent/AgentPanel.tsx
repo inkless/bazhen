@@ -14,11 +14,12 @@ import { type FolderFiles, isDrawable, type Read, useFolder } from "../../subjec
 import { presetOf } from "../../subjects/presets.ts";
 import { useAgentTold } from "../../subjects/start-texts.ts";
 import { ended } from "../fleet/line.ts";
+import { AgentNeeds } from "../needs-you/AgentNeeds.tsx";
 import { useClock, useTogether } from "../live.ts";
 import { contextOf } from "./context.ts";
 import { AgentDetails } from "./AgentDetails.tsx";
 import { AgentTask } from "./AgentTask.tsx";
-import { FilesInPlace } from "./FilesInPlace.tsx";
+import { FilesInPlace, useOpenFile } from "./FilesInPlace.tsx";
 import { OwnFiles } from "./LatestFiles.tsx";
 import {
   LOADING,
@@ -61,6 +62,8 @@ export function AgentPanel({ id, size, now }: AgentPanelProps) {
   const tasks = useTasksOf(id);
   // Asked for beside the agent, not after it, as Details wait for the files too.
   const own = useFolder({ of: "agent", id });
+  const isFileOpen = useOpenFile(id) !== undefined;
+  const clock = useClock(TICK_MS, now);
   // Waited for together, so the agent's own part isn't drawn first and then pushed down.
   if (live.status === "loading" || tasks.status === "loading") return <Skeleton label={LOADING} />;
   const card = live.data?.card ?? null;
@@ -69,12 +72,14 @@ export function AgentPanel({ id, size, now }: AgentPanelProps) {
   return (
     <>
       {problem !== null && <ErrorState message={`Couldn't read the agent: ${problem.message}`} />}
+      {/* Over the task and not in it, as an agent given another keeps what is typed to it. */}
+      <AgentNeeds id={id} now={clock} isShown={!isFileOpen} />
       <Panel
         agent={{ ...live.data, card }}
         tasks={tasks.data ?? NO_TASKS}
         own={own}
         size={size}
-        now={now}
+        clock={clock}
         gone={problem !== null && isMissing(problem.code)}
       />
     </>
@@ -89,14 +94,14 @@ type PanelProps = {
   /** The files in its own folder. */
   own: { files: Read<FolderFiles>; readAgain: () => void };
   size: SizeClass;
-  now: number | undefined;
+  /** What its times are counted to. */
+  clock: number;
   /** The daemon has it no more, so nothing can be asked of it. */
   gone: boolean;
 };
 
-function Panel({ agent, tasks: { held, last }, own: ownFolder, size, now, gone }: PanelProps) {
+function Panel({ agent, tasks: { held, last }, own: ownFolder, size, clock, gone }: PanelProps) {
   const { card, live, shells, shellCount } = agent;
-  const clock = useClock(TICK_MS, now);
   const projectNameOf = useProjectName();
   const fleet = useFleet();
   const listedAs =

@@ -610,6 +610,20 @@ keys, once a key was pressed, and a tap brings neither. ↓ and Tab begin at the
 - Enter with ⌘, or Ctrl off Apple's platforms, does what Send does, from the card, its answers and its
   box. From another button it does nothing. Beside a page it is `apps/web/src/screens/send-key.ts`.
 
+The same card stands at the top of its agent's Details (`apps/web/src/screens/needs-you/AgentNeeds.tsx`),
+drawn by the one part, `NeedRowView`. Which keys it takes and whether it says its agent is up to where it
+stands (`apps/web/src/screens/needs-you/card-place.ts`), and no kind of card is named there, so a new one
+shows in both places by itself.
+
+- Beside its agent's terminal it has no line with its project, agent and task, nor a way to that
+  terminal, and takes no key but Send's: Tab is the page's.
+- One that comes or goes takes no focus from the terminal. As the one with focus leaves, focus goes on to
+  the next card itself after a key, and else to the terminal.
+- A card that has just come into sight or moved takes no click or tap for half a second there, also as
+  Details open on it or a file over it closes
+  (`apps/web/src/screens/needs-you/moved-rows.ts`).
+- A file open in Details has all their room.
+
 How a page gets keys like these is in [the web app's architecture](../app-architecture.md).
 
 Outside a terminal the page has a key of its own (`apps/web/src/shell/keys/page-keys.ts`): Escape

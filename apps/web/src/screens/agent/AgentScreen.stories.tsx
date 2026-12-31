@@ -1,4 +1,4 @@
-import type { AgentMessage } from "@bazhen/protocol/web";
+import type { AgentMessage, NeedRow } from "@bazhen/protocol/web";
 import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import type { FolderFile } from "../../subjects/task-files.ts";
 import { useEffect, useState } from "react";
@@ -9,6 +9,7 @@ import { usePanels } from "../../subjects/panels.ts";
 import type { Serve } from "../../subjects/subjects.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { tasksBody } from "../fleet/fleet.fixture.ts";
+import { NO_MORE, inputOf, needRow, needsBody } from "../needs-you/needs.fixture.ts";
 import { PAGE, PLAN, fileAt, holding } from "../task-files/task-files.fixture.ts";
 import { readTask, taskBody } from "../tasks/tasks.fixture.ts";
 import { AgentPanel } from "./AgentPanel.tsx";
@@ -188,6 +189,72 @@ export const Held = () => (
     serve={() => ({
       body: agentBody({ card: wireCard({ state: "starting", commands: ["close", "signal"] }) }),
     })}
+  />
+);
+
+const QUESTION = needRow(wireId("attn", 2), {
+  kind: "question",
+  label: "Question",
+  actions: ["reply", "dismiss"],
+  openedAt: ago(240),
+  summary: "May two windows keep both versions of a line?",
+  asks: [
+    {
+      question: null,
+      options: [
+        { label: "Keep both", why: "Nobody loses words", recommended: true },
+        { label: "Only the last", why: null, recommended: false },
+      ],
+      many: false,
+    },
+  ],
+});
+
+const PERMISSION = needRow(wireId("attn", 3), {
+  actions: ["allow", "deny"],
+  openedAt: ago(60),
+  summary: "git push -u origin cursor",
+  detail: {
+    ...NO_MORE,
+    command: "git push -u origin cursor",
+    cut: [],
+    cwd: "/home/ada/src/lark",
+    files: null,
+    path: null,
+    tool: "Bash",
+    input: [inputOf("timeout", "60000")],
+  },
+});
+
+/** An agent with `rows` open in Needs you, on its task. */
+const asking =
+  (...rows: NeedRow[]): Serve =>
+  ({ view }) => {
+    if (view === "needs_you") return { body: needsBody(rows) };
+    if (view === "work.assignments") return { body: tasksBody({ 1: "Merge the log" }) };
+    return { body: view === "work.task" ? taskBody(readTask()) : agentBody() };
+  };
+
+/** With a question of its own in Needs you, which stands over its task. */
+export const Asks = () => <Shown serve={asking(QUESTION)} />;
+
+/** The same on a phone. */
+export const AsksOnAPhone = () => <Shown size="compact" serve={asking(QUESTION)} />;
+
+/** With all it has open there, one under the other. */
+export const AsksMore = () => (
+  <Shown
+    serve={asking(
+      PERMISSION,
+      QUESTION,
+      needRow(wireId("attn", 4), {
+        actions: ["reply", "dismiss"],
+        kind: "question",
+        label: "Question",
+        openedAt: ago(540),
+        summary: "What is the release called?",
+      }),
+    )}
   />
 );
 
