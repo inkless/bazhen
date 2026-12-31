@@ -37,8 +37,9 @@ Never rename, remove or tighten anything that has shipped: every client on `/v1`
    diff of `packages/protocol/fixtures/api/`; a changed `parsed` changes what a wire reads as. A
    change the schema can't show, such as a new rule in an `EdgeCheck` or what the daemon does with
    a message, bumps `REVISION` in `crates/bazhen-protocol/src/semantics.rs` with its `REASON`.
-4. **The handler,** in the module of its noun under `crates/bazhen-daemon/src/`, or under
-   `crates/bazhen-agents/src/` for agents, their hooks and mail, and what waits for the human
+4. **The handler,** in the module of its noun under `crates/bazhen-daemon/src/`, under
+   `crates/bazhen-agents/src/` for agents, their hooks and mail, and what waits for the human, or
+   under `crates/bazhen-away/src/` for the messages between the agents of two computers
    (`shell_routes.rs`, `agent_routes.rs`, `task_verbs.rs`, `paired.rs` and the like). It takes
    `State(shared): State<Shared>`, its `Path` and the body as `Bytes`, reads the body as the
    request (`parsed`, then `checked`, in `crates/bazhen-daemon/src/shell_routes.rs`), and hands it

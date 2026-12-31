@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use bazhen_client::paths::{DRAIN, LOCK_WAIT, Paths, lock_of};
 use bazhen_host_guard::Kept;
 use bazhen_protocol::daemon::SocketConnections;
+use bazhen_protocol::views::COMPUTERS;
 use bazhen_store::{AppendError, OpenError, Store};
 
 use crate::in_force::{InForce, Live};
@@ -1219,9 +1220,11 @@ async fn let_go(
             Arc::clone(commands),
             shared.stop.token().clone(),
         ));
+        let (views, presence) = (Arc::clone(&shared.views), Arc::clone(&shared.presence));
         tracker.spawn(crate::away::follow(
-            shared.clone(),
+            shared.for_away.clone(),
             Arc::new(env),
+            Arc::new(move |now| views.is_open(COMPUTERS) && presence.seen(now)),
             shared.stop.token().clone(),
         ));
     }

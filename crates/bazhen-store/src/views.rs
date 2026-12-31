@@ -23,8 +23,10 @@ pub enum ViewerClass {
 
 /// `text` cut to at most `max` bytes as JSON writes it, at a grapheme's edge, each control
 /// character a space: a quote or a backslash counts the two bytes it is written as, and no
-/// character is left to be written as a six-byte escape.
-pub(crate) fn cut(text: &str, max: usize) -> String {
+/// character is left to be written as a six-byte escape. For text one row of a view shows, which may
+/// be anything a person or an agent wrote.
+#[must_use]
+pub fn cut(text: &str, max: usize) -> String {
     let mut cut = String::new();
     let mut written = 0;
     for grapheme in text.graphemes(true) {

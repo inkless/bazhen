@@ -91,8 +91,9 @@ reaches, so it needs an entry of its own: the daemon's crates go there, and the 
 **A crate split from the daemon stays apart.** `CRATE_DEPS` in `standards/crates.toml` names each
 workspace crate it takes, and each of `HEAVY_CRATES`, with the line it never crosses. `make check`
 holds the manifest to exactly that, so code that needs more goes in a crate above it. An entry may
-also name, in `taken_by`, the only crates that take it, their tests aside: `bazhen-agents` and
-`bazhen-plugins` are the daemon's alone; `bazhen-access`, `bazhen-channel`, `bazhen-folders` and
+also name, in `taken_by`, the only crates that take it, their tests aside: `bazhen-away` and
+`bazhen-plugins` are the daemon's alone; `bazhen-agents` the daemon's and `bazhen-away`'s;
+`bazhen-access` theirs and `bazhen-agents`'; `bazhen-channel`, `bazhen-folders` and
 `bazhen-terminals` the daemon's and `bazhen-agents`'; and `bazhen-config`, which holds the person's
 environment, theirs and the daemon's program's alone.
 
@@ -178,7 +179,9 @@ The crates this gives, by what builds them:
   own copies that run. It knows no route, no caller, no terminal and no agent. `bazhen-agents`, the
   agents and what serves them: how one is launched, watched, started again and closed, its hooks,
   mail and channel, the worktree it works in, and what waits for the human. It is told who called a
-  route, and never decides who may.
+  route, and never decides who may. `bazhen-away`, the messages between the agents of two computers:
+  the lines to other computers, dialled over ssh or taken, and what is said on them. It dials only
+  what the human connected, and lets one that dials in, past the socket's own guard, in by its name.
   `bazhen-core`, what Bazhen decides about agents, mail, tasks and presets,
   without I/O. `bazhen-store`, the home's SQLite database and the thread that writes it. `bazhen-harness`, the harness adapters,
   one crate until their dependencies differ. `bazhen-runtime-holder`, the daemon's side of its

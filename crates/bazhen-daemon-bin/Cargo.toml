@@ -29,6 +29,7 @@ serde_json = { workspace = true }
 [dev-dependencies]
 bazhen-access = { workspace = true, features = ["testing"] }
 bazhen-agents = { workspace = true, features = ["testing"] }
+bazhen-away = { workspace = true, features = ["testing"] }
 bazhen-channel = { workspace = true, features = ["testing"] }
 bazhen-config = { workspace = true, features = ["testing"] }
 bazhen-daemon = { workspace = true, features = ["testing"] }

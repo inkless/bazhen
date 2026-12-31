@@ -5,69 +5,40 @@ use std::io::Write as _;
 
 use axum::body::Bytes;
 use axum::extract::State;
-use bazhen_protocol::away::{AwayFrom, AwayMessage, AwayStands, AwayTook, MailGreeting, MailLine};
+use bazhen_protocol::away::{AwayFrom, AwayMessage, AwayStands, AwayTook, MailLine};
 use bazhen_protocol::ids::{AgentId, MessageId};
 use bazhen_protocol::mail::MessageSender;
-use bazhen_protocol::mail_events::{AwayState, MailOffered, MailRequeued, MailSeen, RequeueReason};
-use bazhen_protocol::names::{AgentName, ComputerName};
+use bazhen_protocol::mail_events::{AwayState, MailRequeued, RequeueReason};
+use bazhen_protocol::names::AgentName;
 use bazhen_protocol::remote::RemoteRefusal;
 use bazhen_store::MailChange;
-use futures_util::{Sink, Stream};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
-use super::line::{Ended, Side, UNSENT_MAX, serve};
+use super::line::{Ended, Side, serve};
 use super::*;
-use crate::routes::PathId;
-use crate::routes::Reason;
-use crate::testing::{Said, pull};
+use crate::testing::{ByHand, Do, Pipe, Said, dialling, read, try_eventually};
+use bazhen_agents::stop::Reason;
 
 mod asked;
 mod dials;
+mod names;
 
-type Fixture = crate::testing::Daemon;
+use names::*;
 
-/// How long a test waits for what it waits on before it fails.
-const DEADLINE: Duration = Duration::from_secs(8);
+/// Waits until `holds`, for at most `most`.
+async fn eventually_within(most: Duration, holds: impl Fn() -> bool) {
+    try_eventually(most, holds).await.unwrap();
+}
 
 /// How long the messages of a long run may take to be there once all are written.
 const ALL_WITHIN: Duration = Duration::from_secs(60);
-/// How often it looks.
-const LOOKS_EVERY: Duration = Duration::from_millis(2);
-
-/// The daemon that dials, `pc`, whose human connected `mac`; and the one it dials.
-struct Pair {
-    pc: Fixture,
-    mac: Fixture,
-    runtime: crate::testing::Runtime,
-}
-
-fn name(text: &str) -> ComputerName {
-    ComputerName::parse(text).unwrap()
-}
-
 fn agent_name(text: &str) -> AgentName {
     AgentName::parse(text).unwrap()
 }
 
-/// A daemon of a computer whose host is `host`, with two agents, `<host>-to` and `<host>-peer`.
-fn daemon(host: &str) -> Fixture {
-    let mut f = Fixture::try_in_memory(pull()).unwrap();
-    f.shared.host = Arc::from(format!("{host}.local"));
-    for (agent, called) in [(&f.to, "to"), (&f.peer, "peer")] {
-        rename(&f, agent, &format!("{host}-{called}"));
-    }
-    f
-}
-
 fn sql(f: &Fixture, statement: &str) {
     db(f).execute_batch(statement).unwrap();
-}
-
-fn db(f: &Fixture) -> rusqlite::Connection {
-    let db = rusqlite::Connection::open(f.config().with_file_name("bazhen.db")).unwrap();
-    db.busy_timeout(DEADLINE).unwrap();
-    db
 }
 
 fn rename(f: &Fixture, agent: &AgentId, to: &str) {
@@ -75,33 +46,6 @@ fn rename(f: &Fixture, agent: &AgentId, to: &str) {
         f,
         &format!("UPDATE agent_sessions SET name = '{to}' WHERE id = '{agent}'"),
     );
-}
-
-/// The two, which have greeted each other once, so either can write to the other.
-fn pair() -> Pair {
-    let pair = strangers();
-    pair.until(
-        &Pipe::whole(),
-        eventually(|| greeted(&pair.pc) && greeted(&pair.mac)),
-    );
-    pair
-}
-
-/// Whether a line stands to `f` whose other end has said who is open there.
-fn greeted(f: &Fixture) -> bool {
-    let standing = f.shared.lines.standing();
-    standing.lines.values().any(|up| up.agents.is_some())
-}
-
-/// The two, with no line between them yet.
-fn strangers() -> Pair {
-    let pair = Pair {
-        pc: daemon("pc"),
-        mac: daemon("mac"),
-        runtime: crate::testing::runtime(),
-    };
-    connect(&pair.pc, "mac", &host_of(&pair.mac));
-    pair
 }
 
 /// As its human named it before.
@@ -114,11 +58,6 @@ fn restart(f: &mut Fixture) {
     let host = Arc::clone(&f.shared.host);
     f.try_restart().unwrap();
     f.shared.host = host;
-}
-
-/// Has the human of `f` connect the computer `id` as `called`.
-fn connect(f: &Fixture, called: &str, id: &HostId) {
-    connect_by(f, called, id, "my-host");
 }
 
 fn connect_by(f: &Fixture, called: &str, id: &HostId, ssh: &str) {
@@ -136,127 +75,7 @@ fn connect_by(f: &Fixture, called: &str, id: &HostId, ssh: &str) {
     assert_eq!(connected, bazhen_store::Connected::Yes);
 }
 
-/// The end that dials the computer `id`.
-fn dialling(id: &HostId) -> Side {
-    Side {
-        link: Some(id.clone()),
-        here_every: Some(Duration::from_secs(15)),
-        silent_for: Some(SILENT_FOR),
-        unsent_max: UNSENT_MAX,
-    }
-}
-
-/// What the pipe does with a line.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Do {
-    Pass,
-    /// The pipe ends, and this line with it.
-    CutBefore,
-    /// The line arrives, and nothing after it.
-    CutAfter,
-}
-
-/// Decides of each line, with whether the dialler said it.
-type Rule = Box<dyn FnMut(bool, &MailLine) -> Do + Send>;
-
-/// The pipe between two daemons: it holds one line each way, so an end that writes and doesn't read
-/// stops the other. Every line that arrived is kept.
-#[derive(Clone)]
-struct Pipe {
-    rule: Arc<StdMutex<Rule>>,
-    cut: CancellationToken,
-    passed: Arc<StdMutex<Vec<(bool, MailLine)>>>,
-}
-
-impl Pipe {
-    fn new(rule: impl FnMut(bool, &MailLine) -> Do + Send + 'static) -> Self {
-        Self {
-            rule: Arc::new(StdMutex::new(Box::new(rule))),
-            cut: CancellationToken::new(),
-            passed: Arc::default(),
-        }
-    }
-
-    fn whole() -> Self {
-        Self::new(|_, _| Do::Pass)
-    }
-
-    fn sink(&self, dialler: bool, to: mpsc::Sender<String>) -> impl Sink<String, Error = ()> {
-        futures_util::sink::unfold(
-            (self.clone(), to),
-            move |(pipe, to), line: String| async move {
-                let read = MailLine::read(line.as_bytes()).unwrap();
-                // Decided once there is room for the line, so one the rule saw pass has arrived.
-                let room = to.reserve().await.map_err(drop)?;
-                let does = (pipe.rule.lock().unwrap())(dialler, &read);
-                if does == Do::CutBefore {
-                    pipe.cut.cancel();
-                }
-                if pipe.cut.is_cancelled() {
-                    return Err(());
-                }
-                room.send(line);
-                pipe.passed.lock().unwrap().push((dialler, read));
-                if does == Do::CutAfter {
-                    pipe.cut.cancel();
-                }
-                Ok((pipe, to))
-            },
-        )
-    }
-
-    fn lines(
-        &self,
-        from: mpsc::Receiver<String>,
-    ) -> impl Stream<Item = Result<String, Infallible>> {
-        futures_util::stream::unfold((self.clone(), from), |(pipe, mut from)| async move {
-            let line = tokio::select! {
-                // What arrived before the cut is still read.
-                biased;
-                line = from.recv() => line,
-                () = pipe.cut.cancelled() => None,
-            }?;
-            Some((Ok(line), (pipe, from)))
-        })
-    }
-
-    fn passed(&self) -> Vec<(bool, MailLine)> {
-        self.passed.lock().unwrap().clone()
-    }
-}
-
 impl Pair {
-    /// Both ends of a line over `pipe`, until each has ended: how the dialler's did, and the other.
-    async fn over(&self, pipe: &Pipe) -> (Ended, Ended) {
-        let (to_mac, at_mac) = mpsc::channel(1);
-        let (to_pc, at_pc) = mpsc::channel(1);
-        let (dials, dialled) = (dialling(&host_of(&self.mac)), Side::dialled());
-        tokio::join!(
-            serve(
-                &self.pc.shared,
-                &dials,
-                pipe.sink(true, to_mac),
-                pipe.lines(at_pc)
-            ),
-            serve(
-                &self.mac.shared,
-                &dialled,
-                pipe.sink(false, to_pc),
-                pipe.lines(at_mac)
-            ),
-        )
-    }
-
-    /// Runs a line over `pipe` until `done`, then drops both ends as a daemon that ends does.
-    fn until(&self, pipe: &Pipe, done: impl Future<Output = ()>) {
-        self.runtime.block_on(async {
-            tokio::select! {
-                ended = self.over(pipe) => panic!("the line ended: {ended:?}"),
-                () = done => {}
-            }
-        });
-    }
-
     /// Runs a line over `pipe` until the pipe is cut and both ends know.
     fn until_cut(&self, pipe: &Pipe) {
         let ended = self.runtime.block_on(async {
@@ -266,127 +85,6 @@ impl Pair {
         });
         assert!(matches!(ended, (Ended::Gone, Ended::Gone)), "{ended:?}");
     }
-
-    /// Runs a line until the one message from `pc` stands at `state` there.
-    fn until_state(&self, id: &MessageId, state: AwayState) {
-        self.until(
-            &Pipe::whole(),
-            eventually(|| sent_state(&self.pc, id) == state),
-        );
-    }
-
-    fn sent(&self, to: &str, text: &str) -> MessageId {
-        kept(
-            self.runtime
-                .block_on(send_on(&self.pc, text, to, "mac", text)),
-        )
-    }
-}
-
-/// Waits until `holds`.
-async fn eventually(holds: impl Fn() -> bool) {
-    eventually_within(DEADLINE, holds).await;
-}
-
-async fn eventually_within(most: Duration, holds: impl Fn() -> bool) {
-    let by = std::time::Instant::now() + most;
-    while !holds() {
-        assert!(std::time::Instant::now() < by, "it never came to hold");
-        tokio::time::sleep(LOOKS_EVERY).await;
-    }
-}
-
-/// `body` from the fixture's `peer` to `to` on the computer `on`, under `key`, as its route answers.
-async fn send_on(f: &Fixture, key: &str, to: &str, on: &str, body: &str) -> (u16, Value) {
-    send_as(f, Some(f.peer.clone()), key, to, on, body).await
-}
-
-async fn send_as(
-    f: &Fixture,
-    caller: Option<AgentId>,
-    key: &str,
-    to: &str,
-    on: &str,
-    body: &str,
-) -> (u16, Value) {
-    let request = json!({ "idempotencyKey": key, "body": body, "on": on });
-    let response = crate::mail_routes::send(
-        State(f.shared.clone()),
-        PathId(to.to_owned()),
-        Extension(crate::testing::caller(caller)),
-        Bytes::from(request.to_string()),
-    )
-    .await;
-    let status = response.status().as_u16();
-    let body = axum::body::to_bytes(response.into_body(), 1 << 20)
-        .await
-        .unwrap();
-    (status, serde_json::from_slice(&body).unwrap())
-}
-
-fn kept((status, answer): (u16, Value)) -> MessageId {
-    assert_eq!(status, 200, "{answer}");
-    MessageId::parse(answer["messageId"].as_str().unwrap()).unwrap()
-}
-
-fn sent_state(f: &Fixture, id: &MessageId) -> AwayState {
-    let reader = f.shared.store.reader().unwrap();
-    reader.reads().away_sent(id).unwrap().unwrap().state
-}
-
-/// The words of each message `agent` was sent, in the order they came.
-fn words(f: &Fixture, agent: &AgentId) -> Vec<String> {
-    db(f)
-        .prepare(
-            "SELECT coalesce(words, body) FROM mailbox WHERE agent_session_id = ?
-             ORDER BY created_event_id",
-        )
-        .unwrap()
-        .query_map([agent.as_str()], |row| row.get(0))
-        .unwrap()
-        .collect::<rusqlite::Result<_>>()
-        .unwrap()
-}
-
-/// The one message `agent` has: its id here, who sent it, and what the agent reads.
-fn only(f: &Fixture, agent: &AgentId) -> (MessageId, MessageSender, String) {
-    let reader = f.shared.store.reader().unwrap();
-    let [message] = reader
-        .reads()
-        .agent_messages(agent.as_str(), 9)
-        .unwrap()
-        .try_into()
-        .unwrap();
-    let mail = reader
-        .reads()
-        .message(message.id.as_str())
-        .unwrap()
-        .unwrap();
-    (message.id, message.sender, mail.body)
-}
-
-/// Moves the mail `id` as its agent's hooks do.
-async fn steps(f: &Fixture, id: &MessageId, changes: Vec<MailChange>) {
-    let id = id.clone();
-    let moved = f.shared.store.run(move |store| {
-        store.write(|w| {
-            changes
-                .into_iter()
-                .try_for_each(|change| w.mail_step(&id, change).map(drop))
-        })
-    });
-    moved.await.unwrap().unwrap();
-}
-
-/// Its agent read it in a turn that isn't over.
-fn read() -> Vec<MailChange> {
-    vec![
-        MailChange::Offered(MailOffered { prompt_id: None }),
-        MailChange::Emitted,
-        MailChange::Seen(MailSeen {
-            prompt_id: "p".to_owned(),
-        }),
-    ]
 }
 
 /// The turn that read it was cut short, so it goes back to its queue.
@@ -665,66 +363,6 @@ fn a_message_to_an_agent_at_work_on_a_third_computer_is_refused_and_the_next_one
     assert_eq!(words(&p.mac, &to), [""; 0]);
 }
 
-/// The other end of a line to one daemon, its lines said and heard by hand.
-struct ByHand {
-    says: mpsc::UnboundedSender<String>,
-    hears: mpsc::UnboundedReceiver<String>,
-}
-
-impl ByHand {
-    fn say(&self, what: impl FnOnce(&mut MailLine)) {
-        let mut line = MailLine::new();
-        what(&mut line);
-        self.says
-            .send(serde_json::to_string(&line).unwrap())
-            .unwrap();
-    }
-
-    fn greet(&self, id: &HostId, called: Option<&str>) {
-        self.say(|line| {
-            line.greeting = Some(MailGreeting {
-                daemon_id: id.clone(),
-                name: called.map(str::to_owned),
-                host: "far.local".to_owned(),
-                version: "9".to_owned(),
-            });
-        });
-    }
-
-    async fn hear(&mut self) -> MailLine {
-        MailLine::read(self.hears.recv().await.unwrap().as_bytes()).unwrap()
-    }
-
-    /// The next line that says what `picks` picks.
-    async fn next<T>(&mut self, picks: impl Fn(MailLine) -> Option<T>) -> T {
-        loop {
-            if let Some(picked) = picks(self.hear().await) {
-                return picked;
-            }
-        }
-    }
-}
-
-/// `side` of a line at `f`, and the other end of it.
-fn by_hand(f: &Fixture, side: Side) -> (impl Future<Output = Ended> + '_, ByHand) {
-    let (to_us, hears) = mpsc::unbounded_channel();
-    let (says, from_us) = mpsc::unbounded_channel::<String>();
-    let sink = futures_util::sink::unfold(
-        to_us,
-        |to: mpsc::UnboundedSender<String>, line| async move { to.send(line).map(|()| to) },
-    );
-    let lines = futures_util::stream::unfold(from_us, |mut from| async move {
-        let line = from.recv().await?;
-        Some((Ok::<_, Infallible>(line), from))
-    });
-    let serving = async move { serve(&f.shared, &side, sink, lines).await };
-    (serving, ByHand { says, hears })
-}
-
-fn host(n: u8) -> HostId {
-    HostId::parse(&format!("host_019000000000700080000000000000{n:02}")).unwrap()
-}
-
 fn message_id(n: usize) -> MessageId {
     MessageId::parse(&format!("msg_01900000000070008000{n:012}")).unwrap()
 }
@@ -742,16 +380,7 @@ fn message(id: &str, to: &AgentId, text: &str) -> AwayMessage {
     }
 }
 
-/// Runs a line at `f` whose other end does `script`, which drops its end last: how `f`'s ended.
-fn scripted<F: Future<Output = ()>>(
-    f: &Fixture,
-    side: Side,
-    script: impl FnOnce(ByHand) -> F,
-) -> Ended {
-    scripted_on(&crate::testing::runtime(), f, side, script)
-}
-
-/// The same, on `runtime`: the daemon's own has its clock paused, so hours pass at once.
+/// As `scripted`, on `runtime`: the daemon's own has its clock paused, so hours pass at once.
 fn scripted_on<F: Future<Output = ()>>(
     runtime: &crate::testing::Runtime,
     f: &Fixture,
@@ -914,43 +543,6 @@ fn refuses_a_line_to_itself_of_another_version_or_that_doesnt_greet_and_says_why
         .computers()
         .unwrap();
     assert_eq!(known.known, []);
-}
-
-fn bob() -> AwayAgent {
-    AwayAgent {
-        id: AgentId::parse("agent_01900000000070008000000000000011").unwrap(),
-        name: Some(agent_name("bob")),
-    }
-}
-
-fn host_of(f: &Fixture) -> HostId {
-    f.shared.store.reader().unwrap().reads().host_id().unwrap()
-}
-
-/// The computer the message `id` sent from `f` is kept for.
-fn goes_to(f: &Fixture, id: &MessageId) -> HostId {
-    let reader = f.shared.store.reader().unwrap();
-    reader.reads().away_sent(id).unwrap().unwrap().computer
-}
-
-/// How a line to `f` from the computer `id`, which says it is called `called`, begins: with the
-/// agents there, or the code it is refused with.
-fn begins(f: &Fixture, side: Side, id: &HostId, called: &str) -> Result<(), String> {
-    let mut begun = Ok(());
-    scripted(f, side, |mut far| {
-        let begun = &mut begun;
-        async move {
-            far.greet(id, Some(called));
-            *begun = far
-                .next(|line| match (line.agents, line.refused) {
-                    (_, Some(why)) => Some(Err(why.code)),
-                    (Some(_), None) => Some(Ok(())),
-                    (None, None) => None,
-                })
-                .await;
-        }
-    });
-    begun
 }
 
 #[test]

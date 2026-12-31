@@ -37,7 +37,7 @@ pub(crate) enum How {
 
 /// What asks for a try at once.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Ask {
+pub enum Ask {
     /// This computer woke.
     Woke,
     /// An agent wrote to one of that computer's.

@@ -4,10 +4,10 @@
 mod agent_cli;
 mod agent_routes;
 mod approver_routes;
-mod away;
 mod callers;
 mod change_routes;
 mod computer;
+mod computer_settings;
 mod descriptors;
 mod detach;
 mod doctor;
@@ -22,7 +22,6 @@ mod installed;
 pub mod layer;
 mod lock;
 mod log;
-mod mail_routes;
 mod needs;
 mod notifier;
 mod notify;
@@ -60,6 +59,7 @@ pub(crate) use bazhen_agents::{
     agents, agents_shared, approver, attention, channels, hooks, idle, mail, no_hook, promised,
     readiness, reminders, stop, titles, watching, worktrees,
 };
+pub(crate) use bazhen_away as away;
 pub use bazhen_client::layout::version;
 pub(crate) use bazhen_config::{
     commands, config, env, in_force, keep, keys, launchers, port, private_dir, search, starting,

@@ -246,6 +246,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "bazhen-away"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "bazhen-access",
+ "bazhen-agents",
+ "bazhen-answers",
+ "bazhen-away",
+ "bazhen-channel",
+ "bazhen-config",
+ "bazhen-core",
+ "bazhen-host-guard",
+ "bazhen-protocol",
+ "bazhen-store",
+ "bazhen-terminals",
+ "futures-util",
+ "jiff",
+ "rusqlite",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "bazhen-capped"
 version = "0.1.0"
 dependencies = [
@@ -343,6 +370,7 @@ dependencies = [
  "bazhen-access",
  "bazhen-agents",
  "bazhen-answers",
+ "bazhen-away",
  "bazhen-channel",
  "bazhen-client",
  "bazhen-config",
@@ -393,6 +421,7 @@ version = "0.1.0-dev"
 dependencies = [
  "bazhen-access",
  "bazhen-agents",
+ "bazhen-away",
  "bazhen-channel",
  "bazhen-client",
  "bazhen-config",
@@ -911,6 +940,7 @@ dependencies = [
  "axum",
  "bazhen-access",
  "bazhen-agents",
+ "bazhen-away",
  "bazhen-channel",
  "bazhen-client",
  "bazhen-config",

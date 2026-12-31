@@ -103,7 +103,7 @@ CRATE_LINES_DEFAULT = 40_000
 test = "nextest and clippy's --all-targets build the test configuration"
 feature = """\
   bazhen-holder's sandbox-tripwire, the schema of the protocol crates and of bazhen-work's views, \
-  and the testing of bazhen-access, bazhen-agents, bazhen-channel, bazhen-config, \
+  and the testing of bazhen-access, bazhen-agents, bazhen-away, bazhen-channel, bazhen-config, \
   bazhen-daemon, bazhen-plugins, bazhen-store and bazhen-terminals (the \
   parts their tests, and those of the crates above, build them from, src/testing.rs), are each on in every test \
   build, by the crate's dev-dependency on itself (those the daemon's tests need by bazhen-work's \
@@ -206,6 +206,10 @@ bazhen-answers = """\
 bazhen-agents = """\
   the agents and what serves them: they run under tokio, are kept in the store, and answer the \
   daemon's routes for them in axum's types, which only the daemon's crates do"""
+bazhen-away = """\
+  the messages between the agents of two computers: a line to each runs under tokio, over a \
+  WebSocket the daemon serves or an ssh it starts, and what waits is kept in the store, which only \
+  the daemon's crates do"""
 bazhen-capped = """\
   builds no runtime: it takes bazhen-host-guard without the holders feature, which alone brings \
   tokio, but Cargo.lock, which this reads, lists an optional dependency all the same"""
@@ -483,6 +487,7 @@ OpencodeStarter.why = "a readiness sign, recorded as the adapter gives it"
 [CORE_CRATES]
 bazhen-daemon = "the daemon: its API, what it shows, callers and pairing"
 bazhen-agents = "the agents and what serves them: their launches, hooks, mail, channels and worktrees, and what waits for the human"
+bazhen-away = "the messages between the agents of two computers: the lines to other computers, dialled or taken, and what is said on them"
 bazhen-store = "the daemon's database: its tables, migrations and event log"
 bazhen-protocol = "the daemon's wire: every type its API and events carry"
 bazhen-core = "the daemon's rules over sessions, with no I/O"
@@ -589,7 +594,7 @@ bazhen-access.deps = [
   "tokio",
   "tower",
 ]
-bazhen-access.taken_by = ["bazhen-agents", "bazhen-daemon"]
+bazhen-access.taken_by = ["bazhen-agents", "bazhen-away", "bazhen-daemon"]
 bazhen-access.never = "a route, a terminal or an agent's life: it says who connects and whether they may, not what they ask for"
 bazhen-agents.deps = [
   "axum",
@@ -612,10 +617,30 @@ bazhen-agents.deps = [
   "rusqlite",
   "tokio",
 ]
-bazhen-agents.taken_by = ["bazhen-daemon"]
+bazhen-agents.taken_by = ["bazhen-away", "bazhen-daemon"]
 bazhen-agents.never = "who may call a route, or a device: it is told who called and makes no caller itself, and serves the agents, their hooks and mail, not who may ask for them"
+bazhen-away.deps = [
+  "axum",
+  "bazhen-access",
+  "bazhen-agents",
+  "bazhen-answers",
+  "bazhen-core",
+  "bazhen-host-guard",
+  "bazhen-protocol",
+  "bazhen-store",
+  "rusqlite",
+  "tokio",
+]
+bazhen-away.taken_by = ["bazhen-daemon"]
+bazhen-away.never = "which computer it may dial, who may turn that on, who may dial in, or who called: it dials what the human connected, takes the lines the daemon let through and goes by the caller it is told, makes no caller itself, and pairs no device"
 bazhen-answers.deps = ["axum", "bazhen-protocol"]
-bazhen-answers.taken_by = ["bazhen-access", "bazhen-agents", "bazhen-daemon", "bazhen-plugins"]
+bazhen-answers.taken_by = [
+  "bazhen-access",
+  "bazhen-agents",
+  "bazhen-away",
+  "bazhen-daemon",
+  "bazhen-plugins",
+]
 bazhen-answers.never = "a caller, a route or a database: it says how a request is refused, not who asks or why"
 bazhen-channel.deps = ["bazhen-config", "bazhen-harness", "bazhen-json", "bazhen-protocol", "tokio"]
 bazhen-channel.taken_by = ["bazhen-agents", "bazhen-daemon"]
@@ -667,7 +692,7 @@ bazhen-secret.never = "a fifth function: random bytes, a token of them, its hash
 # small changes, and falls with each part that leaves. The project's lead decides on a new entry and on
 # a higher number (docs/standards/rust.md § Crates).
 [CRATE_LINES_MAX.bazhen-daemon]
-max = 54_000
+max = 49_500
 why = """\
   it was one crate for all the daemon does, and its subjects leave it one by one; one rustc takes \
   what is left at once, up to the memory cap of the test build"""

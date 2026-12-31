@@ -5,8 +5,8 @@
 //! its pipes, which ends the command there and `ssh` with it: nothing here sends it a signal. A
 //! daemon that dies closes them too.
 
-use std::collections::VecDeque;
-use std::ffi::OsStr;
+use std::collections::{BTreeMap, VecDeque};
+use std::ffi::{OsStr, OsString};
 use std::process::Stdio;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -23,7 +23,9 @@ use tokio::time::{Instant, timeout};
 
 use super::line::Ended;
 use super::tries::How;
-use crate::env::Env;
+
+/// The environment a program starts in.
+pub type Env = BTreeMap<OsString, OsString>;
 
 /// Runs the command there. A login shell is asked where `bazhen` isn't on the short path a command
 /// over ssh gets. Written so that sh, bash, zsh and fish all read it.

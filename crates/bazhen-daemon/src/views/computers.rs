@@ -11,7 +11,7 @@ use bazhen_protocol::views::{
 };
 use bazhen_store::{ComputerLink, Computers, OtherComputer, Reads, ViewerClass};
 
-use super::{BuildError, Inputs, body_of, row_text};
+use super::{BuildError, Inputs, body_of};
 use crate::away::{Connected, Lines};
 
 pub(super) fn build(
@@ -67,7 +67,7 @@ fn view(known: &Known<'_>, viewer: ViewerClass) -> ComputersView {
 
 /// `text`, which another computer, this one's host or ssh wrote, as the page shows it.
 fn shown(text: &str) -> String {
-    row_text(text, COMPUTER_TEXT_MAX_BYTES)
+    bazhen_store::row_text(text, COMPUTER_TEXT_MAX_BYTES)
 }
 
 impl Known<'_> {

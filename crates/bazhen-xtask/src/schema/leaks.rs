@@ -35,6 +35,7 @@ pub(crate) const TESTING: Guard = Guard {
     declarers: &[
         "bazhen-access",
         "bazhen-agents",
+        "bazhen-away",
         "bazhen-channel",
         "bazhen-config",
         "bazhen-daemon",
@@ -349,6 +350,7 @@ mod tests {
         for name in [
             "bazhen-access",
             "bazhen-agents",
+            "bazhen-away",
             "bazhen-channel",
             "bazhen-install",
             "bazhen-plugins",

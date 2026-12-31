@@ -18,8 +18,7 @@ use bazhen_protocol::ids::HostId;
 use bazhen_protocol::names::ComputerName;
 use bazhen_store::{ComputerLink, Connected};
 
-use super::tries::Ask;
-use super::{Over, told};
+use crate::away::{Ask, Over, giving_up};
 use crate::paired::{NotPaired, PairedDevice};
 use crate::routes::{PathId, Shared, fail};
 
@@ -191,7 +190,7 @@ pub(crate) async fn disconnect(
         device?;
         let id = of(&id)?;
         let (gone, lines) = (id.clone(), shared.lines.clone());
-        let done = told::giving_up(&shared, move |w| {
+        let done = giving_up(&shared, move |w| {
             let mut turned_on = w.reads().computer_links()?.into_iter();
             if !turned_on.any(|link| link.id == gone) && lines.connected().has(&gone) {
                 return Ok((Err(NotDone::Stands), Vec::new()));
@@ -222,3 +221,6 @@ pub(crate) async fn retry(
     };
     answer(asked())
 }
+
+#[cfg(test)]
+mod tests;

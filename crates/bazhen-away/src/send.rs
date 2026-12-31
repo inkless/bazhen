@@ -10,9 +10,9 @@ use bazhen_protocol::names::{AgentName, AgentRef, ComputerName};
 use bazhen_store::{Named, NewAway, OnceError, Writer as StoreWriter};
 use serde::Serialize;
 
+use super::AwayShared;
 use super::Lines;
-use crate::mail::{CLOSED_CALLER, Sending};
-use crate::routes::Shared;
+use bazhen_agents::mail::{CLOSED_CALLER, Sending};
 
 /// The most agents a refusal names.
 const NAMED_MAX: usize = 20;
@@ -35,7 +35,7 @@ struct KeptAwaySend<'a> {
 /// [`Sending`]: a caller that is no agent, as nothing on a line can say the human wrote; a computer
 /// that isn't there; or an agent that isn't, where a line stands to ask. Nothing is kept then.
 pub(crate) async fn send(
-    shared: &Shared,
+    shared: &AwayShared,
     caller: Option<AgentId>,
     reference: String,
     on: ComputerName,

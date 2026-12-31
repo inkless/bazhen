@@ -20,6 +20,7 @@ axum = { workspace = true }
 bazhen-access = { workspace = true }
 bazhen-agents = { workspace = true }
 bazhen-answers = { workspace = true }
+bazhen-away = { workspace = true }
 bazhen-channel = { workspace = true }
 bazhen-client = { workspace = true }
 bazhen-config = { workspace = true }
@@ -65,6 +66,7 @@ bazhen-malloc = { workspace = true }
 [dev-dependencies]
 bazhen-access = { workspace = true, features = ["testing"] }
 bazhen-agents = { workspace = true, features = ["testing"] }
+bazhen-away = { workspace = true, features = ["testing"] }
 bazhen-channel = { workspace = true, features = ["testing"] }
 bazhen-config = { workspace = true, features = ["testing"] }
 bazhen-daemon = { workspace = true, features = ["testing"] }

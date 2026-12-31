@@ -31,11 +31,11 @@ use futures_util::{Sink, SinkExt, Stream, StreamExt};
 use tokio::sync::mpsc;
 use tokio::time::{Instant, MissedTickBehavior};
 
+use super::AwayShared;
 use super::{Over, Place, SILENT_FOR, told};
-use crate::agents::Agents;
-use crate::mail::{Queued, Sending, queue_written};
-use crate::promised::{MailWording, PeerMail, PeerPlace};
-use crate::routes::Shared;
+use bazhen_agents::agents::Agents;
+use bazhen_agents::mail::{Queued, Sending, queue_written};
+use bazhen_agents::promised::{MailWording, PeerMail, PeerPlace};
 
 /// The most messages said and not yet answered. More would only wait on the way, where a cut
 /// has them all said again.
@@ -53,7 +53,7 @@ const GREETS_WITHIN: Duration = SILENT_FOR;
 
 /// Which end of a line this is.
 #[derive(Debug)]
-pub(crate) struct Side {
+pub struct Side {
     /// The computer it dialled, which must be the one that answers; none at the end that was dialled.
     pub(crate) link: Option<HostId>,
     /// How often it says it is there, so the other end can tell. The end that was dialled answers
@@ -76,7 +76,7 @@ impl Side {
         }
     }
 
-    pub(crate) fn dialled() -> Self {
+    pub fn dialled() -> Self {
         Self {
             link: None,
             here_every: None,
@@ -88,7 +88,7 @@ impl Side {
 
 /// How a line ended.
 #[derive(Debug)]
-pub(crate) enum Ended {
+pub enum Ended {
     /// The other end went, or can't be heard or written to.
     Gone,
     /// Nothing was said for too long.
@@ -149,7 +149,7 @@ fn failed(err: impl std::fmt::Display) -> Ended {
 
 /// Talks to the other end, which is sent what goes in `sink` and says `lines`, until the line ends.
 pub(crate) async fn serve<E>(
-    shared: &Shared,
+    shared: &AwayShared,
     side: &Side,
     sink: impl Sink<String>,
     lines: impl Stream<Item = Result<String, E>>,
@@ -249,7 +249,7 @@ async fn hear<E>(
 }
 
 async fn talk<E>(
-    shared: &Shared,
+    shared: &AwayShared,
     side: &Side,
     says: &Says,
     mut lines: Pin<&mut impl Stream<Item = Result<String, E>>>,
@@ -331,7 +331,7 @@ async fn silent(most: Option<Duration>, heard: Instant) {
 
 /// A line whose other end has greeted.
 struct Talk<'a> {
-    shared: &'a Shared,
+    shared: &'a AwayShared,
     agents: Arc<Agents>,
     says: &'a Says,
     place: Place,
@@ -372,8 +372,8 @@ fn unnamed(why: Unnamed) -> RemoteRefusal {
 }
 
 /// Keeps for the human that `computer`, which dialled this one, wasn't let in, and `why`.
-fn turn_away(shared: &Shared, computer: &OtherComputer, why: Unnamed) {
-    let shown = |text: &str| crate::views::row_text(text, COMPUTER_TEXT_MAX_BYTES);
+fn turn_away(shared: &AwayShared, computer: &OtherComputer, why: Unnamed) {
+    let shown = |text: &str| bazhen_store::row_text(text, COMPUTER_TEXT_MAX_BYTES);
     shared.lines.turn_away(TurnedAwayRow {
         id: computer.id.clone(),
         name: computer.name.as_deref().map(shown),
@@ -421,7 +421,7 @@ fn record(
 impl<'a> Talk<'a> {
     /// Greets, and settles with the other end's greeting who it is and that this line stands.
     async fn greeted<E>(
-        shared: &'a Shared,
+        shared: &'a AwayShared,
         side: &Side,
         says: &'a Says,
         lines: &mut Pin<&mut impl Stream<Item = Result<String, E>>>,
@@ -626,7 +626,7 @@ impl<'a> Talk<'a> {
         let words = self.shared.mail.clone();
         let wording = tokio::task::spawn_blocking(move || words.now())
             .await
-            .map_err(|err| failed(crate::joined::said(&err)))?;
+            .map_err(|err| failed(bazhen_agents::joined::said(&err)))?;
         let took = {
             let (agents, id) = (Arc::clone(&self.agents), id.clone());
             let computer = self.computer.clone();
@@ -774,13 +774,13 @@ impl<'a> Talk<'a> {
 
 /// What `read` reads on a connection of its own, off this thread.
 async fn reading<T: Send + 'static>(
-    shared: &Shared,
+    shared: &AwayShared,
     read: impl FnOnce(bazhen_store::Reads<'_>) -> rusqlite::Result<T> + Send + 'static,
 ) -> Result<T, Ended> {
     let store = shared.store.clone();
     tokio::task::spawn_blocking(move || read(store.reader()?.reads()))
         .await
-        .map_err(|err| failed(crate::joined::said(&err)))?
+        .map_err(|err| failed(bazhen_agents::joined::said(&err)))?
         .map_err(failed)
 }
 

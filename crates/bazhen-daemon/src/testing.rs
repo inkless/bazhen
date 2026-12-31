@@ -9,6 +9,8 @@ use crate::writer::Thread;
 
 #[cfg(test)]
 pub(crate) mod agents;
+#[cfg(test)]
+pub(crate) mod away;
 mod daemon;
 #[cfg(test)]
 pub(crate) mod mail;

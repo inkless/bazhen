@@ -127,7 +127,7 @@ type Promising<'a> = &'a dyn Fn(&Writer, &Path, &Live) -> Result<Promised, Faile
 
 impl Promised {
     /// What agents are promised where no layer is over them, worded as the work layer words it.
-    fn of_none(dir: &Path, live: &Live) -> Self {
+    pub fn of_none(dir: &Path, live: &Live) -> Self {
         let folders = Folders::new(None, &dir.join("notebook"), Skips::default());
         Self {
             told: super::told(),

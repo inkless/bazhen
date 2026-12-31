@@ -106,7 +106,7 @@ pub use terminals::{AgentTerminal, RuntimeRow, ShellRow, start_unsettled, takes_
 pub use theme::{Drawn, Themed};
 pub use updates::Updates;
 pub use views::agent::AgentSources;
-pub use views::{ViewError, ViewerClass, cut_exact};
+pub use views::{ViewError, ViewerClass, cut as row_text, cut_exact};
 
 /// What `schema_version` holds once migrations are named: past every version a build that
 /// numbered them supports, so such a build refuses the database rather than re-run its first.

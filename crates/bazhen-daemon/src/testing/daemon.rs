@@ -12,6 +12,7 @@ use super::{Failed, StubHarness, TempDir};
 use crate::layer::{ActingCore, Launcher, RouteCore, WorkCore};
 use crate::routes::{PathId, Shared};
 use bazhen_agents::testing::{self as below, Promised};
+use bazhen_away::testing::Computer;
 
 /// The daemon, two agents launched on the fake runtime and running: `to`, and `peer`. It lends all
 /// that the agents' own tests ask of theirs.
@@ -20,18 +21,25 @@ pub struct Daemon {
     /// The whole state the routes are given. It holds the agents' own, so a part put in the place
     /// of another here isn't in what the agents below deliver by.
     pub(crate) shared: Shared,
-    agents: below::Daemon,
+    away: Computer,
 }
 
 impl std::ops::Deref for Daemon {
-    type Target = below::Daemon;
+    type Target = Computer;
 
-    fn deref(&self) -> &below::Daemon {
-        &self.agents
+    fn deref(&self) -> &Computer {
+        &self.away
     }
 }
 
 impl Daemon {
+    /// The daemon over `away`, whose store has no layers.
+    pub(crate) fn of(away: Computer) -> Self {
+        let mut shared = over(&away);
+        shared.told = below::told();
+        Self { shared, away }
+    }
+
     /// The daemon, with room for `terminals` open at once, its store opened with `segments`.
     ///
     /// # Errors
@@ -100,9 +108,10 @@ impl Daemon {
             })
         })?;
         let waits = crate::layer::wait_kinds(&agents.shared.store, layers).map_err(Failed::from)?;
-        let mut shared = over(&agents).with_layer_waits(waits);
-        shared.told = told;
-        Ok(Self { shared, agents })
+        let mut made = Self::of(Computer::on(agents, Arc::from(crate::routes::hostname())));
+        made.shared = made.shared.with_layer_waits(waits);
+        made.shared.told = told;
+        Ok(made)
     }
 
     /// Ends the daemon and starts it again over the same store, with the same agents, as a restart
@@ -112,8 +121,8 @@ impl Daemon {
     ///
     /// As [`Daemon::try_with`].
     pub fn try_restart(&mut self) -> Result<(), Failed> {
-        self.agents.try_restart()?;
-        self.shared = over(&self.agents);
+        self.away.try_restart()?;
+        self.shared = over(&self.away);
         self.shared.told = below::told();
         Ok(())
     }
@@ -252,13 +261,13 @@ impl Daemon {
     ) -> Result<(u16, Value), Failed> {
         let request = json!({ "idempotencyKey": key, "body": body }).to_string();
         let caller = axum::Extension(crate::testing::caller(caller.cloned()));
-        let response = self.runtime.block_on(crate::mail_routes::send(
-            State(self.shared.clone()),
+        let response = self.runtime.block_on(crate::away::send_message(
+            State(self.shared.for_away.clone()),
             PathId(to.to_owned()),
             caller,
             Bytes::from(request),
         ));
-        self.agents.deliver_handed();
+        self.away.deliver_handed();
         let status = response.status().as_u16();
         let bytes = self
             .runtime
@@ -418,11 +427,12 @@ impl Daemon {
     }
 }
 
-/// The routes' state over what `agents` share, the same parts, not copies of them.
-fn over(agents: &below::Daemon) -> Shared {
-    let of_agents = agents.shared.clone();
-    let (stop, store) = (of_agents.stop.clone(), of_agents.store.clone());
-    let mut shared = Shared::new(&"f".repeat(64), stop, store);
-    shared.for_agents = of_agents;
+/// The routes' state over what `away` shares, the same parts, not copies of them.
+fn over(away: &Computer) -> Shared {
+    let below = &away.shared;
+    let mut shared = Shared::new(&"f".repeat(64), below.stop.clone(), below.store.clone());
+    shared.for_away.for_agents = below.for_agents.clone();
+    shared.for_away.lines = below.lines.clone();
+    shared.for_away.host = Arc::clone(&below.host);
     shared
 }

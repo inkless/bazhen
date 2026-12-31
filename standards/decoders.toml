@@ -465,12 +465,12 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   flushes the connection; reads no bytes"""
 "crates/bazhen-access/src/accept.rs::Lingering::poll_shutdown" = """\
   reads what a closing client still sends only to drop it, counting its length; parses nothing"""
-"crates/bazhen-daemon/src/away.rs::over" = """\
+"crates/bazhen-away/src/lib.rs::over" = """\
   hands each text frame of its socket to line::hear as it came; reads nothing itself"""
-"crates/bazhen-daemon/src/away/line.rs::hear" = """\
+"crates/bazhen-away/src/line.rs::hear" = """\
   hands a line whole to MailLine::read, which the protocol's edge target fuzzes; reads nothing \
   itself"""
-"crates/bazhen-daemon/src/away/line.rs::reading" = """\
+"crates/bazhen-away/src/line.rs::reading" = """\
   runs a query of the store it is given off the daemon's thread, and reads no bytes"""
 "crates/bazhen-config/src/launchers.rs::KeptServer::read" = """\
   reads the file the daemon keeps a launcher's server address in, and hands its text as it is to \
@@ -534,7 +534,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   splits the last bytes of a file into lines at each newline, up to a fixed limit, and hands each \
   as lossy UTF-8 to the harness's context::read, whose Js::parse is listed; a proptest holds the \
   lines it hands on to a whole split of the same bytes, for any chunk size and limit"""
-"crates/bazhen-daemon/src/mail_routes.rs::send" = """\
+"crates/bazhen-away/src/mail_route.rs::send_message" = """\
   hands its body to edge::edge for SendMessageRequest, which the protocol's edge target fuzzes; \
   reads the path only as the agent's id or live name, for the store to resolve"""
 "crates/bazhen-daemon/src/doctor.rs::refresh_env" = """\
@@ -636,6 +636,16 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   the test stub's Harness::ingest, built only under the crate's `testing` feature, which the \
   leak gate keeps out of every shipped build: it reads nothing of the report and answers that \
   nothing was ingested"""
+"crates/bazhen-away/src/testing/ends.rs::ByHand::try_hear" = """\
+  a test's end of a line, built only under the crate's `testing` feature, which the leak gate keeps \
+  out of every shipped build: hands what the daemon said to MailLine::read, which the protocol's \
+  edge target fuzzes"""
+"crates/bazhen-away/src/testing/ends.rs::Pipe::sink" = """\
+  a test's pipe between two daemons, built only under the crate's `testing` feature: hands each line \
+  to MailLine::read, which the protocol's edge target fuzzes, to say whether it passes"""
+"crates/bazhen-away/src/testing/ssh.rs::Ssh::lines" = """\
+  a test's helper, built only under the crate's `testing` feature: reads the lines a program in the \
+  place of ssh noted, as text; parses nothing"""
 "crates/bazhen-daemon/src/events.rs::stream" = """\
   splits the socket for over; decodes nothing itself. follow reads a client's frames only once \
   tungstenite has bounded them to 1 KiB, and only as serde's derive for a tag and a bool, dropping \
@@ -1746,24 +1756,24 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen/src/remote/mail.rs::talk" = """\
   reads the daemon's frames through tungstenite and prints each as it came; the bytes it reads \
   itself only wake it"""
-"crates/bazhen-daemon/src/away/ssh.rs::lines" = """\
+"crates/bazhen-away/src/ssh.rs::lines" = """\
   reads what is printed on the other computer, and hands it to Printed::take, fuzzed, and its lines \
   to line::hear"""
-"crates/bazhen-daemon/src/away/ssh.rs::hear" = """\
+"crates/bazhen-away/src/ssh.rs::hear" = """\
   keeps the last COMPLAINT_MAX bytes ssh wrote of its own; parses none"""
-"crates/bazhen-daemon/src/away/ssh.rs::Call::hear" = "hands ssh's own words to ssh::hear"
-"crates/bazhen-daemon/src/away/ssh.rs::Call::carries" = """\
+"crates/bazhen-away/src/ssh.rs::Call::hear" = "hands ssh's own words to ssh::hear"
+"crates/bazhen-away/src/ssh.rs::Call::carries" = """\
   runs the talk beside Call::hear; reads nothing itself"""
-"crates/bazhen-daemon/src/away/ssh.rs::Call::ends" = """\
+"crates/bazhen-away/src/ssh.rs::Call::ends" = """\
   waits for ssh to end beside Call::hear; reads nothing itself"""
-"crates/bazhen-daemon/src/away/ssh.rs::Call::went" = """\
+"crates/bazhen-away/src/ssh.rs::Call::went" = """\
   compares the last lines ssh wrote with what OpenSSH says as it is refused, and shows one, cut, as \
   text; parses none"""
-"crates/bazhen-daemon/src/away/settings.rs::connect" = """\
+"crates/bazhen-daemon/src/computer_settings.rs::connect" = """\
   hands the body to edge, which the edge target fuzzes; reads nothing itself"""
-"crates/bazhen-daemon/src/away/settings.rs::change" = """\
+"crates/bazhen-daemon/src/computer_settings.rs::change" = """\
   hands the body to edge, which the edge target fuzzes; reads nothing itself"""
-"crates/bazhen-daemon/src/away/settings.rs::name" = """\
+"crates/bazhen-daemon/src/computer_settings.rs::name" = """\
   hands the body to edge, which the edge target fuzzes; reads nothing itself"""
 "crates/bazhen-protocol/src/remote/printed.rs::Printed::add" = "reached only through Printed::take, fuzzed"
 "crates/bazhen-protocol/src/remote/printed.rs::Printed::meant" = "reached only through Printed::take, fuzzed"

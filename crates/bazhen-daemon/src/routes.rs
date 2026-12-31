@@ -32,8 +32,9 @@ use crate::accept::Held;
 use crate::agent_routes;
 use crate::agents_shared::AgentsShared;
 use crate::approver_routes;
-use crate::away::settings as computers;
+use crate::away::AwayShared;
 use crate::callers;
+use crate::computer_settings as computers;
 use crate::events::{self, Streaming};
 use crate::guard::{self, Allowlists, Arrival, Refusal, Wants};
 use crate::heartbeat::{HEARTBEAT, Heartbeat};
@@ -53,9 +54,9 @@ use crate::writer::Writer;
 /// What every route shares.
 #[derive(Debug, Clone)]
 pub(crate) struct Shared {
-    /// What the agents and all that serves them share, which is lent as if it were this one's own.
-    pub(crate) for_agents: AgentsShared,
-    pub(crate) health: Arc<HealthResponse>,
+    /// What the messages between computers share, and the agents under them, which is lent as if it
+    /// were this one's own.
+    pub(crate) for_away: AwayShared,
     pub(crate) heartbeat: Heartbeat,
     /// The live pairing code, and the streams paired devices hold.
     pub(crate) pairing: Pairing,
@@ -65,8 +66,6 @@ pub(crate) struct Shared {
     pub(crate) doctor: Option<Arc<crate::doctor::Settled>>,
     /// What runs the harnesses' commands doctor asks of them.
     pub(crate) runs: Option<Arc<crate::doctor::Runs>>,
-    /// This machine's name, as the state names its environment's host.
-    pub(crate) host: Arc<str>,
     /// Where the web client's build is, which loopback HTTP serves off the API.
     pub(crate) web: Option<Arc<crate::web::Bundle>>,
     /// The folder whose files the human reads on `/v1/files`, where the daemon serves one.
@@ -93,8 +92,6 @@ pub(crate) struct Shared {
     pub(crate) presence: Arc<crate::presence::Presence>,
     /// The human's views open on `/v1/views`, which a pass keeps up to date.
     pub(crate) views: Arc<crate::views::Views>,
-    /// The lines to other computers that stand.
-    pub(crate) lines: crate::away::Lines,
     /// The daily look for a newer Bazhen.
     pub(crate) updates: Arc<crate::updates::Updates>,
     /// What this daemon was started with.
@@ -102,16 +99,23 @@ pub(crate) struct Shared {
 }
 
 impl std::ops::Deref for Shared {
-    type Target = AgentsShared;
+    type Target = AwayShared;
 
-    fn deref(&self) -> &AgentsShared {
-        &self.for_agents
+    fn deref(&self) -> &AwayShared {
+        &self.for_away
     }
 }
 
 impl std::ops::DerefMut for Shared {
-    fn deref_mut(&mut self) -> &mut AgentsShared {
-        &mut self.for_agents
+    fn deref_mut(&mut self) -> &mut AwayShared {
+        &mut self.for_away
+    }
+}
+
+/// So a handler of the messages between computers is given their state alone.
+impl axum::extract::FromRef<Shared> for AwayShared {
+    fn from_ref(shared: &Shared) -> Self {
+        shared.for_away.clone()
     }
 }
 
@@ -125,27 +129,31 @@ impl axum::extract::FromRef<Shared> for AgentsShared {
 impl Shared {
     pub(crate) fn new(protocol_id: &str, stop: Stop, store: Writer) -> Self {
         Self {
-            health: Arc::new(HealthResponse {
-                status: HealthStatus::Ok,
-                app_version: env!("CARGO_PKG_VERSION").to_owned(),
-                protocol_id: protocol_id.to_owned(),
-                v: Some(REMOTE_VERSION),
-                // Each runtime reports here once this daemon runs one.
-                runtimes: Vec::new(),
-                page: None,
-                daemon_id: store.host().cloned(),
-                // Each read as it is asked.
-                computer_name: None,
-                build: None,
-                store: None,
-            }),
-            for_agents: AgentsShared::new(stop, store),
+            for_away: AwayShared {
+                health: Arc::new(HealthResponse {
+                    status: HealthStatus::Ok,
+                    app_version: env!("CARGO_PKG_VERSION").to_owned(),
+                    protocol_id: protocol_id.to_owned(),
+                    v: Some(REMOTE_VERSION),
+                    // Each runtime reports here once this daemon runs one.
+                    runtimes: Vec::new(),
+                    page: None,
+                    daemon_id: store.host().cloned(),
+                    // Each read as it is asked.
+                    computer_name: None,
+                    build: None,
+                    store: None,
+                }),
+                for_agents: AgentsShared::new(stop, store),
+                lines: crate::away::Lines::default(),
+                host: Arc::from(hostname()),
+                closes_within: HEARTBEAT.close_within(),
+            },
             heartbeat: HEARTBEAT,
             pairing: Pairing::default(),
             shells: None,
             doctor: None,
             runs: None,
-            host: Arc::from(hostname()),
             web: None,
             files: None,
             streams: None,
@@ -160,7 +168,6 @@ impl Shared {
             ),
             presence: Arc::default(),
             views: Arc::default(),
-            lines: crate::away::Lines::default(),
             updates: Arc::default(),
             started: Arc::new(crate::started::started(None, |_| None)),
             layer_waits: crate::layer::WaitKinds::default(),
@@ -346,7 +353,7 @@ pub(crate) fn fail_closing(
 }
 
 /// This machine's name, as `os.hostname()` gives it.
-fn hostname() -> String {
+pub(crate) fn hostname() -> String {
     rustix::system::uname()
         .nodename()
         .to_string_lossy()
@@ -792,7 +799,7 @@ fn core_routes(on: On) -> Listed {
         .both("/agents/{id}/told", get(crate::agent_routes::told))
         .both(
             "/agents/{id}/messages",
-            get(crate::mail::messages).post(crate::mail_routes::send),
+            get(crate::mail::messages).post(crate::away::send_message),
         )
         .both("/observed-messages/{id}", get(crate::hooks::observed::text))
         .both("/messages/wait", post(crate::waits::messages))
@@ -990,6 +997,27 @@ mod tests {
         let answer = send(router(shared), request("GET", "/v1/state", headers));
         thread.finish();
         answer
+    }
+
+    #[test]
+    fn tells_another_computer_the_version_health_says() {
+        use crate::testing::away::Far as _;
+
+        let runs = "0.1.0-dev+abc";
+        let mut computer = bazhen_away::testing::Computer::try_named("pc").unwrap();
+        let (stop, store) = (computer.shared.stop.clone(), computer.shared.store.clone());
+        let mut daemon = Shared::new("f".repeat(64).as_str(), stop, store).with_version(runs);
+        daemon.for_away.for_agents = computer.shared.for_agents.clone();
+        computer.shared = daemon.for_away.clone();
+        let side = bazhen_away::line::Side::dialled();
+        let (serving, mut far) = bazhen_away::testing::ByHand::of(&computer, side);
+        let (_, first) = crate::testing::runtime()
+            .block_on(async { tokio::join!(serving, async move { far.hear().await }) });
+        let told = first.greeting.unwrap().version;
+        assert_eq!(
+            (told.as_str(), daemon.health.app_version.as_str()),
+            (runs, runs)
+        );
     }
 
     #[test]
