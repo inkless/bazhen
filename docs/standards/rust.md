@@ -95,7 +95,10 @@ also name, in `taken_by`, the only crates that take it, their tests aside: `bazh
 `bazhen-plugins` are the daemon's alone; `bazhen-agents` the daemon's and `bazhen-away`'s;
 `bazhen-access` theirs and `bazhen-agents`'; `bazhen-channel`, `bazhen-folders` and
 `bazhen-terminals` the daemon's and `bazhen-agents`'; and `bazhen-config`, which holds the person's
-environment, theirs and the daemon's program's alone.
+environment, theirs and the daemon's program's alone. What only one of the crates that take another
+may name of it, `NAMED_BY_ONE` lists: who may make a caller, which is the daemon alone. Another crate
+names what it uses of `bazhen-access` one by one, never by a glob or a whole module that has such a
+name.
 
 **A crate stays small enough for one compiler.** Each crate has at most `CRATE_LINES_DEFAULT` lines of
 Rust in its `src` directory, tests and all, unless `CRATE_LINES_MAX` gives it a number of its own or

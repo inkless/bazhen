@@ -33,6 +33,7 @@ pub mod manifests;
 pub mod metadata;
 pub mod migrations;
 pub mod names;
+pub mod one_names;
 pub mod panic_hooks;
 mod pattern;
 pub mod product;
@@ -130,6 +131,12 @@ pub fn check(
         &sources,
         &test_only,
         &lists.crates,
+    ));
+    out.extend(one_names::failures(
+        tree,
+        &sources,
+        &test_only,
+        &lists.crates.named_by_one,
     ));
     out.extend(layers::failures(
         tree,

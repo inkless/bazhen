@@ -687,6 +687,14 @@ bazhen-secret.taken_by = [
 ]
 bazhen-secret.never = "a fifth function: random bytes, a token of them, its hash and the comparison of two. It says nothing of whose a secret is, where it is kept or what it opens"
 
+# What a crate has that only one other crate may name, `by`, with why. Every other crate names what it
+# uses of that crate one by one, so none of these comes with it, and `by` hands none of them on
+# (docs/standards/rust.md § Crates).
+[NAMED_BY_ONE.bazhen-access]
+by = "bazhen-daemon"
+names = ["identity::called", "pairing", "passes", "proof"]
+why = "who called is settled where a request is let in, and every other crate is told it"
+
 # The crates with a line limit of their own, higher or lower than CRATE_LINES_DEFAULT: `max` is the
 # number, or "none" for no limit, and `why` is required. A number is what the crate has, with room for
 # small changes, and falls with each part that leaves. The project's lead decides on a new entry and on
