@@ -232,8 +232,11 @@ pub(crate) const INBOX_USAGE: &str = "usage:
   bazhen inbox escalate <question> --page <file>
   bazhen inbox withdraw <question's id>
 escalate asks the human one thing, with a card in Needs you; the answer reaches you as a message. If
-you can't go on without it, end your turn: it wakes you. Use your own question tool only while the
-human is talking with you: until they answer it you stand still, and what Bazhen has for you waits.
+you can't go on without it, end your turn: it wakes you. Never leave a question, or a request to
+approve something, only in your text, even while the human is talking with you: they may not see it.
+Only while they are may you use your own question tool instead: until they answer it you stand still,
+and what Bazhen has for you waits. If they answer in the terminal first, take the card back with
+withdraw. A refused call that you can't go on without needs a card too: say what was refused.
 - The first line is the question alone, clear by itself, in at most 120 characters, an address in it
   counted.
 - Below it, after a line break, only what they need to decide, in short lines or a list, and what you

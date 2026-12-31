@@ -105,10 +105,11 @@ the file says.
 
 ### Plain agents
 
-A Plain agent is for a quick question, or work that has nothing to do with Bazhen. It is told in three
-sentences that it runs in Bazhen, that `bazhen` reaches the other agents and prints these docs, and to use
-it when asked. Your `AGENTS.md` comes after them. It gets no reminders as its memory runs out. To have it
-told only your `AGENTS.md`, make `prompts/plain.md` a blank file.
+A Plain agent is for a quick question, or work that has nothing to do with Bazhen. It is told in four
+sentences that it runs in Bazhen, that `bazhen` reaches the other agents and prints these docs, to use it
+when asked, and never to leave a question for you only in its text. Your `AGENTS.md` comes after them. It
+gets no reminders as its memory runs out. To have it told only your `AGENTS.md`, make `prompts/plain.md` a
+blank file.
 
 ## Instructions for one project
 
