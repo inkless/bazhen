@@ -6,14 +6,17 @@
 mod ask;
 pub(crate) mod routes;
 
-use std::sync::Arc;
+use std::path::Path;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use bazhen_install::release::Source;
+use bazhen_install::runs::{Act, By, Failure, NotBegun, Runs};
+use bazhen_install::there::There;
 use bazhen_protocol::daemon::InstalledBy;
 use bazhen_protocol::latest::{Latest, Released};
 use bazhen_protocol::updates::{Looking, NewerVersion, Updates as Doctor};
-use bazhen_protocol::views::ThisBazhen;
+use bazhen_protocol::views::{ThisBazhen, UpdateFailure, UpdateGoing};
 use bazhen_store::{AppendError, Updates as Kept};
 use jiff::{SignedDuration, Timestamp};
 use tokio::sync::Notify;
@@ -30,6 +33,17 @@ const FIRST: Duration = Duration::from_mins(1);
 const EVERY: Duration = Duration::from_hours(1);
 /// How far from now the last look is once another is due.
 const APART: SignedDuration = SignedDuration::from_hours(24);
+
+/// The file in the state folder for what a command says that restarts or updates Bazhen.
+const SAID: &str = "last-update.log";
+
+/// The version `act` is to.
+fn to(act: Act) -> Option<String> {
+    match act {
+        Act::Restart => None,
+        Act::Update(to) => Some(to),
+    }
+}
 
 /// An install that may look: which version it is, who installed it, and what it asks.
 #[derive(Debug, Clone)]
@@ -69,6 +83,13 @@ pub(crate) struct Updates {
     this: Option<ThisBazhen>,
     /// Told as a look may have become due before its hour.
     changed: Notify,
+    /// Where this Bazhen was started from; none where that isn't known, and for a checkout.
+    there: Option<There>,
+    /// The version that was installed there at the last look at it, where it is another than this.
+    installed: Mutex<Option<String>>,
+    /// What restarts and updates it.
+    pub(crate) by: Option<By>,
+    pub(crate) runs: Arc<Runs>,
 }
 
 impl Updates {
@@ -83,9 +104,57 @@ impl Updates {
     pub(crate) fn by(this: Option<ThisBazhen>) -> Self {
         let install = this.as_ref().and_then(Install::of);
         Self {
+            there: this.as_ref().and_then(There::of),
             this,
             ..Self::of(install)
         }
+    }
+
+    /// The same for the daemon on `socket` with the state folder `state`, which the page can restart.
+    pub(crate) fn at(mut self, socket: &Path, state: &Path) -> Self {
+        self.by = self.there.as_ref().map(|there| By {
+            bazhen: there.bazhen(),
+            socket: socket.to_owned(),
+            said: state.join(SAID),
+        });
+        self
+    }
+
+    /// The version that is installed, where it is another than the one that runs.
+    pub(crate) fn installed(&self) -> Option<String> {
+        self.kept_installed().clone()
+    }
+
+    fn kept_installed(&self) -> std::sync::MutexGuard<'_, Option<String>> {
+        let kept = self.installed.lock();
+        kept.unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Looks at what is installed, and says whether that is another than at the last look. It blocks.
+    pub(crate) fn is_another_installed(&self) -> bool {
+        let now = self.there.as_ref().and_then(There::another);
+        let mut kept = self.kept_installed();
+        let is_another = *kept != now;
+        *kept = now;
+        is_another
+    }
+
+    /// The update or restart that goes on, and what the last one failed by.
+    pub(crate) fn state_of_runs(&self) -> (Option<UpdateGoing>, Option<UpdateFailure>) {
+        let going = self.runs.going().map(|act| UpdateGoing { to: to(act) });
+        let failure = self.runs.failure().map(|failure| match failure {
+            Failure::Nothing(act, why) => UpdateFailure {
+                to: to(act),
+                went_back: false,
+                why,
+            },
+            Failure::WentBack(to) => UpdateFailure {
+                to: Some(to),
+                went_back: true,
+                why: None,
+            },
+        });
+        (going, failure)
     }
 
     /// The Bazhen that runs.
@@ -137,6 +206,56 @@ impl Updates {
             newer: newer.map(|(newer, _)| newer),
             failed: kept.failed.clone(),
         })
+    }
+}
+
+/// Why nothing was begun.
+#[derive(Debug, thiserror::Error)]
+enum Unbegun {
+    #[error("this Bazhen runs from no install, so it can't restart itself: bazhen restart")]
+    Nowhere,
+    #[error(transparent)]
+    NotBegun(#[from] NotBegun),
+}
+
+/// Has the command for `act` begin, and tells the open pages, then and as it ends. It blocks.
+fn begin(shared: &Shared, act: Act) -> Result<(), Unbegun> {
+    let updates = &shared.updates;
+    let by = updates.by.as_ref().ok_or(Unbegun::Nowhere)?;
+    let begun = updates.runs.begin(act, by, telling(shared));
+    telling(shared)();
+    Ok(begun?)
+}
+
+/// Has the open pages read again. No event says what goes on.
+fn telling(shared: &Shared) -> impl FnOnce() + Send + 'static {
+    let nudge = shared.hooks.approvals.nudge.clone();
+    move || nudge.nudge()
+}
+
+/// Takes over what the last update left, then sees at once, as a page comes in sight and at the daily look, whether another
+/// version is installed by now, until `stop`.
+pub(crate) async fn watch(shared: Shared, stop: CancellationToken) {
+    let updates = &shared.updates;
+    let places = updates.there.as_ref().and_then(There::places);
+    if let (Some(places), Some(this)) = (places, &updates.this) {
+        updates.runs.resume(places, &this.version, telling(&shared));
+    }
+    let see = async {
+        loop {
+            see_installed(&shared).await;
+            shared.presence.came.notified().await;
+        }
+    };
+    stop.run_until_cancelled(see).await;
+}
+
+/// Has the open pages read again where another version is installed than at the last look.
+async fn see_installed(shared: &Shared) {
+    let updates = Arc::clone(&shared.updates);
+    let is_another = tokio::task::spawn_blocking(move || updates.is_another_installed());
+    if is_another.await.unwrap_or(false) {
+        telling(shared)();
     }
 }
 
@@ -203,6 +322,8 @@ async fn look(
     if !begun.await?? {
         return Ok(());
     }
+    // That program may take its time, or hang.
+    shared.presence.came.notify_one();
     let heard = ask::ask(&install.source, commands).await;
     let kept = shared.store.run(move |store| {
         store.write(|w| {

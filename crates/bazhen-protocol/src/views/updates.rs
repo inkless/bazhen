@@ -37,6 +37,48 @@ pub struct UpdatesFields {
         schemars(with = "crate::schema::Required<ThisBazhen>")
     )]
     pub this: Option<ThisBazhen>,
+    /// The version that is installed where this one came from, where that is another: a restart brings
+    /// it. Null else.
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
+    pub installed: Option<String>,
+    /// The update or restart that goes on; null else. The daemon it stops is gone with it: who saw it go
+    /// on hears no more until the next one answers.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::schema::Required<UpdateGoing>")
+    )]
+    pub going: Option<UpdateGoing>,
+    /// What the last one came to, where it failed; null else.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::schema::Required<UpdateFailure>")
+    )]
+    pub failure: Option<UpdateFailure>,
+}
+
+/// An update or a restart that goes on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "UpdateGoing")]
+pub struct UpdateGoing {
+    /// The version an update is to; null for a restart.
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
+    pub to: Option<String>,
+}
+
+/// An update or a restart that came to nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "UpdateFailure", rename_all = "camelCase")]
+pub struct UpdateFailure {
+    /// The version an update was to; null for a restart.
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
+    pub to: Option<String>,
+    /// Whether that version was tried and didn't start, so that the one before it runs again.
+    pub went_back: bool,
+    /// Why, in the command's own words; null where it said nothing, or the daemon that heard it is gone.
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
+    pub why: Option<String>,
 }
 
 /// The Bazhen that runs, and where its programs are.
@@ -93,6 +135,8 @@ crate::object::objects!(
     UpdatesView,
     UpdatesFields,
     ThisBazhen,
+    UpdateGoing,
+    UpdateFailure,
     Update,
     UpdatesLists
 );

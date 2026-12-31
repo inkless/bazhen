@@ -77,7 +77,7 @@ use bazhen_protocol::theme::{
 use bazhen_protocol::time::timestamp_ms;
 use bazhen_protocol::told::AgentToldResponse;
 use bazhen_protocol::updates::{
-    CloseUpdateRequest, CloseUpdateResponse, SwitchLookRequest, SwitchLookResponse,
+    CloseUpdateRequest, CloseUpdateResponse, RestartResponse, SwitchLookRequest, SwitchLookResponse,
 };
 use bazhen_protocol::views::{
     AgentArgs, AgentListArgs, AgentListView, AgentNamesArgs, AgentNamesView, AgentPage,
@@ -426,6 +426,7 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
         round_trips_at_edge::<CloseUpdateRequest>,
     ),
     ("CloseUpdateResponse", round_trips::<CloseUpdateResponse>),
+    ("RestartResponse", round_trips::<RestartResponse>),
     ("TryApproverResponse", round_trips::<TryApproverResponse>),
     (
         "DismissNoticeRequest",

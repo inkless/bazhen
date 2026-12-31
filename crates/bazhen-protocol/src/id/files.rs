@@ -1647,6 +1647,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/RestartAgentRequest.json"),
     ),
     (
+        "RestartResponse.json",
+        include_str!("../../../../packages/protocol/schema/RestartResponse.json"),
+    ),
+    (
         "RestartShellRequest.json",
         include_str!("../../../../packages/protocol/schema/RestartShellRequest.json"),
     ),
@@ -2165,6 +2169,14 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "Update.json",
         include_str!("../../../../packages/protocol/schema/Update.json"),
+    ),
+    (
+        "UpdateFailure.json",
+        include_str!("../../../../packages/protocol/schema/UpdateFailure.json"),
+    ),
+    (
+        "UpdateGoing.json",
+        include_str!("../../../../packages/protocol/schema/UpdateGoing.json"),
     ),
     (
         "Updates.json",

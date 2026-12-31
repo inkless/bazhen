@@ -972,6 +972,9 @@ fn shared(
     (open, (waits, views), (told, mail, reminds, folders)): (layer::AgentOpen, Served, Words),
     live: Live,
 ) -> Shared {
+    let paths = &startup.paths;
+    let updates = crate::updates::Updates::by(startup.this.clone())
+        .at(Path::new(&paths.socket), Path::new(&paths.state));
     Shared::new(
         bazhen_protocol::id::protocol_id(),
         stop.clone(),
@@ -988,7 +991,7 @@ fn shared(
         Some(PathBuf::from(&startup.paths.config)),
     ))
     .with_live(live)
-    .with_updates(crate::updates::Updates::by(startup.this.clone()))
+    .with_updates(updates)
     .with_started(startup.started.clone())
     .with_waits(serving.socket.connections, serving.http.connections)
     .with_layer_waits(waits)
@@ -1198,6 +1201,10 @@ async fn let_go(
     ));
     tracker.spawn(crate::titles::follow(
         shared.for_agents.clone(),
+        shared.stop.token().clone(),
+    ));
+    tracker.spawn(crate::updates::watch(
+        shared.clone(),
         shared.stop.token().clone(),
     ));
     if let Some(commands) = commands {

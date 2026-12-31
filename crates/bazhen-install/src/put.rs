@@ -17,7 +17,7 @@ use crate::places::{COPIED, CURRENT, FRESH, INSTALL_BEFORE, OLD, Places, is_pass
 
 /// The file that whoever changes the install holds a lock on. It is never removed: a lock on a file that
 /// is gone keeps nobody out.
-const LOCK: &str = ".lock";
+pub(crate) const LOCK: &str = ".lock";
 /// What [`INSTALL_BEFORE`] calls the version before.
 const BEFORE: &str = "before";
 /// What it calls the last update.

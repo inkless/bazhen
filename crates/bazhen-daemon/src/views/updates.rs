@@ -24,11 +24,15 @@ pub(super) fn build(
         command: newer.command,
         page: newer.page,
     });
+    let (going, failure) = inputs.updates.state_of_runs();
     body_of(&UpdatesView {
         fields: UpdatesFields {
             looking,
             newer,
             this: inputs.updates.this().cloned(),
+            installed: inputs.updates.installed(),
+            going,
+            failure,
         },
         lists: UpdatesLists {},
     })
@@ -37,7 +41,10 @@ pub(super) fn build(
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
+    use std::time::Duration;
 
+    use bazhen_install::runs::Act;
+    use bazhen_install::stand_in::StandIn as Installed;
     use bazhen_protocol::daemon::InstalledBy;
     use bazhen_protocol::views::ThisBazhen;
     use bazhen_store::{AppendError, Store};
@@ -94,6 +101,9 @@ mod tests {
                     "closed": false,
                 },
                 "this": null,
+                "installed": null,
+                "going": null,
+                "failure": null,
             })
         );
     }
@@ -130,8 +140,46 @@ mod tests {
                 shown(&store, &Inputs::bare(store.kinds())),
             ],
             [
-                json!({ "looking": "off", "newer": null, "this": null }),
-                json!({ "looking": "never", "newer": null, "this": null }),
+                json!({
+                    "looking": "off", "newer": null, "this": null,
+                    "installed": null, "going": null, "failure": null,
+                }),
+                json!({
+                    "looking": "never", "newer": null, "this": null,
+                    "installed": null, "going": null, "failure": null,
+                }),
+            ]
+        );
+    }
+
+    #[test]
+    fn shows_what_is_installed_by_now_and_how_the_last_restart_failed() {
+        let dir = TempDir::new("views-updates-installed");
+        let store = Store::open(&dir.path().join("bazhen.db")).unwrap();
+        let install = Installed::that("echo bazhen 0.2.0", dir.path()).unwrap();
+        let updates = Updates::by(Some(install.this())).at(&dir.path().join("sock"), dir.path());
+        let updates = Arc::new(updates);
+        let newer = r#"[ "$1" = --version ] && exec echo bazhen 0.3.0; echo full >&2; exit 1"#;
+        install.put(newer).unwrap();
+        assert!(updates.is_another_installed());
+        let (ended, heard) = std::sync::mpsc::channel();
+        let by = updates.by.as_ref().unwrap();
+        let begun = updates
+            .runs
+            .begin(Act::Restart, by, move || ended.send(()).unwrap());
+        begun.unwrap();
+        heard.recv_timeout(Duration::from_secs(5)).unwrap();
+        let inputs = Inputs {
+            updates,
+            ..Inputs::bare(store.kinds())
+        };
+        let fields = shown(&store, &inputs);
+        assert_eq!(
+            [&fields["installed"], &fields["going"], &fields["failure"]],
+            [
+                &json!("0.3.0"),
+                &json!(null),
+                &json!({ "to": null, "wentBack": false, "why": "full" }),
             ]
         );
     }
@@ -160,6 +208,9 @@ mod tests {
                     "folder": "/src/target/release",
                     "checkout": true,
                 },
+                "installed": null,
+                "going": null,
+                "failure": null,
             })
         );
     }

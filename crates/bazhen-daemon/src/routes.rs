@@ -688,6 +688,7 @@ impl Listed {
             .http_only("/computers/{id}/retry", post(computers::retry))
             .http_only("/updates/look", post(crate::updates::routes::switch))
             .http_only("/updates/close", post(crate::updates::routes::close))
+            .http_only("/updates/restart", post(crate::updates::routes::restart))
     }
 
     /// How this machine looks after the daemon itself, and what Settings asks of the same.
@@ -2139,6 +2140,7 @@ mod tests {
                 "/computers/{id}/retry",
                 "/updates/look",
                 "/updates/close",
+                "/updates/restart",
                 "/config/reload",
                 "/daemon/env/ask",
             ]

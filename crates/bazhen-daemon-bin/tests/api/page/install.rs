@@ -268,6 +268,37 @@ fn look_again(daemon: &Daemon) -> Res<(u16, String)> {
     Ok((answer.status, answer.text()))
 }
 
+/// What a page's press of Restart is answered, paired or not.
+fn press_restart(daemon: &Daemon, pass: Option<&str>) -> Res<u16> {
+    let url = daemon.url();
+    let mut headers = vec![("Origin", url.as_str())];
+    headers.extend(pass.map(|pass| ("authorization", pass)));
+    let answer = daemon.browser("POST", "/v1/updates/restart", &headers, None::<&()>)?;
+    Ok(answer.status)
+}
+
+/// The command stops the daemon that began it, and starts the next.
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn restarts_at_a_paired_pages_press_alone_over_a_shell_that_goes_on() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let mut daemon = Daemon::installed(Some(r#"{"by":"archive"}"#)).unwrap();
+    started(&mut daemon).unwrap();
+    let shell = daemon.open_shell(json!({})).unwrap();
+    wait_until("the shell's terminal", || daemon.terminal_open(&shell)).unwrap();
+    let pass = daemon.pair_browser("Page", &daemon.url()).unwrap();
+    assert_eq!(press_restart(&daemon, None).unwrap(), 401);
+    assert_eq!(press_restart(&daemon, Some(&pass)).unwrap(), 200);
+    // Only the daemon that gave a pass knows it.
+    let headers = [("authorization", pass.as_str())];
+    wait_until("another daemon to answer", || {
+        let state = daemon.browser("GET", "/v1/state", &headers, None::<&()>);
+        Ok(state.is_ok_and(|answer| answer.status == 401))
+    })
+    .unwrap();
+    wait_until("the shell's terminal", || daemon.terminal_open(&shell)).unwrap();
+}
+
 /// That the agent's tools answer: they say which agent it is.
 fn tools_answer(daemon: &Daemon, model: &FakeResponses, agent: &LaunchAgentResponse) -> Res<()> {
     let (said, asked) = daemon.called(model, agent, "agents_whoami")?;
