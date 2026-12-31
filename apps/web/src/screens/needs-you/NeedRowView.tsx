@@ -132,12 +132,13 @@ export const NeedRowView = memo(function NeedRowView({
   };
   /** Beside what answers the question itself, dismissing it comes last. */
   const isLast = boxed || page !== undefined;
-  const toPage = (asked: AskedPageRow) => (
+  const toPage = (openPage: () => void) => (
     <Button
       data-stop={PAGE}
+      {...hint("need.asked-page")}
       variant={boxed ? "quiet" : "primary"}
       onPress={(event) => {
-        if (inPlace(event)) card.openPage(asked);
+        if (inPlace(event)) openPage();
       }}
     >
       Open the page
@@ -235,7 +236,7 @@ export const NeedRowView = memo(function NeedRowView({
       )}
       {(boxed || DRAWN.some(offers) || open !== undefined) && (
         <div className="need-actions">
-          {page !== undefined && !boxed && toPage(page)}
+          {card.openPage && !boxed && toPage(card.openPage)}
           {!reasoning && settling.map(button)}
           {denies && offers("deny") && !boxed && (
             <Button
@@ -293,7 +294,7 @@ export const NeedRowView = memo(function NeedRowView({
               Cancel
             </Button>
           )}
-          {page !== undefined && boxed && toPage(page)}
+          {card.openPage && boxed && toPage(card.openPage)}
           {over && unsent !== "nothing" && <CopyWords text={card.answer} />}
           {others.map(button)}
           {open !== undefined && (

@@ -91,7 +91,8 @@ Every item can be answered without a mouse. The buttons show their keys, and the
 | ⌘Enter on a Mac, iPad or iPhone, Ctrl+Enter elsewhere | Sends what you picked and wrote, or goes to the question that has no answer yet                                                                                    |
 | Esc                                                   | Stops writing, and goes to **Send** if you wrote something. R writes on                                                                                            |
 | A, D                                                  | **Allow**; **Deny** or **Dismiss**                                                                                                                                 |
-| O                                                     | Opens the agent's terminal                                                                                                                                         |
+| O                                                     | Opens the page the card asks about                                                                                                                                 |
+| T                                                     | Opens the agent's terminal                                                                                                                                         |
 | Space, Shift+Space                                    | A page down, or up                                                                                                                                                 |
 | F6, Shift+F6                                          | Leaves the list: the next part of the page, or the one before. Esc outside a text box goes back to the terminal you had open last                                  |
 

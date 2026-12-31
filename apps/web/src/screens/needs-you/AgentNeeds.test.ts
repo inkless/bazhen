@@ -187,7 +187,7 @@ describe("the keys on an agent's card in its Details", () => {
     const { focus, posted } = cards([approval("a"), question("q")]);
     focus("a", '[data-stop="allow"]');
     const onButton = [];
-    for (const key of ["a", "d", "r", "o", "j", "1", "ArrowDown", "Tab"])
+    for (const key of ["a", "d", "r", "o", "t", "j", "1", "ArrowDown", "Tab"])
       onButton.push(await press(key));
     focus("q", "input");
     const onAnswer = [];

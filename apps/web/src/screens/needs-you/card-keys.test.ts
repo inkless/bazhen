@@ -157,6 +157,8 @@ const NO_MOUSE = {
   removeListener: () => undefined,
 };
 
+const none = () => undefined;
+
 const tap = () => act(() => void window.dispatchEvent(new Event("pointerdown")));
 
 function paneOf(element: HTMLElement): HTMLElement {
@@ -288,11 +290,11 @@ describe("the cursor", () => {
     ]);
   });
 
-  it("answers nothing for half a second where the person has just come to, and opens the agent's terminal by O after", async () => {
+  it("answers nothing for half a second where the person has just come to, and opens the agent's terminal by T after", async () => {
     const { posted } = arrive([approval("a"), one("b")]);
-    await press("a", "o", "Enter");
+    await press("a", "t", "Enter");
     const early = [posted(), window.location.pathname];
-    await pressSlowly("o");
+    await pressSlowly("t");
     expect([early, window.location.pathname]).toEqual([[[], "/"], `/agents/${wireId("agent", 1)}`]);
   });
 
@@ -550,6 +552,42 @@ describe("what a key is not for", () => {
     await pressSlowly("Enter");
     expect([before, shown, at()]).toEqual([`${id} card`, `${id} card`, `${id} Open the page`]);
     expect(page.posted()).toEqual([]);
+  });
+
+  it("opens the page a card asks about by O and its agent's terminal by T, each only where there is one", async () => {
+    const id = wireId("attn", 1);
+    const asked = needRow(id, { ...question(id), kind: "escalation", agentId: wireId("agent", 1) });
+    const opened: string[] = [];
+    for (const [row, give] of [
+      [asked, (page: ReturnType<typeof screen>) => page.asks(id)],
+      [asked, none],
+      [one("b"), none],
+    ] as const) {
+      for (const key of ["o", "t"]) {
+        window.history.replaceState(null, "", "/needs-you");
+        give(screen([row]));
+        await pressSlowly(key);
+        opened.push(`${key} ${window.location.pathname}`);
+        unmount();
+      }
+    }
+    const terminal = `t /agents/${wireId("agent", 1)}`;
+    expect(opened).toEqual([
+      "o /notebook/tasks/LK-1/a%20page.html",
+      terminal,
+      "o /needs-you",
+      terminal,
+      "o /needs-you",
+      "t /needs-you",
+    ]);
+  });
+
+  it("types O and T in a box, on a card with a page too", async () => {
+    const id = wireId("attn", 1);
+    const page = screen([needRow(id, { kind: "escalation", actions: ["reply"] })]);
+    page.asks(id);
+    await pressSlowly("r");
+    expect([at(), await isTaken("o"), await isTaken("t")]).toEqual([`${id} box`, false, false]);
   });
 
   it("says for a moment that a key came too early, where a screen reader hears it", async () => {

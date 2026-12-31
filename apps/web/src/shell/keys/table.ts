@@ -352,6 +352,7 @@ export interface ListKeyRow extends PartKeyRow<
   | "answer.leave"
   | "need.allow"
   | "need.deny"
+  | "need.asked-page"
   | "need.terminal"
   | "need.page"
 > {
@@ -452,10 +453,17 @@ export const LIST_KEY_TABLE: readonly ListKeyRow[] = [
   },
   { id: "need.deny", label: "Deny, or dismiss", group: "In Needs you", chords: ["d"], waits: true },
   {
+    id: "need.asked-page",
+    label: "Open the page it asks about",
+    group: "In Needs you",
+    chords: ["o"],
+    waits: true,
+  },
+  {
     id: "need.terminal",
     label: "Open the agent's terminal",
     group: "In Needs you",
-    chords: ["o"],
+    chords: ["t"],
     waits: true,
   },
   {
