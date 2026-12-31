@@ -248,6 +248,7 @@ describe("NeedsYouScreen", () => {
       await act(async () => void pressKey(key, held));
       tries.push(posted(fake.sent).length);
     };
+    act(() => row("a").querySelector<HTMLElement>(":focus")?.blur());
     await attempt("a");
     act(() => row("b").focus());
     await attempt("a");
@@ -1413,7 +1414,7 @@ describe("the addresses in what an agent asks", () => {
 });
 
 describe("a question's reply", () => {
-  it("shows its box from the start, named for its agent, and takes no focus", () => {
+  it("shows its box from the start, named for its agent, with the cursor on its card and not in it", () => {
     const { fake, sub, row } = screen();
     const rows = [
       question("a", { agentLabel: "@lark-3" }),
@@ -1425,7 +1426,7 @@ describe("a question's reply", () => {
     expect([labels, row("c").querySelector("textarea"), document.activeElement]).toEqual([
       ["Your answer to agent @lark-3", "Your answer"],
       null,
-      document.body,
+      row("a"),
     ]);
   });
 

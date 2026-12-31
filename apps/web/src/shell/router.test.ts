@@ -10,6 +10,8 @@ import {
   isAnyOver,
   LinksTaken,
   navigate,
+  followSteps,
+  isPersonsMove,
   navigateInstead,
   navigateWithin,
   openChartOver,
@@ -95,6 +97,22 @@ describe("navigateInstead", () => {
       settings,
       { name: "tasks" },
     ]);
+  });
+
+  it("is no move of the person's, until they make one, by a step of the browser's too", () => {
+    const stop = followSteps();
+    const told: boolean[] = [];
+    for (const move of [
+      () => navigate({ name: "needs-you" }),
+      () => void window.dispatchEvent(new PopStateEvent("popstate")),
+    ]) {
+      navigateInstead({ name: "needs-you" });
+      told.push(isPersonsMove());
+      move();
+      told.push(isPersonsMove());
+    }
+    stop();
+    expect(told).toEqual([false, true, false, true]);
   });
 });
 

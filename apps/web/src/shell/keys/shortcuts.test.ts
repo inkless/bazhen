@@ -215,7 +215,8 @@ describe("shortcutGroups", () => {
       ["Stop writing", ["escape"]],
       ["Allow, or approve", ["a"]],
       ["Deny, or dismiss", ["d"]],
-      ["Open the agent's terminal", ["o"]],
+      ["Open the page it asks about", ["o"]],
+      ["Open the agent's terminal", ["t"]],
       ["A page down, or up with Shift", ["space", "shift+space"]],
     ]);
   });

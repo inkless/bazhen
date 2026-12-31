@@ -120,7 +120,7 @@ export function NeedsYouScreen({ now }: { now?: number }) {
           <NotifyControl />
         </PageHead>
       )}
-      <ScrollPane label="Open and closed needs">
+      <ScrollPane label="Open and closed needs" begin={kept.begin}>
         <div className="needs-you-body">
           {needs.status === "error" && (
             <ErrorState message={`Couldn't read what needs you: ${needs.error.message}`} />

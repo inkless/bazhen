@@ -62,6 +62,7 @@ export function cardKeys(card: NeedCard, stop: Stop): PartKeys<ListKeyRow["id"]>
         : stop === CARD || on !== null
           ? { presses: "send", run: send }
           : send,
+    "need.asked-page": card.openPage,
     "need.terminal": card.open,
     // An answer has Space for itself, as a box to tick does.
     "need.page": on === null ? (at) => card.readOn(at === 0 ? 1 : -1) : undefined,

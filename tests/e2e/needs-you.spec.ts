@@ -81,7 +81,10 @@ test("reaches a row by J from the page's own focus, and its agent's terminal by 
   const rows = page.getByRole("list", { name: "Open" }).getByRole("listitem");
   const asked = rows.filter({ hasText: "Which colour?" });
   await expect(asked).toBeVisible();
-  await page.getByRole("region", { name: "Open and closed needs" }).focus();
+  // Its bare ground clicked, the list has focus with no card marked.
+  const list = page.getByRole("region", { name: "Open and closed needs" });
+  await list.click({ position: { x: 4, y: 4 } });
+  await expect(list).toBeFocused();
   // J goes on from there to the first card, and then through what each offers.
   await page.keyboard.press("j");
   await expect(rows.first().locator(":focus")).toHaveCount(1);
@@ -90,6 +93,135 @@ test("reaches a row by J from the page's own focus, and its agent's terminal by 
   await page.waitForTimeout(SETTLED);
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(appPage(`/agents/${agentId}`));
+});
+
+test("puts the cursor on the first card however the person comes to the page, from a terminal typed in or only clicked", async ({
+  page,
+}) => {
+  const home = daemonHome();
+  const agentId = await launch(page, uniqueName("needs"));
+  await raiseApproval(home, agentId, "ship release-one");
+  const line = page.getByRole("navigation", { name: "Rail" }).locator(`[data-agent="${agentId}"]`);
+  const terminal = page.locator(".docked-room-main .terminal-host");
+  const bar = page.getByRole("banner");
+  const list = page.getByRole("list", { name: "Open" });
+  const first = list.getByRole("listitem").first();
+  const seen = first.locator(":focus-visible");
+  const from = {
+    "only clicked": () => terminal.click(),
+    "typed in": () => page.keyboard.type("x"),
+  };
+  const ways = {
+    "its key": () => page.keyboard.press("Control+Shift+KeyI"),
+    "a click on it": () => bar.getByRole("link", { name: /^Needs you/ }).click(),
+    "Go to": async () => {
+      await bar.getByRole("button", { name: "Go to" }).click();
+      const goTo = page.getByRole("dialog", { name: "Go to" });
+      await goTo.getByRole("textbox", { name: "Go to" }).fill("needs you");
+      await goTo.getByRole("menuitem", { name: /^Needs you/ }).click();
+    },
+    back: () => page.goBack(),
+  };
+  const marked: Record<string, number> = {};
+  for (const [at, use] of Object.entries(from)) {
+    for (const [way, go] of Object.entries(ways)) {
+      // By a load of the page, on which nothing was pressed yet.
+      await page.goto(appPage("/needs-you"));
+      await expect(seen).toHaveCount(1);
+      await line.getByRole("button").first().click();
+      await expect(terminal.getByRole("textbox")).toBeFocused();
+      await use();
+      await go();
+      await expect(first).toBeVisible();
+      await page.waitForTimeout(SETTLED);
+      marked[`${at}, by ${way}`] = await seen.count();
+    }
+  }
+  const all = Object.keys(from).flatMap((at) => Object.keys(ways).map((way) => `${at}, by ${way}`));
+  expect(marked).toEqual(Object.fromEntries(all.map((one) => [one, 1])));
+  // And the keys work at once.
+  const on = await first.locator(":focus").textContent();
+  await page.keyboard.press("ArrowDown");
+  await expect(first.locator(":focus")).not.toHaveText(on ?? "");
+});
+
+test("puts the cursor back on a card by F6 to the list, and as the window grows narrow under it", async ({
+  page,
+}) => {
+  const home = daemonHome();
+  const agentId = await launch(page, uniqueName("needs"));
+  await raiseApproval(home, agentId, "ship release-one");
+  await page.goto(appPage("/needs-you"));
+  const seen = page
+    .getByRole("list", { name: "Open" })
+    .getByRole("listitem")
+    .first()
+    .locator(":focus-visible");
+  await expect(seen).toHaveCount(1);
+  await page.keyboard.press("F6");
+  await expect(seen).toHaveCount(0);
+  await page.keyboard.press("Shift+F6");
+  await expect(seen).toHaveCount(1);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(page.getByRole("tab", { name: /^Needs you/ })).toBeVisible();
+  await page.waitForTimeout(SETTLED);
+  await expect(seen).toHaveCount(1);
+});
+
+test("brings the cursor to the first card by its key from a card or an answer only clicked, and leaves the pick, and words with the caret in them", async ({
+  page,
+}) => {
+  const home = daemonHome();
+  const agentId = await launch(page, uniqueName("needs"));
+  await raiseApproval(home, agentId, "ship release-one");
+  const { id } = await escalate(home, agentId, "Ship it on Monday?", ["Yes", "Not yet"]);
+  await page.goto(appPage("/needs-you"));
+  const list = page.getByRole("list", { name: "Open" });
+  const first = list.getByRole("listitem").first();
+  const card = page.locator(`[data-need="${id}"]`);
+  const answer = card.getByRole("radio", { name: "Not yet" });
+  const clicked = {
+    "the first card's text": first.getByText("ship release-one"),
+    "another card's text": card.getByText("Ship it on Monday?"),
+    "an answer": card.getByText("Not yet"),
+  };
+  const marked: Record<string, number[]> = {};
+  for (const [what, place] of Object.entries(clicked)) {
+    await place.click();
+    const before = await list.locator(":focus-visible").count();
+    await page.keyboard.press("Control+Shift+KeyI");
+    marked[what] = [before, await first.locator(":focus-visible").count()];
+  }
+  expect(marked).toEqual(Object.fromEntries(Object.keys(clicked).map((what) => [what, [0, 1]])));
+  await expect(answer).toBeChecked();
+  await card.getByRole("textbox").click();
+  await page.keyboard.type("later");
+  await page.keyboard.press("Control+Shift+KeyI");
+  await page.keyboard.type(" on");
+  await expect(card.getByRole("textbox")).toHaveValue("later on");
+  await expect(answer).toBeChecked();
+  // Sent, as one left open would stand in the next test's list.
+  await card.getByRole("button", { name: "Send" }).click();
+  await expect(card).toHaveCount(0);
+});
+
+test("puts the cursor on the first card by its key where the list comes only after the page", async ({
+  page,
+}) => {
+  const home = daemonHome();
+  const agentId = await launch(page, uniqueName("needs"));
+  await raiseApproval(home, agentId, "ship release-one");
+  const views = await routeViews(page);
+  views.hold();
+  await page.goto(appPage("/settings"));
+  await page.getByRole("heading", { name: "Settings" }).first().click();
+  await page.keyboard.press("Control+Shift+KeyI");
+  await expect(page.getByRole("heading", { name: "Needs you" })).toBeVisible();
+  const first = page.getByRole("list", { name: "Open" }).getByRole("listitem").first();
+  const early = await first.count();
+  views.release();
+  await expect(first.locator(":focus-visible")).toHaveCount(1);
+  expect(early).toBe(0);
 });
 
 test("fits a phone's width, every button of a row whole", async ({ page }) => {

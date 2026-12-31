@@ -106,10 +106,12 @@ export function useNeedCard(row: NeedRow, ended: boolean, page: AskedPageRow | u
 
   const { agentId } = row;
   const { showAnswers } = usePageLayout();
-  const openPage = (asked: AskedPageRow) => {
-    showAnswers(true);
-    navigate({ name: "notebook-file", path: placeOf(asked) });
-  };
+  const openPage =
+    page &&
+    (() => {
+      showAnswers(true);
+      navigate({ name: "notebook-file", path: placeOf(page) });
+    });
   const open = agentId === null ? undefined : () => navigate({ name: "agent", id: agentId });
 
   /** Goes to a stop, or to the card itself for one it doesn't have now, and gives where it went. */

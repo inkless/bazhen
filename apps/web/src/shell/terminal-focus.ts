@@ -17,8 +17,8 @@ const DRAWN_WITHIN_MS = 10_000;
 
 /** The person's presses so far, of a key or a pointer, a held key's repeats not among them. */
 let count = 0;
-/** Whether the last of them, of whatever key, was a key's. */
-let isKeyLast = false;
+/** What the last of them was, of whatever key. */
+let last: "key" | "pointer" | null = null;
 /** The keys down now, and those kept from terminals, by code. */
 const down = new Set<string>();
 const kept = new Set<string>();
@@ -27,14 +27,19 @@ let giveUp = () => {};
 /** A point in the person's presses, for `focusTerminal` to be asked from once an answer comes. */
 export const pressesNow = (): number => count;
 
-/** Whether the person's last press on the page was a key's, and not a pointer's; not so before any. */
-export const wasKeyPressed = (): boolean => isKeyLast;
+/**
+ * What the person's last press on the page was; null before any. It says whether they are at the keys,
+ * which decides where the cursor goes and whether it is seen. The browser's `:focus-visible` can't: a
+ * key with Cmd or Ctrl doesn't count for it after a click. The focus ring asks something else, whether
+ * a key that steps has moved focus, and follows that itself (`followFocusRing`).
+ */
+export const lastPress = (): "key" | "pointer" | null => last;
 
 /** Keeps what is typed from now on for the shell this press opens: see `typeAhead`. */
 export const typeForShell = (): TypeAhead => typeAhead(down);
 
 function pointed() {
-  isKeyLast = false;
+  last = "pointer";
   press();
 }
 
@@ -46,7 +51,7 @@ function press() {
 
 function keyDown(event: KeyboardEvent) {
   const { code, repeat } = event;
-  isKeyLast = true;
+  last = "key";
   const isKept = keepsKey(event);
   down.add(code);
   if (isKept || repeat) return;
@@ -92,7 +97,7 @@ export function followPresses(): () => void {
     giveUp();
     stopTypeAhead();
     following.abort();
-    isKeyLast = false;
+    last = null;
     down.clear();
     kept.clear();
   };

@@ -1,4 +1,4 @@
-import { type FocusEvent, type RefObject, useLayoutEffect, useRef } from "react";
+import { type FocusEvent, type RefObject, useCallback, useLayoutEffect, useRef } from "react";
 import type { DrawnRow } from "./drawn-rows.ts";
 
 const idOf = (element: Element) =>
@@ -7,7 +7,8 @@ const idOf = (element: Element) =>
 /**
  * Has `goOn` put focus somewhere as the row holding it leaves `rows`: it is given the row that
  * followed, else the one before, else nothing. Focus that has gone elsewhere is left there. The
- * handlers go on `place`, which holds the rows. `rows` is undefined until the list has loaded.
+ * `handlers` go on `place`, which holds the rows. `rows` is undefined until the list has loaded.
+ * `heldRow` gives the row that holds focus, or held it as that fell to the page with what had it.
  */
 export function useLeftFocus(
   rows: readonly DrawnRow[] | undefined,
@@ -33,7 +34,8 @@ export function useLeftFocus(
     goOn(next === undefined ? undefined : [...cards].find((card) => idOf(card) === next));
   }, [rows, place, goOn]);
 
-  return {
+  const heldRow = useCallback(() => held.current, []);
+  const handlers = {
     onFocus: ({ target }: FocusEvent) => {
       held.current = idOf(target);
     },
@@ -42,4 +44,5 @@ export function useLeftFocus(
       if (document.activeElement !== target) held.current = undefined;
     },
   };
+  return { handlers, heldRow };
 }

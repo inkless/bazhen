@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { beyond, isBelow, isInSight, isTall, putOn, readOn, stopIn, stopsIn } from "./stops.ts";
+import { followPresses } from "../terminal-focus.ts";
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -96,6 +97,23 @@ describe("the stops of a part", () => {
           ["b", { block: "start" }],
         ],
       ],
+    ]);
+  });
+
+  it("are seen with focus on them after a key, and after a click as the browser has it", () => {
+    page();
+    const stop = followPresses();
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    for (const type of ["keydown", "pointerdown"]) {
+      window.dispatchEvent(new KeyboardEvent(type, { key: "i", code: "KeyI", ctrlKey: true }));
+      putOn(get("#b"));
+    }
+    stop();
+    const given = focus.mock.calls;
+    focus.mockRestore();
+    expect(given).toEqual([
+      [{ preventScroll: true, focusVisible: true }],
+      [{ preventScroll: true }],
     ]);
   });
 

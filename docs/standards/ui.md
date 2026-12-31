@@ -589,9 +589,20 @@ Escape, to the terminal. In a box every key types; an arrow leaves it where the 
 to, Tab where its card has nothing more that way, and Escape at once. A button there shows its key, an
 answer its number, and the shortcut list names them all.
 
-The page opens with the cursor on the first card. Where nothing can point without a press, as a mouse or a
-trackpad does (`any-hover: hover`), there may be no keyboard either: there it shows, and the buttons their
-keys, once a key was pressed, and a tap brings neither. ↓ and Tab begin at the first card then.
+Whoever moves to the page, by its key, a click, a step back or a load, has the cursor on the first card
+and sees it, at once or as the list comes; asked for where they are, it stays where they see it. The
+same holds as the shell takes focus to the page, by F6 or as what had it is gone, but on the card that
+lost it, if that is there: a page whose focus begins at something in its `ScrollPane` says so by
+`begin`, as a pane shows no ring. Focus that comes to the list otherwise, with the window or by a click
+on its ground, goes on to no card: ↓ and Tab begin at the first then.
+
+Two have no cursor there. Where nothing can point without a press, as a mouse or a trackpad does
+(`any-hover: hover`), there may be no keyboard: there it shows, and the buttons their keys, only once a
+key was pressed. And who didn't move there, as the page came up in place of one that has come to nothing
+(`navigateInstead`), may still be typing for that. Any page whose keys put a cursor somewhere does it
+with `putOn` (`apps/web/src/shell/keys/stops.ts`), and asks `lastPress`
+(`apps/web/src/shell/terminal-focus.ts`) whether the person is at the keys, not `:focus-visible`, which
+doesn't count a key with ⌘ or Ctrl after a click.
 
 - A key that answers does what the button does whose key it is, and puts focus on that button. Nothing
   answers by the first press of a number: it picks, and Enter sends.

@@ -2512,6 +2512,9 @@ const focused = () => {
   return active.getAttribute("role") === "region" ? "pane" : said(active);
 };
 
+/** Puts focus on the first button of the screen, as one whose focus begins there does. */
+const onFirst = () => document.querySelector<HTMLElement>("main button")?.focus();
+
 /** Presses F6 where focus is, as the landmarks' own key. */
 function f6() {
   const target = document.activeElement ?? document.body;
@@ -2585,21 +2588,6 @@ describe("the shell's focus", () => {
     expect(seen).toEqual(["centre", "pane"]);
   });
 
-  it("brings focus to the list of Needs you by its key there, and leaves it within the list", () => {
-    resize(1280, 800);
-    const button = createElement("button", { type: "button" }, "A card's");
-    const { container } = openShell(
-      "/needs-you",
-      everywhere({ centre: () => createElement(ScrollPane, { label: "List" }, button) }),
-    );
-    const seen = [".bz-shell-rail", "main", "main button"].map((from) => {
-      act(() => container.querySelector<HTMLElement>(from)?.focus());
-      chord("KeyI", "I");
-      return focused();
-    });
-    expect(seen).toEqual(["pane", "pane", "A card's"]);
-  });
-
   it("leaves focus on a control a move keeps", () => {
     resize(1280, 800);
     const { container } = openShell("/tasks");
@@ -2628,6 +2616,23 @@ describe("the shell's focus", () => {
     openShell("/tasks", everywhere({ centre: named, details: inPane }));
     act(() => navigate({ name: "settings" }));
     expect(focused()).toBe("centre");
+  });
+
+  it("has a screen's scroll pane say where focus begins as F6 comes to it, and as focus is lost", async () => {
+    resize(1280, 800);
+    const button = createElement("button", { type: "button" }, "First");
+    const { container } = openShell(
+      "/tasks",
+      everywhere({
+        centre: () => createElement(ScrollPane, { label: "List", begin: onFirst }, button),
+      }),
+    );
+    act(() => container.querySelector<HTMLElement>(".bz-shell-rail")?.focus());
+    f6();
+    const byKey = focused();
+    act(() => container.querySelector<HTMLElement>("main button")?.blur());
+    act(() => navigate({ name: "settings" }));
+    expect([byKey, focused()]).toEqual(["First", "First"]);
   });
 
   it("puts focus on the centre when F6 comes to it on a screen with no scroll pane", () => {
