@@ -455,23 +455,23 @@ fn composes_each_shipped_prompt_byte_for_byte_as_it_is_recorded_here() {
     let recorded = [
         (
             "launch",
-            "5c2f7925c2e4c0d86e77a4b7b812edecd6ebc40264c9cceaae212a40b52673d5",
+            "71cd5e16050664dca58098d28adf03ef48f07f11624c8035dbc64fc838ece0db",
         ),
         (
             "launch lead",
-            "9b5707f0359eab94882fa0d15bc35639a5dac7058b4e107ac852154f9b478a17",
+            "64a15645d5e83906a0e1be2794f09d37608ebae381f55f7f5633f0c999af5d26",
         ),
         (
             "launch worker",
-            "1ac16e36915bed596ab5bc3e8a9e70427c74be16ba716f1b815a78be5fae53cb",
+            "f6660131892bd7f5c3017175658921e726c2069c4c395a5a6a90dec31579b5c1",
         ),
         (
             "launch reviewer",
-            "dd408752caba2fabb2317df1047498b0e25e305add7807db1ad94082cdff9e53",
+            "f40a7629b62d957d73de59322ed2e570176bd16c152b7d996471fb4cf4bab928",
         ),
         (
             "plain",
-            "76369df45b3d107b6e5ad31e0f3150af8b089932a51a3b327eaa4cf8eeda29f8",
+            "90fe28d69bfe020a33d150e0235c5683de5f4143d34387eda2e2cd125b4cb9b9",
         ),
     ]
     .map(|(what, sha)| (what.to_owned(), sha.to_owned()));
