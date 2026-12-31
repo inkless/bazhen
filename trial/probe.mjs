@@ -1,29 +1,25 @@
-// Loaded beside the app: logs who has the keyboard at each step, and does the steps.
-import { execFile } from "node:child_process";
+// Loaded beside the app that shows a real Bazhen: presses real keys, and asks the screen for the bar.
+import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
-import { BaseWindow, View, app, webContents } from "electron";
+import { BaseWindow, WebContentsView, app, nativeImage, webContents } from "electron";
 
 const run = promisify(execFile);
 const OUT = process.env.TRIAL_OUT;
+const AGENT = process.env.TRIAL_AGENT;
+const BAR = "Find in this page";
 const rest = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const t0 = Date.now();
-const log = (...what) =>
-  console.log(
-    `[${String(Date.now() - t0).padStart(6)}]`,
-    ...what.map((one) => (typeof one === "string" ? one : JSON.stringify(one))),
-  );
 const jxa = (script) =>
-  run("osascript", ["-l", "JavaScript", "-e", `ObjC.import("CoreGraphics"); ${script}`]).catch(
-    (error) => log("osascript failed", String(error)),
-  );
+  run("osascript", ["-l", "JavaScript", "-e", `ObjC.import("CoreGraphics"); ${script}`]);
 /** A real key, by its code on a Mac's keyboard, as a person's press comes. */
 const key = (code, flags = 0) =>
-  jxa(`for (const down of [true, false]) {
+  jxa(`${flags === CMD ? "const c = $.CGEventCreateKeyboardEvent(null, 55, true); $.CGEventSetFlags(c, " + CMD + "); $.CGEventPost(0, c); delay(0.1);" : ""}
+  for (const down of [true, false]) {
     const e = $.CGEventCreateKeyboardEvent(null, ${code}, down);
     $.CGEventSetFlags(e, ${flags});
     $.CGEventPost(0, e);
     delay(0.05);
-  }`);
+  }
+  ${flags === CMD ? "const d = $.CGEventCreateKeyboardEvent(null, 55, false); $.CGEventSetFlags(d, 0); $.CGEventPost(0, d);" : ""}`);
 const CMD = 0x100000;
 const SHIFT = 0x20000;
 const click = (x, y) =>
@@ -31,103 +27,108 @@ const click = (x, y) =>
     $.CGEventPost(0, $.CGEventCreateMouseEvent(null, type, { x: ${x}, y: ${y} }, 0));
     delay(0.05);
   }`);
+
+let failed = 0;
+const check = (what, holds, detail = "") => {
+  if (!holds) failed += 1;
+  console.log(`${holds ? "ok  " : "FAIL"} ${what} ${detail}`);
+};
+const page = () => webContents.fromId(1);
+const bar = () => webContents.getAllWebContents().find((one) => one.getTitle() === BAR);
+const barAt = (view = BaseWindow.getAllWindows()[0].contentView, left = 0, top = 0) => {
+  const { x, y, width, height } = view.getBounds();
+  const at = { x: left + x, y: top + y, width, height };
+  if (view instanceof WebContentsView && view.webContents.getTitle() === BAR) return at;
+  for (const child of view.children) {
+    const found = barAt(child, at.x, at.y);
+    if (found !== null) return found;
+  }
+  return null;
+};
 let shots = 0;
-const shot = async (name) => {
+/** How much of what the bar has drawn is on the screen, 0 to 1, with a picture kept. */
+const inSight = async (name) => {
   shots += 1;
   const file = `${OUT}/${String(shots).padStart(2, "0")}-${name}.png`;
-  await run("screencapture", ["-x", file]).catch((error) => log("no picture", String(error)));
-};
-
-let quiet = false;
-for (const name of ["addChildView", "removeChildView"]) {
-  const as = View.prototype[name];
-  View.prototype[name] = function (...given) {
-    log(`${this.constructor.name}.${name}`, given[0]?.webContents?.id ?? "?");
-    return as.apply(this, given);
-  };
-}
-let isWrapped = false;
-app.on("web-contents-created", (_event, made) => {
-  log("made", made.id);
-  if (!isWrapped) {
-    isWrapped = true;
-    let proto = made;
-    while (proto !== null && !Object.hasOwn(proto, "isFocused"))
-      proto = Object.getPrototypeOf(proto);
-    for (const name of ["isFocused", "focus"]) {
-      const as = proto[name];
-      proto[name] = function (...given) {
-        const gave = as.apply(this, given);
-        if (!quiet) log(`  ${this.id}.${name}() -> ${gave}`);
-        return gave;
-      };
-    }
+  await run("screencapture", ["-x", file]);
+  const at = barAt();
+  if (at === null) return 0;
+  const { x, y } = BaseWindow.getAllWindows()[0].getContentBounds();
+  const screen = nativeImage.createFromPath(file);
+  const drawn = (await bar().capturePage()).toBitmap();
+  const seen = screen.crop({ ...at, x: x + at.x, y: y + at.y }).toBitmap();
+  if (seen.length !== drawn.length) return `sizes ${seen.length} ${drawn.length}`;
+  const differs = (one, other, from) =>
+    [0, 1, 2].some((side) => Math.abs(drawn[one + side] - other[from + side]) > 40);
+  const ground = (28 * at.width + 11) * 4;
+  let [marks, there] = [0, 0];
+  for (let one = 0; one < drawn.length; one += 4) {
+    if (drawn[one + 3] !== 255 || !differs(one, drawn, ground)) continue;
+    marks += 1;
+    if (!differs(one, seen, one)) there += 1;
   }
-  for (const what of ["focus", "blur"]) made.on(what, () => log(`  ${made.id} ${what} event`));
-  made.on("before-input-event", (_e, { type, key: pressed, meta }) =>
-    log(`  ${made.id} hears ${type} ${meta ? "cmd+" : ""}${pressed}`),
+  return marks === 0 ? 0 : there / marks;
+};
+const inBar = (script) => bar()?.executeJavaScript(script);
+const count = () => inBar(`document.getElementById("count").textContent`);
+const inPane = () =>
+  page().executeJavaScript(
+    `document.hasFocus() && (document.querySelector(".reader .bz-scroll-pane")?.contains(document.activeElement) ?? false)`,
   );
-});
 
-const tree = (view) => ({
-  id: view.webContents?.id,
-  at: Object.values(view.getBounds()).join(","),
-  seen: view.getVisible(),
-  children: view.children.map(tree),
-});
-const state = async (name) => {
-  quiet = true;
-  const window = BaseWindow.getAllWindows()[0];
-  log(`== ${name}: window focused ${window.isFocused()} visible ${window.isVisible()}`);
-  log("   views", tree(window.contentView));
-  for (const one of webContents.getAllWebContents()) {
-    const says = await one
-      .executeJavaScript(
-        `({ has: document.hasFocus(), at: document.activeElement?.id || document.activeElement?.tagName, seen: document.visibilityState, asked: window.asked?.slice(-4), typed: document.getElementById("words")?.value, count: document.getElementById("count")?.textContent, size: innerWidth + "x" + innerHeight })`,
-      )
-      .catch(String);
-    log(`   ${one.id} isFocused ${one.isFocused()}`, says);
-  }
-  quiet = false;
-  await shot(name);
-};
-
-const page = () => webContents.fromId(1);
 const steps = async () => {
   const window = BaseWindow.getAllWindows()[0];
-  window.on("focus", () => log("  window focus event"));
-  window.on("blur", () => log("  window blur event"));
   app.focus({ steal: true });
   window.focus();
   await rest(1500);
-  await state("opened");
-  const { x, y } = window.getContentBounds();
-  await click(x + 200, y + 150);
-  await rest(700);
-  await state("clicked");
-  await page().executeJavaScript(`window.finds()`);
+  const { origin } = new URL(page().getURL());
+  console.log("page at", origin, "window focused", window.isFocused());
+  for (const place of ["/notebook", `/agents/${AGENT}/files`]) {
+    for (const file of ["plan.md", "site.html"]) {
+      const name = `${place === "/notebook" ? "notebook" : "details"}-${file}`;
+      await page().loadURL(`${origin}${place}/projects/trial/${file}`);
+      await rest(4000);
+      const at = await page().executeJavaScript(
+        `(() => { const r = document.querySelector(".reader .bz-scroll-pane").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + Math.min(200, r.height / 2) }; })()`,
+      );
+      const { x, y } = window.getContentBounds();
+      await click(x + at.x, y + at.y);
+      await rest(700);
+      check(`${name}: the person is in the file`, await inPane());
+      await key(3, CMD);
+      await rest(1500);
+      const share = await inSight(`${name}-open`);
+      check(`${name}: Cmd+F opens the bar in sight`, share > 0.8, String(share));
+      check(`${name}: the bar has the keyboard`, bar()?.isFocused() === true);
+      for (const code of [45, 14, 14, 2, 37, 14]) await key(code);
+      await rest(1500);
+      check(`${name}: typing finds`, (await count()) === "1 of 2", await count());
+      await key(36);
+      await rest(700);
+      check(`${name}: Enter goes on`, (await count()) === "2 of 2", await count());
+      await key(36, SHIFT);
+      await rest(700);
+      check(`${name}: Shift+Enter goes back`, (await count()) === "1 of 2", await count());
+      await inSight(`${name}-found`);
+      await key(53);
+      await rest(700);
+      check(`${name}: Escape closes it`, barAt() === null);
+      check(`${name}: the focus is back in the file`, await inPane());
+    }
+  }
+  // Nobody is in the page while another program is in front: the bar stays away.
+  execFileSync("osascript", ["-e", 'tell application "Finder" to activate']);
   await rest(1500);
-  await state("asked-by-the-page");
-  for (const code of [45, 14, 14, 2, 37, 14]) await key(code);
-  await rest(1200);
-  await state("typed-needle");
-  await key(36);
-  await rest(700);
-  await state("enter");
-  await key(36, SHIFT);
-  await rest(700);
-  await state("shift-enter");
-  await key(53);
-  await rest(700);
-  await state("escape");
-  await click(x + 200, y + 150);
-  await rest(500);
-  await key(3, CMD);
-  await rest(1500);
-  await state("cmd-f");
+  check("another program is in front", !window.isFocused());
+  await page().executeJavaScript(
+    `dispatchEvent(new KeyboardEvent("keydown", { key: "f", code: "KeyF", metaKey: true, bubbles: true, cancelable: true })); 0`,
+  );
+  await rest(1000);
+  check("no bar while the person is elsewhere", barAt() === null);
+  check("and the window stays behind", !window.isFocused());
 };
 app.whenReady().then(async () => {
-  await rest(6000);
-  await steps().catch((error) => log("FAILED", String(error?.stack)));
-  app.exit(0);
+  await rest(8000);
+  await steps().catch((error) => check("the steps ran", false, String(error?.stack)));
+  app.exit(failed === 0 ? 0 : 1);
 });
