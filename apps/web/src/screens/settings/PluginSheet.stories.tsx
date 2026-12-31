@@ -59,6 +59,9 @@ const [, ABOUT] = pluginContents().files;
 const FILES = [pluginFile("links.sh", SCRIPT, true), ...(ABOUT === undefined ? [] : [ABOUT])];
 const CONFIRMED = pluginContents({ files: FILES });
 
+/** A page as the daemon offers it, with where it leads. */
+const leading = (page: string) => `${page}, which leads to projects/${page}`;
+
 /** Never confirmed: all of it, and what of the folder isn't part of it. */
 export const New = () => (
   <Open offer={pluginOffer({ now: CONFIRMED, passedOver: [".git", "venv"], passedOverMore: 0 })} />
@@ -73,7 +76,7 @@ export const Short = () => (
       now: pluginContents({
         folder: "/home/me/.config/bazhen/plugins/status",
         leadsTo: "/home/me/work/status",
-        pages: ["website/status.html", "notes/leads/status.html"],
+        pages: ["website/status.html", "notes/leads/status.html"].map(leading),
         parts: [{ name: "page", run: "status.sh", timeLimitSeconds: 120 }],
         files: [pluginFile("status.sh", "#!/bin/sh\nexec bazhen tasks list --json\n", true)],
       }),
@@ -113,7 +116,7 @@ export const ChangedAround = () => (
       now: pluginContents({
         folder: "/home/me/work/tickets",
         leadsTo: "/srv/tickets",
-        pages: ["website/tickets.html"],
+        pages: ["website/tickets.html"].map(leading),
         files: [
           ...FILES,
           pluginFile("lib/ask.sh", "ask() { curl -sf; }\n", true),

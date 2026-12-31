@@ -34,7 +34,8 @@ pub struct MadePage {
     /// The plugin that makes it, by its name; null where none does, and then so is all else.
     #[cfg_attr(feature = "schema", schemars(schema_with = "text_schema"))]
     pub plugin: Option<String>,
-    /// When the file that is there was written, by its own time; null where there is none.
+    /// When the file that is there was written, by its own time; null where there is none, and where
+    /// one is there that can't be read.
     #[cfg_attr(feature = "schema", schemars(schema_with = "time_schema"))]
     pub made_at: Option<String>,
     /// Whether a run that makes it is under way, or waits for another page of the plugin.
