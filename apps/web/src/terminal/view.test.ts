@@ -113,6 +113,8 @@ it(
         .querySelector("textarea")
         ?.dispatchEvent(new KeyboardEvent("keydown", { key: "j", ctrlKey: true, bubbles: true }));
     press();
+    // Attachment can precede the first screen being drawn. A drop discards keys still waiting for it.
+    await expect.poll(() => story("storySent"), ATTACHES).toEqual(["old"]);
     Reflect.apply(Object(story("storyDrops")), undefined, []);
     const lost = view.state().status.kind;
     view.look(boundTo("new"));
