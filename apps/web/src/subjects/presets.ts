@@ -6,6 +6,23 @@ import type { Presets } from "../store/presets.ts";
 /** The presets the daemon has, by their keys: none while they aren't read. */
 export type PresetBook = ReadonlyMap<string, PresetDefinition>;
 
+/**
+ * What an agent started from no preset is called, and what it is told: everywhere the app names one,
+ * it takes the words from here.
+ */
+export const NO_PRESET = {
+  standard: {
+    title: "Standard",
+    says: "Told how to work with your other agents, nothing more.",
+    file: "prompts/bazhen.md",
+  },
+  minimal: {
+    title: "Minimal",
+    says: "A few words about Bazhen, nothing more.",
+    file: "prompts/plain.md",
+  },
+} as const;
+
 type Labelled = Pick<AgentListRow, "labels">;
 
 /** The key of the preset an agent was started from, which the daemon labels it with; null for none. */

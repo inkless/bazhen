@@ -19,7 +19,9 @@ use serde_json::json;
 
 #[cfg(target_os = "linux")]
 use crate::launch::{TURNS, colours};
-use crate::support::{Daemon, Res, UP, printed_after, terminal, wait_within};
+use crate::support::{
+    Daemon, Res, UP, nearly_full, printed_after, shortened, terminal, wait_within,
+};
 
 /// Past a turn that runs a tool once allowed.
 const TURN: Duration = Duration::from_secs(60);
@@ -224,9 +226,6 @@ fn an_agent_through_a_wrapper_follows_light_and_dark_once_restarted_with_its_cla
     daemon.explained(run()).unwrap();
 }
 
-/// How the reminder Bazhen ships for a memory that was shortened begins.
-const SHORTENED: &str = "Your memory was just shortened";
-
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn an_agent_started_through_a_wrapper_is_mailed_bazhens_reminder_once_its_memory_was_shortened() {
@@ -252,20 +251,17 @@ fn an_agent_started_through_a_wrapper_is_mailed_bazhens_reminder_once_its_memory
         heard("hello there")?;
         daemon.doing_becomes(agent, ActivityValue::Idle, UP)?;
         daemon.prompt(&launched, "/compact")?;
-        heard(SHORTENED)?;
+        heard(&shortened())?;
         let mail: Vec<(String, String)> =
             daemon.store_rows("SELECT agent_session_id, body FROM mailbox ORDER BY rowid")?;
         Ok((mail, agent.to_owned()))
     };
     let (mail, agent) = daemon.explained(run()).unwrap();
     assert!(
-        matches!(&mail[..], [(to, body)] if *to == agent && body.starts_with(SHORTENED)),
+        matches!(&mail[..], [(to, body)] if *to == agent && body.starts_with(&shortened())),
         "{mail:?}"
     );
 }
-
-/// How the reminder Bazhen ships for a memory that is nearly full begins.
-const NEARLY_FULL: &str = "Your memory is nearly full";
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
@@ -312,7 +308,7 @@ fn an_agent_started_through_a_wrapper_says_how_full_it_is_and_is_mailed_the_firs
             turn(fill, " [[fake:holds:40000]]")?;
         }
         wait_within("the model sent the first reminder", UP, || {
-            Ok(model.requests().iter().any(|r| r.contains(NEARLY_FULL)))
+            Ok(model.requests().iter().any(|r| r.contains(&nearly_full())))
         })?;
         daemon.doing_becomes(agent, ActivityValue::Idle, UP)?;
         let told: Vec<(String, String)> = daemon.store_rows(
@@ -330,7 +326,7 @@ fn an_agent_started_through_a_wrapper_says_how_full_it_is_and_is_mailed_the_firs
         "{told:?}"
     );
     assert!(
-        matches!(&mail[..], [(to, body)] if *to == agent && body.starts_with(NEARLY_FULL)),
+        matches!(&mail[..], [(to, body)] if *to == agent && body.starts_with(&nearly_full())),
         "{mail:?}"
     );
 }

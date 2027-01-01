@@ -24,7 +24,7 @@ bazhen docs skills says how to write one.";
 const EXAMPLES: [Example; 1] = [Example {
     name: "question-plan",
     files: &[("SKILL.md", QUESTION_PLAN, 0o644)],
-    next: "Every agent gets it as it next starts, but a Plain one: change it as you like, or remove its \
+    next: "Every agent gets it as it next starts, but a Minimal one: change it as you like, or remove its \
            folder to have it no more.\n\
            A Codex conversation from before your first skill doesn't get it: start a new agent.",
 }];

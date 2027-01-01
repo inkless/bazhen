@@ -8,7 +8,7 @@ import type { SizeClass } from "../../shell/Shell.tsx";
 import { WayBack } from "../../shell/WayBack.tsx";
 import { useAgent } from "../../subjects/agent.ts";
 import { AgentLabel, agentLabel } from "../../subjects/agent-name.tsx";
-import { presetOf, usePresets } from "../../subjects/presets.ts";
+import { NO_PRESET, presetOf, usePresets } from "../../subjects/presets.ts";
 import { useAgentTold, useStartTexts } from "../../subjects/start-texts.ts";
 import { presetName } from "../agent/agent.ts";
 import { failureOf } from "../../subjects/refusal.ts";
@@ -44,7 +44,8 @@ function Part({ part: { of, text }, isAll, name, preset }: PartProps) {
     );
   }
   if (of === "plain") {
-    return <Fold title="Plain" says="A few words about Bazhen" pieces={pieces(text)} isOpen />;
+    const { title, says } = NO_PRESET.minimal;
+    return <Fold title={title} says={says} pieces={pieces(text)} isOpen />;
   }
   const [title, says] =
     of === "preset" && preset === undefined ? [name, "Its preset's words"] : headOf(of, preset);

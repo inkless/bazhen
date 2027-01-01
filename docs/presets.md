@@ -8,13 +8,17 @@ bazhen agents launch claude-code --as reviewer
 bazhen presets  # lists them, and any file of yours that can't be used
 ```
 
-A preset limits nothing: any agent may do what any other may. An agent started from a shell without one
-has **No preset**: it gets only [what every agent is told](#what-every-agent-is-told). An agent started as
-**Plain**, in the page's form, isn't told how to work with Bazhen, only [a few words](#plain-agents) about
-it. An agent's Details say which it is. To read a text, press **Read** beside it in Settings: its page
-says which file changes it.
+A preset limits nothing: any agent may do what any other may. Without one, an agent is one of these:
 
-No preset names a model: `--model` does at the start, or
+- **Standard:** told how to work with your other agents, nothing more. It gets
+  [what every agent is told](#what-every-agent-is-told). The app's form begins with it, and a start from a
+  shell without `--as` is one.
+- **Minimal:** [a few words](#minimal-agents) about Bazhen, nothing more. It is started in the app's form.
+
+An agent's Details say which it is. To read a text, press **Read** beside it in Settings: its page says
+which file changes it.
+
+None of Bazhen's presets names a model: `--model` does at the start, or
 [`config.toml` for every start](configuration.md#the-model-new-agents-start-on).
 
 ## Write your own
@@ -67,7 +71,7 @@ own project is written with the permissions the agent has: nothing is added for 
 computer can't have one.
 
 A changed file counts for agents launched from then on. A running agent keeps its text, also when it is
-started again, and is then told the folder set on it too, unless it is a Plain one. A file that can't be
+started again, and is then told the folder set on it too, unless it is a Minimal one. A file that can't be
 read is reported and skipped, and the last good text, or Bazhen's, stands.
 
 ## A text for some tasks only
@@ -86,7 +90,7 @@ Before the preset's text comes Bazhen's own: how to use `bazhen`, whom to ask, h
 Write to me in German. Never push to a main branch.
 ```
 
-Agents started from then on are told it last, after their preset, exactly as you wrote it. Plain agents
+Agents started from then on are told it last, after their preset, exactly as you wrote it. Minimal agents
 are too. `bazhen presets` says if the file can't be used.
 
 **To change Bazhen's text,** write these in `~/.config/bazhen/prompts/`. `bazhen.md` replaces Bazhen's text;
@@ -94,24 +98,24 @@ are too. `bazhen presets` says if the file can't be used.
 
 | File            | Says                                   | Can use                                 |
 | --------------- | -------------------------------------- | --------------------------------------- |
-| `bazhen.md`     | what every agent but Plain is told     | `{{folder}}`, its project's folder      |
+| `bazhen.md`     | what every agent but Minimal is told   | `{{folder}}`, its project's folder      |
 | `preset.md`     | how an agent with a preset starts      | `{{bazhen}}`, `{{title}}`, `{{prompt}}` |
-| `plain.md`      | what a Plain agent is told             | nothing                                 |
+| `plain.md`      | what a Minimal agent is told           | nothing                                 |
 | `agent-mail.md` | how another agent's message reaches it | `{{sender}}`, `{{from}}`, `{{message}}` |
 
 Each replaces Bazhen's own at its next use. `bazhen docs prompts/bazhen.md` prints Bazhen's, to begin from.
 A text can't hold any other `{{`: such a file is skipped, and `bazhen presets` says why. A blank file has
 agents start with no instructions of Bazhen's, only with your `AGENTS.md`.
 
-`agent-mail.md` counts for every agent, a Plain one too, and has to hold `{{sender}}` and `{{message}}`:
+`agent-mail.md` counts for every agent, a Minimal one too, and has to hold `{{sender}}` and `{{message}}`:
 without them, or blank, it is skipped. `{{from}}` is whom to answer, as `bazhen agents send` takes it.
 
 Agents can ask for presets too, so a problem names the file, the line and the kind of mistake, never what
 the file says.
 
-### Plain agents
+### Minimal agents
 
-A Plain agent is for a quick question, or work that has nothing to do with Bazhen. It is told in four
+A Minimal agent is for a quick question, or work that has nothing to do with Bazhen. It is told in four
 sentences that it runs in Bazhen, that `bazhen` reaches the other agents and prints these docs, to use it
 when asked, and never to leave a question for you only in its text. Your `AGENTS.md` comes after them. It
 gets no reminders as its memory runs out. To have it told only your `AGENTS.md`, make `prompts/plain.md` a
@@ -119,7 +123,7 @@ blank file.
 
 ## Instructions for one project
 
-Every agent but a Plain one is told to read two files in its project's folder in the notebook, `projects/<name>/`, before
+Every agent but a Minimal one is told to read two files in its project's folder in the notebook, `projects/<name>/`, before
 it starts and after its memory was shortened:
 
 - `standing-decisions.md`: your instructions, and what was decided
@@ -130,8 +134,30 @@ them. Agents are told to change them only when you ask or their preset says so, 
 that. To see a wrong change, [keep old versions](notebook.md#old-versions-of-files). Nothing in them counts as
 an answer to a permission request.
 
-For what belongs to no project, make the folder `projects/notes/` with an `AGENTS.md` that says how notes
-are written. Agents save there when you say so, as in "save this in notes".
+For example, in `standing-decisions.md`:
+
+```markdown
+- 2026-03-02: Prices are shown with tax.
+- 2026-03-09: No new dependency without asking me.
+```
+
+and in `playbook.md`:
+
+```markdown
+- Run `make test` before you call a change done.
+- A lead keeps at most three agents at work.
+- A worker needn't wait for a yes on its plan, unless the change touches the database.
+```
+
+Bazhen's own texts leave such choices to you: how many agents a lead keeps at work, for one, is in none of
+them. What holds for all your projects goes in [`AGENTS.md`](#what-every-agent-is-told).
+
+For what belongs to no project, make the folder `projects/notes/` in the notebook, with an `AGENTS.md` that
+says how notes are written, and tell every agent of it in your own `~/.config/bazhen/AGENTS.md`:
+
+```markdown
+When I say "save this in notes", it goes in ~/.local/share/bazhen/notebook/projects/notes: read AGENTS.md there first.
+```
 
 ## When an agent's memory runs out
 

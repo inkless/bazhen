@@ -17,6 +17,7 @@ mod remote_mail;
 mod screen;
 #[cfg(target_os = "linux")]
 mod shells;
+mod told;
 mod view;
 mod views_socket;
 
@@ -43,6 +44,7 @@ pub(crate) use remote_mail::Mac;
 pub(crate) use screen::{Shown, replay, replay_resized};
 #[cfg(target_os = "linux")]
 pub(crate) use shells::{Kind, RcShell};
+pub(crate) use told::{fleet_line, folder_line, nearly_full, plain_line, shortened};
 pub(crate) use view::{Opening, Seen, Size, View};
 pub(crate) use views_socket::ViewSocket;
 

@@ -33,13 +33,15 @@ describe("the presets in Settings", () => {
       [
         "LeadWhat a lead does.",
         "MineYour fileWhat a mine does.",
-        "PlainYour fileNo preset: only a few words about Bazhen.",
+        "StandardTold how to work with your other agents, nothing more.",
+        "MinimalYour fileA few words about Bazhen, nothing more.",
         "All agentsYour fileWhat you tell every agent.",
       ],
       [
         ["Read Lead", "/presets/lead"],
         ["Read Mine", "/presets/mine"],
-        ["Read Plain", "/presets/all/plain"],
+        ["Read Standard", "/presets/all/text"],
+        ["Read Minimal", "/presets/all/plain"],
         ["Read All agents", "/presets/all/own"],
       ],
     ]);

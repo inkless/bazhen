@@ -162,7 +162,7 @@ describe("what agents start with", () => {
     ]);
   });
 
-  it("shows the few words a Plain agent starts with, or that the person's file says nothing", async () => {
+  it("shows the few words a Minimal agent starts with, or that the person's file says nothing", async () => {
     await open({ show: { of: "plain" } });
     const shipped = [words("h2.starts-title"), words(".starts-told")];
     unmount();
@@ -173,7 +173,7 @@ describe("what agents start with", () => {
     });
     expect([shipped, words(".starts-file"), words(".starts-told")]).toEqual([
       [
-        ["Plain"],
+        ["Minimal"],
         ["You run in Bazhen, beside other agents. bazhen --help says how to reach them."],
       ],
       [
@@ -216,8 +216,8 @@ describe("what agents start with", () => {
     await open();
     expect([words("nav section"), words("nav [aria-current]"), words("h2.starts-title")]).toEqual([
       [
-        "PresetsLeadRelease writerPlain",
-        "SharedAll agentsBazhen's textReminders",
+        "PresetsLeadRelease writerStandardMinimal",
+        "SharedAll agentsReminders",
         "Bazhen's toolsFor Claude CodeFor Codex",
       ],
       ["Lead"],
@@ -246,7 +246,7 @@ describe("what agents start with", () => {
       [words("h1"), words("header a"), document.querySelectorAll("nav").length],
     ]).toEqual([
       [["What agents start with"], ["Settings"], 1],
-      [["Bazhen's text"], ["What agents start with"], 0],
+      [["Standard"], ["What agents start with"], 0],
     ]);
   });
 

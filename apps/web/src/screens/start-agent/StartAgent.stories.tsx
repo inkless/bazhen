@@ -187,7 +187,7 @@ export const OwnPreset = () => (
   />
 );
 
-/** While the presets are read: Plain can be started meanwhile. */
+/** While the presets are read: Standard and Minimal can be started meanwhile. */
 export const PresetsReading = () => (
   <Opened
     answer={(path) => (path === "/v1/presets" ? new Promise(() => undefined) : answer(path))}
