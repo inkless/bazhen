@@ -51,13 +51,26 @@
 }
 
 .task-page-room {
+  /* From script (`shell/right-panel.tsx`): how wide the person made the column beside the text, the
+     least it has, and the least it leaves the text. */
+  --task-side: 0px;
+  --least-task-side: 0px;
+  --least-task-text: 0px;
+
   display: grid;
   flex: 1;
-  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-columns:
+    minmax(0, 1fr)
+    min(var(--task-side), max(var(--least-task-side), 100% - var(--least-task-text)));
   min-block-size: 0;
 }
 
-.task-page-room > * + * {
+/* What its edge, which doesn't scroll, stands in. */
+.task-page-beside {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
   border-inline-start: var(--stroke-hairline) solid var(--color-border);
 }
 

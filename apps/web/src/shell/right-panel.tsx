@@ -41,11 +41,11 @@ const CELL = 0.6;
 export const leastTerminal = (fontSize: number) =>
   Math.ceil(COLUMNS * CELL * fontSize + 2 * EDGE_PX);
 
-/** What a terminal and its panels stand in. */
+/** What a terminal and its panels stand in, or another screen and the column beside it. */
 export interface Room {
   /** Whose width it has; null until that is on the page. */
   readonly element: HTMLElement | null;
-  /** The width the terminal keeps beside a panel, in px. */
+  /** The width the terminal, or what is in its place, keeps beside a panel, in px. */
   readonly leastTerminal: number;
 }
 
@@ -167,18 +167,72 @@ export function usePanel(
 /** The edge between the terminal and `panel` at its right, which resizes the panel. */
 export function PanelEdge({ panel }: { panel: Panel }) {
   const { widths, size } = usePanels();
-  const room = use(RoomContext);
-  const usual = useOfWidth(room, USUAL_WIDTH[panel].of);
-  const least = LEAST_WIDTH[panel];
+  return (
+    <WidthEdge
+      label={`Width of ${NAMES[panel]}`}
+      room={use(RoomContext)}
+      width={widths[panel]}
+      usual={USUAL_WIDTH[panel].of}
+      least={LEAST_WIDTH[panel]}
+      onSize={(next) => size(panel, next)}
+    />
+  );
+}
+
+/** The column beside the text on a task's page: its width until resized, and what the text keeps, in px. */
+const TASK_USUAL = 340;
+const TASK_TEXT = 480;
+
+type TaskSideStyle = CSSProperties & {
+  readonly "--task-side": string;
+  readonly "--least-task-side": string;
+  readonly "--least-task-text": string;
+};
+
+/** How wide that column is in `room`, for the grid it and the text are in, and the edge between them. */
+export function useTaskSide(room: HTMLElement | null) {
+  const { widths, sizeTask } = usePanels();
+  const least = LEAST_WIDTH.task;
+  const style: TaskSideStyle = {
+    "--task-side": `${widths.task ?? TASK_USUAL}px`,
+    "--least-task-side": `${least}px`,
+    "--least-task-text": `${TASK_TEXT}px`,
+  };
+  const edge = (
+    <WidthEdge
+      label="Width of what is beside the text"
+      room={{ element: room, leastTerminal: TASK_TEXT }}
+      width={widths.task}
+      usual={() => TASK_USUAL}
+      least={least}
+      onSize={sizeTask}
+    />
+  );
+  return { style, edge };
+}
+
+type WidthEdgeProps = {
+  label: string;
+  room: Room | null;
+  /** As wide as it was made; null for the usual width, which `usual` has for a room's. */
+  width: number | null;
+  usual: (room: number) => number;
+  least: number;
+  onSize: (px: number | null) => void;
+};
+
+/** The edge of a column at the right of `room`, no wider than leaves the rest of that its least. */
+function WidthEdge({ label, room, width, usual, least, onSize }: WidthEdgeProps) {
+  const first = useOfWidth(room, usual);
   const most = useOfWidth(room, (_, px) => Math.max(least, px));
   return (
     <ResizeEdge
-      label={`Width of ${NAMES[panel]}`}
-      size={Math.min(widths[panel] ?? usual, most)}
+      label={label}
+      size={Math.min(width ?? first, most)}
       least={least}
       most={most}
-      onResize={(next) => size(panel, next)}
-      onReset={() => size(panel, null)}
+      onResize={onSize}
+      onReset={() => onSize(null)}
     />
   );
 }

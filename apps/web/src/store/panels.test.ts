@@ -18,7 +18,7 @@ function memory() {
   };
 }
 
-const NO_WIDTHS = { details: null, changes: null, shells: null };
+const NO_WIDTHS = { details: null, changes: null, shells: null, task: null };
 const SHELLS = { place: "bottom", isOpen: undefined, height: null } as const;
 const NEW: PanelsState = { right: undefined, shells: SHELLS, widths: NO_WIDTHS, over: null };
 
@@ -44,11 +44,16 @@ describe("parseKept", () => {
 
   it("takes a width that is a whole number of px no less than the panel's least", () => {
     expect([
-      widthsIn({ details: 320, changes: 400, shells: 320 }),
-      widthsIn({ details: 319, changes: 399, shells: 319 }),
+      widthsIn({ details: 320, changes: 400, shells: 320, task: 280 }),
+      widthsIn({ details: 319, changes: 399, shells: 319, task: 279 }),
       widthsIn({ details: 400.5, changes: "500" }),
       widthsIn("wide"),
-    ]).toEqual([{ details: 320, changes: 400, shells: 320 }, NO_WIDTHS, NO_WIDTHS, NO_WIDTHS]);
+    ]).toEqual([
+      { details: 320, changes: 400, shells: 320, task: 280 },
+      NO_WIDTHS,
+      NO_WIDTHS,
+      NO_WIDTHS,
+    ]);
   });
 
   it("takes Details' width from where it was kept before, until it is given or reset", () => {
@@ -265,6 +270,19 @@ describe("createPanels", () => {
         { ...NO_WIDTHS, changes: 700 },
       ],
       "404",
+    ]);
+  });
+
+  it("keeps the width of the column beside a task's text, and opens no panel for it", () => {
+    const storage = memory();
+    const panels = createPanels(storage);
+    panels.sizeTask(420);
+    const sized = [panels.current(), createPanels(storage).current()];
+    panels.sizeTask(null);
+    expect([...sized, createPanels(storage).current()]).toEqual([
+      { ...NEW, widths: { ...NO_WIDTHS, task: 420 } },
+      { ...NEW, widths: { ...NO_WIDTHS, task: 420 } },
+      NEW,
     ]);
   });
 
