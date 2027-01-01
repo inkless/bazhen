@@ -21,7 +21,7 @@ const RENAMES: [(&str, &str); 1] = [("coordinator", "lead")];
 const PROMPTS: [(Kind, &str); 4] = [
     (Kind::Bazhen, include_str!("../config/prompts/bazhen.md")),
     (Kind::Preset, include_str!("../config/prompts/preset.md")),
-    (Kind::Plain, include_str!("../config/prompts/plain.md")),
+    (Kind::Minimal, include_str!("../config/prompts/minimal.md")),
     (
         Kind::AgentMail,
         include_str!("../config/prompts/agent-mail.md"),

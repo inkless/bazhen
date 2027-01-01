@@ -49,7 +49,7 @@ export const ChangedCompact = () => <Over told={TOLD.changed} size="compact" />;
 /** Started with no preset. */
 export const NoPreset = () => <Over told={TOLD.noPreset} preset={null} />;
 
-export const Plain = () => <Over told={TOLD.plain} preset={null} />;
+export const Minimal = () => <Over told={TOLD.minimal} preset={null} />;
 
 /** A Minimal agent from before there were words for one. */
 export const ToldNothing = () => <Over told={TOLD.nothing} preset={null} />;

@@ -16,8 +16,8 @@ pub(crate) fn fleet_line() -> String {
 }
 
 /// How what a Minimal agent is told in its place begins.
-pub(crate) fn plain_line() -> String {
-    start_of(&Config::new(None).current().plain())
+pub(crate) fn minimal_line() -> String {
+    start_of(&Config::new(None).current().minimal())
 }
 
 /// How the line that names the agent's shared folder starts, up to the first letter of its path.

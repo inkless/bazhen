@@ -11,7 +11,7 @@ use bazhen_testkit::fake_anthropic::FakeAnthropic;
 use serde_json::{Value, json};
 
 use crate::support::{
-    Daemon, Res, UP, fleet_line, folder_line, plain_line, printed_after, wait_within,
+    Daemon, Res, UP, fleet_line, folder_line, minimal_line, printed_after, wait_within,
 };
 
 /// A daemon whose Claude Code agents take turns from `model`.
@@ -251,14 +251,14 @@ fn claude_code_is_sent_bazhens_instructions_unless_its_launch_asks_for_none() {
     let run = || -> Res<_> {
         let mut told = Vec::new();
         for fields in [
-            json!({ "idempotencyKey": "plain", "instructions": "none" }),
+            json!({ "idempotencyKey": "minimal", "instructions": "none" }),
             json!({ "idempotencyKey": "told" }),
         ] {
             let launched = daemon.launch_agent_with(fields)?;
             daemon.agent_running(launched.agent_id.as_str())?;
             let requests = turn(&daemon, &model, &launched, "Say hello.")?;
             told.push(
-                [fleet_line(), folder_line(), plain_line()]
+                [fleet_line(), folder_line(), minimal_line()]
                     .map(|line| requests.iter().any(|r| r.contains(&line))),
             );
         }

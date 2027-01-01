@@ -918,7 +918,7 @@ export type Timestamp = z.infer<typeof Timestamp>;
 export const TodaysText = z.enum(["same", "different", "unknown", "gone", "noFolder"]);
 export type TodaysText = z.infer<typeof TodaysText>;
 
-export const ToldOf = z.enum(["whole", "shared", "preset", "folder", "plain", "own", "worktree"]);
+export const ToldOf = z.enum(["whole", "shared", "preset", "folder", "minimal", "own", "worktree"]);
 export type ToldOf = z.infer<typeof ToldOf>;
 
 export const Tone = z.enum(["neutral", "accent", "positive", "caution", "attention", "danger"]);
@@ -1461,7 +1461,7 @@ export type AgentMessage = z.infer<typeof AgentMessage>;
 export const AgentNamesLists = z.object({ agents: z.array(AgentNameRow) });
 export type AgentNamesLists = z.infer<typeof AgentNamesLists>;
 
-export const AgentToldResponse = z.discriminatedUnion("kind", [z.object({ kind: z.literal("told"), parts: z.array(ToldPart), plain: z.boolean(), today: TodaysText }), z.object({ kind: z.literal("nothing"), worktree: z.string().optional() }), z.object({ kind: z.literal("unkept") })]);
+export const AgentToldResponse = z.discriminatedUnion("kind", [z.object({ kind: z.literal("told"), minimal: z.boolean(), parts: z.array(ToldPart), today: TodaysText }), z.object({ kind: z.literal("nothing"), worktree: z.string().optional() }), z.object({ kind: z.literal("unkept") })]);
 export type AgentToldResponse = z.infer<typeof AgentToldResponse>;
 
 export const AskedPagesLists = z.object({ pages: z.array(AskedPageRow).max(100) });
@@ -1719,7 +1719,7 @@ export type PluginsLists = z.infer<typeof PluginsLists>;
 export const ShellPage = z.object({ fields: ShellPageFields, lists: ShellPageLists });
 export type ShellPage = z.infer<typeof ShellPage>;
 
-export const StartTextsResponse = z.object({ own: z.string(), plain: z.string(), presets: z.array(StartText), reminders: Reminders, shared: z.array(TextPiece), tools: z.array(HarnessVerbs), worktree: z.array(TextPiece) });
+export const StartTextsResponse = z.object({ minimal: z.string(), own: z.string(), presets: z.array(StartText), reminders: Reminders, shared: z.array(TextPiece), tools: z.array(HarnessVerbs), worktree: z.array(TextPiece) });
 export type StartTextsResponse = z.infer<typeof StartTextsResponse>;
 
 export const StateSnapshot = z.object({ agents: z.array(Agent), assignments: z.array(Assignment).default([]), attention: z.array(Attention), environments: z.array(Environment), epoch: z.string(), eventId: z.number().int().min(0).max(9007199254740991), messages: z.array(Message), notices: z.array(Notice).default([]), observed: z.array(ObservedMessage).default([]), shells: z.array(Shell).default([]), tasks: z.array(Task).default([]) });

@@ -184,11 +184,11 @@ impl AlsoTold {
 #[derive(Clone)]
 pub struct Told {
     words: Arc<ToldWords>,
-    plain: Arc<PlainWords>,
+    minimal: Arc<MinimalWords>,
 }
 
-/// The words of a Plain agent.
-type PlainWords = dyn Fn() -> Prompt + Send + Sync;
+/// The words of a Minimal agent.
+type MinimalWords = dyn Fn() -> Prompt + Send + Sync;
 
 /// The words, given an agent's labels.
 type ToldWords = dyn Fn(&BTreeMap<LabelWord, LabelWord>) -> ToldNow + Send + Sync;
@@ -217,15 +217,15 @@ impl Told {
     ) -> Self {
         Self {
             words: Arc::new(move |labels| now(labels).into()),
-            plain: Arc::new(Prompt::default),
+            minimal: Arc::new(Prompt::default),
         }
     }
 
-    /// The same, a Plain agent told `now`'s words in place of nothing.
+    /// The same, a Minimal agent told `now`'s words in place of nothing.
     #[must_use]
-    pub fn and_plain(self, now: impl Fn() -> Prompt + Send + Sync + 'static) -> Self {
+    pub fn and_minimal(self, now: impl Fn() -> Prompt + Send + Sync + 'static) -> Self {
         Self {
-            plain: Arc::new(now),
+            minimal: Arc::new(now),
             ..self
         }
     }
@@ -241,10 +241,10 @@ impl Told {
         (self.words)(labels)
     }
 
-    /// What a Plain agent launched now is told.
+    /// What a Minimal agent launched now is told.
     #[must_use]
-    pub fn plain_now(&self) -> Prompt {
-        (self.plain)()
+    pub fn minimal_now(&self) -> Prompt {
+        (self.minimal)()
     }
 }
 

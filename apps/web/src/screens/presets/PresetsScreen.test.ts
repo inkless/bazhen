@@ -90,7 +90,7 @@ describe("what agents start with", () => {
       preset("lead"),
       preset("release-writer"),
       { of: "text" },
-      { of: "plain" },
+      { of: "minimal" },
       { of: "own" },
       { of: "reminders" },
     ];
@@ -113,7 +113,7 @@ describe("what agents start with", () => {
         `${shipped("prompts/bazhen.md")} What you write in AGENTS.md is added after it. How to write one`,
       ],
       [
-        `${shipped("prompts/plain.md")} What you write in AGENTS.md is added after it. How to write one`,
+        `${shipped("prompts/minimal.md")} What you write in AGENTS.md is added after it. How to write one`,
       ],
       [`Your file: ${at("AGENTS.md")}. More in the docs`],
       [shipped("reminders/nearly-full.md"), `Your file: ${at("reminders/shortened.md")}.`],
@@ -163,13 +163,13 @@ describe("what agents start with", () => {
   });
 
   it("shows the few words a Minimal agent starts with, or that the person's file says nothing", async () => {
-    await open({ show: { of: "plain" } });
+    await open({ show: { of: "minimal" } });
     const shipped = [words("h2.starts-title"), words(".starts-told")];
     unmount();
     await open({
-      show: { of: "plain" },
-      presets: presetsAnswer([LEAD], { files: ["prompts/plain.md"] }),
-      texts: () => ({ ...START_TEXTS, plain: "" }),
+      show: { of: "minimal" },
+      presets: presetsAnswer([LEAD], { files: ["prompts/minimal.md"] }),
+      texts: () => ({ ...START_TEXTS, minimal: "" }),
     });
     expect([shipped, words(".starts-file"), words(".starts-told")]).toEqual([
       [
@@ -177,7 +177,7 @@ describe("what agents start with", () => {
         ["You run in Bazhen, beside other agents. bazhen --help says how to reach them."],
       ],
       [
-        `Your file: ${at("prompts/plain.md")}. It says nothing. What you write in AGENTS.md is added after it. How to write one`,
+        `Your file: ${at("prompts/minimal.md")}. It says nothing. What you write in AGENTS.md is added after it. How to write one`,
       ],
       [],
     ]);

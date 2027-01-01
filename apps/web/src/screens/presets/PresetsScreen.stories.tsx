@@ -41,7 +41,7 @@ export const OwnPreset = () => <Over show={{ of: "preset", key: "release-writer"
 
 export const SharedText = () => <Over show={{ of: "text" }} />;
 
-export const Plain = () => <Over show={{ of: "plain" }} />;
+export const Minimal = () => <Over show={{ of: "minimal" }} />;
 
 /** The person's own words for all agents. */
 export const OwnWords = () => <Over show={{ of: "own" }} files={["AGENTS.md"]} />;

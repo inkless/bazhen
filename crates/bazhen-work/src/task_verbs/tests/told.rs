@@ -122,40 +122,50 @@ fn an_agent_is_launched_on_the_user_s_own_words_as_written_and_shown_them_as_a_p
     }
 }
 
-/// The text a Plain agent was given, joined, whose each part is, and how today's compares.
-fn text_of_plain(f: &Fixture, agent: &str) -> (String, Vec<ToldOf>, TodaysText) {
+/// The text a Minimal agent was given, joined, whose each part is, and how today's compares.
+fn text_of_minimal(f: &Fixture, agent: &str) -> (String, Vec<ToldOf>, TodaysText) {
     match told(f, agent) {
         AgentToldResponse::Told {
             parts,
             today,
-            plain: true,
+            minimal: true,
         } => (joined(&parts), kinds(&parts), today),
         other => panic!("{agent}: {other:?}"),
     }
 }
 
 #[test]
-fn a_plain_agent_is_launched_on_its_short_text_and_the_user_s_own_words_and_shown_both() {
-    use ToldOf::{Own, Plain};
+fn a_minimal_agent_is_launched_on_its_short_text_and_the_user_s_own_words_and_shown_both() {
+    use ToldOf::{Minimal, Own};
     let f = fixture();
     let own = "Ask {{name}} in {{folder}}/x first.";
     let none = json!({ "instructions": "none" });
-    let short = texts(&f).plain;
+    let short = texts(&f).minimal;
     assert!(short.starts_with("You run in Bazhen"), "{short}");
     let without = plain(&f, "without", &none);
     write(&f.config().join("AGENTS.md"), own);
     let with = plain(&f, "with", &none);
-    write(&f.config().join("prompts/plain.md"), " \n");
+    let id = with.clone();
+    let stored = on_store(&f, move |store| store.reads().kept_prompt(&id))
+        .unwrap()
+        .unwrap();
+    assert_eq!(stored.parts().first(), Some(&("plain", short.as_str())));
+    write(&f.config().join("prompts/minimal.md"), " \n");
     let own_alone = plain(&f, "own-alone", &none);
-    assert_eq!(texts(&f).plain, "");
+    assert_eq!(texts(&f).minimal, "");
     let both = format!("{short}\n\n{own}");
     for (agent, text, parts, today) in [
-        (without, short.as_str(), vec![Plain], TodaysText::Different),
-        (with, &both, vec![Plain, Own], TodaysText::Different),
+        (
+            without,
+            short.as_str(),
+            vec![Minimal],
+            TodaysText::Different,
+        ),
+        (with, &both, vec![Minimal, Own], TodaysText::Different),
         (own_alone, own, vec![Own], TodaysText::Same),
     ] {
         assert_eq!(kept(&f, &agent).as_deref(), Some(text));
-        assert_eq!(text_of_plain(&f, &agent), (text.to_owned(), parts, today));
+        assert_eq!(text_of_minimal(&f, &agent), (text.to_owned(), parts, today));
     }
 }
 
@@ -197,7 +207,7 @@ fn serves_what_an_agent_told_nothing_else_was_told_of_its_worktree() {
 #[test]
 fn tells_an_agent_told_nothing_from_one_whose_text_was_not_kept() {
     let f = fixture();
-    write(&f.config().join("prompts/plain.md"), "");
+    write(&f.config().join("prompts/minimal.md"), "");
     let agent = plain(&f, "none", &json!({ "instructions": "none" }));
     assert_eq!(
         told(&f, &agent),

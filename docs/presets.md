@@ -100,7 +100,7 @@ are too. `bazhen presets` says if the file can't be used.
 | --------------- | -------------------------------------- | --------------------------------------- |
 | `bazhen.md`     | what every agent but Minimal is told   | `{{folder}}`, its project's folder      |
 | `preset.md`     | how an agent with a preset starts      | `{{bazhen}}`, `{{title}}`, `{{prompt}}` |
-| `plain.md`      | what a Minimal agent is told           | nothing                                 |
+| `minimal.md`    | what a Minimal agent is told           | nothing                                 |
 | `agent-mail.md` | how another agent's message reaches it | `{{sender}}`, `{{from}}`, `{{message}}` |
 
 Each replaces Bazhen's own at its next use. `bazhen docs prompts/bazhen.md` prints Bazhen's, to begin from.
@@ -118,7 +118,7 @@ the file says.
 A Minimal agent is for a quick question, or work that has nothing to do with Bazhen. It is told in four
 sentences that it runs in Bazhen, that `bazhen` reaches the other agents and prints these docs, to use it
 when asked, and never to leave a question for you only in its text. Your `AGENTS.md` comes after them. It
-gets no reminders as its memory runs out. To have it told only your `AGENTS.md`, make `prompts/plain.md` a
+gets no reminders as its memory runs out. To have it told only your `AGENTS.md`, make `prompts/minimal.md` a
 blank file.
 
 ## Instructions for one project

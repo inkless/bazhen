@@ -24,7 +24,7 @@ const words = (selector: string) =>
 describe("the presets in Settings", () => {
   it("each lead to what they say, as do the words for all, a person's own marked as theirs", async () => {
     const mine = presetDefinition("mine", { source: "user" });
-    await open(() => presetsAnswer([LEAD, mine], { files: ["AGENTS.md", "prompts/plain.md"] }));
+    await open(() => presetsAnswer([LEAD, mine], { files: ["AGENTS.md", "prompts/minimal.md"] }));
     const ways = [...document.querySelectorAll("li a")];
     expect([
       words("li .preset-list-words"),
@@ -41,7 +41,7 @@ describe("the presets in Settings", () => {
         ["Read Lead", "/presets/lead"],
         ["Read Mine", "/presets/mine"],
         ["Read Standard", "/presets/all/text"],
-        ["Read Minimal", "/presets/all/plain"],
+        ["Read Minimal", "/presets/all/minimal"],
         ["Read All agents", "/presets/all/own"],
       ],
     ]);

@@ -39,10 +39,10 @@ impl Agents {
             return Ok(AgentToldResponse::Unkept);
         };
         let parts = parts_of(&kept);
-        // A Plain agent launched before there were words for one was told none.
+        // A Minimal agent launched before there were words for one was told none.
         let said = parts.iter().any(|part| match part.of {
             ToldOf::Worktree => false,
-            ToldOf::Plain | ToldOf::Own => true,
+            ToldOf::Minimal | ToldOf::Own => true,
             ToldOf::Whole | ToldOf::Shared | ToldOf::Preset | ToldOf::Folder => told_words,
         });
         if !said {
@@ -50,11 +50,11 @@ impl Agents {
             return Ok(AgentToldResponse::Nothing { worktree });
         }
         if !told_words {
-            let now = self.told_plain().await?;
+            let now = self.told_minimal().await?;
             return Ok(AgentToldResponse::Told {
                 today: compared(&parts, now.text()),
                 parts,
-                plain: true,
+                minimal: true,
             });
         }
         let now = self.told(launch.labels).await?;
@@ -73,7 +73,7 @@ impl Agents {
         Ok(AgentToldResponse::Told {
             parts,
             today,
-            plain: false,
+            minimal: false,
         })
     }
 }
@@ -81,6 +81,11 @@ impl Agents {
 /// `kept` in its parts, or in one where they aren't known or a later daemon named one.
 fn parts_of(kept: &Prompt) -> Vec<ToldPart> {
     let known = |(of, text): (&str, &str)| {
+        let of = if of == "plain" {
+            ToldOf::Minimal.name()
+        } else {
+            of
+        };
         let of: Result<_, serde::de::value::Error> = ToldOf::deserialize(of.into_deserializer());
         Some(ToldPart {
             of: of.ok()?,
@@ -121,10 +126,10 @@ mod tests {
     use crate::agents_testing::runtime;
 
     #[test]
-    fn a_plain_agent_launched_before_there_were_words_for_one_is_still_one_told_nothing() {
+    fn a_minimal_agent_launched_before_there_were_words_for_one_is_still_one_told_nothing() {
         let f = setup_with(Setup {
             told: crate::promised::Told::new(|_| "the default".to_owned())
-                .and_plain(|| "a few words".to_owned().into()),
+                .and_minimal(|| "a few words".to_owned().into()),
             ..Setup::default()
         });
         let asked = LaunchAgentRequest {

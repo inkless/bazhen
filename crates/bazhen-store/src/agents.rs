@@ -491,7 +491,7 @@ impl Reads<'_> {
         )
     }
 
-    /// Whether `agent_id` was told Bazhen's words for agents at work: all but a Plain one, which is
+    /// Whether `agent_id` was told Bazhen's words for agents at work: all but a Minimal one, which is
     /// told a few others at most, and one on another computer.
     ///
     /// # Errors

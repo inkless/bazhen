@@ -10,7 +10,7 @@ import "./parts.css";
 /** What is told besides the presets, and the person's file for each. */
 const FOR_ALL = [
   { of: "text", ...NO_PRESET.standard },
-  { of: "plain", ...NO_PRESET.minimal },
+  { of: "minimal", ...NO_PRESET.minimal },
   { of: "own", title: "All agents", says: "What you tell every agent.", file: "AGENTS.md" },
 ] as const;
 

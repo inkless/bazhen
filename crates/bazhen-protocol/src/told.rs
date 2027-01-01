@@ -2,9 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Whose words a part of the text an agent was given is: Bazhen's for every agent but a Plain one,
+/// Whose words a part of the text an agent was given is: Bazhen's for every agent but a Minimal one,
 /// its preset's own with what the template around it says, where it keeps notes of its own, Bazhen's
-/// few for a Plain agent, the user's own for every agent, or what there was to say of the worktree
+/// few for a Minimal agent, the user's own for every agent, or what there was to say of the worktree
 /// it started in. The whole text is one part where that isn't known.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -14,13 +14,13 @@ pub enum ToldOf {
     Shared,
     Preset,
     Folder,
-    Plain,
+    Minimal,
     Own,
     Worktree,
 }
 
 impl ToldOf {
-    /// The word it is on the wire, which that part of an agent's prompt is kept under too.
+    /// The word it is on the wire.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
@@ -28,7 +28,7 @@ impl ToldOf {
             Self::Shared => "shared",
             Self::Preset => "preset",
             Self::Folder => "folder",
-            Self::Plain => "plain",
+            Self::Minimal => "minimal",
             Self::Own => "own",
             Self::Worktree => "worktree",
         }
@@ -80,8 +80,8 @@ pub enum AgentToldResponse {
     Told {
         parts: Vec<ToldPart>,
         today: TodaysText,
-        /// Whether it was launched as a Plain agent, told none of Bazhen's text for the others.
-        plain: bool,
+        /// Whether it was launched as a Minimal agent, told none of Bazhen's text for the others.
+        minimal: bool,
     },
     /// Bazhen told it nothing, but what there was to say of its worktree if it started in one.
     Nothing {
@@ -104,12 +104,12 @@ impl std::fmt::Debug for AgentToldResponse {
             Self::Told {
                 parts,
                 today,
-                plain,
+                minimal,
             } => f
                 .debug_struct("Told")
                 .field("parts", parts)
                 .field("today", today)
-                .field("plain", plain)
+                .field("minimal", minimal)
                 .finish(),
             Self::Nothing { worktree } => f
                 .debug_struct("Nothing")
@@ -134,7 +134,7 @@ mod tests {
             ToldOf::Shared,
             ToldOf::Preset,
             ToldOf::Folder,
-            ToldOf::Plain,
+            ToldOf::Minimal,
             ToldOf::Own,
             ToldOf::Worktree,
         ] {
@@ -150,7 +150,7 @@ mod tests {
                 text: "export TOKEN=s3cret".to_owned(),
             }],
             today: TodaysText::Same,
-            plain: false,
+            minimal: false,
         };
         hides_the_secret(&told, &["text: 19", "Whole", "Same"]);
         let nothing = AgentToldResponse::Nothing {

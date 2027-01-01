@@ -921,16 +921,16 @@ impl Agents {
             })
     }
 
-    /// What a Plain agent launched now is told, taken as `told` takes it.
-    pub(crate) async fn told_plain(&self) -> Result<Prompt, AgentError> {
+    /// What a Minimal agent launched now is told, taken as `told` takes it.
+    pub(crate) async fn told_minimal(&self) -> Result<Prompt, AgentError> {
         let told = self.deps.told.clone();
         self.deps
             .tracker
-            .spawn_blocking(move || told.plain_now())
+            .spawn_blocking(move || told.minimal_now())
             .await
             .map_err(|err| {
                 AgentError::Internal(format!(
-                    "what a Plain agent is told {}",
+                    "what a Minimal agent is told {}",
                     crate::joined::ended(&err)
                 ))
             })
@@ -1395,7 +1395,7 @@ impl Agents {
         let folder = self.folder_beyond(&project).await?;
         let prompt = match (given, req.instructions) {
             (Some(given), _) => Composed::naming(&given.prompt, folder.as_deref()),
-            (None, Some(LaunchInstructions::None)) => Composed::given(self.told_plain().await?),
+            (None, Some(LaunchInstructions::None)) => Composed::given(self.told_minimal().await?),
             (None, None) => {
                 Composed::naming(&self.told(BTreeMap::new()).await?.prompt, folder.as_deref())
             }
@@ -3662,7 +3662,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn starts_an_agent_with_the_persons_skills_but_no_plain_one_nor_on_a_harness_that_refuses() {
+    fn starts_an_agent_with_the_persons_skills_but_no_minimal_one_nor_on_a_harness_that_refuses() {
         let given = |takes_skills: bool| {
             let mut stub = StubHarness::new(pull());
             stub.takes_skills = takes_skills;
@@ -3718,12 +3718,12 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn starts_a_plain_agent_on_the_words_for_one_and_keeps_that_it_was_told_none_of_the_others() {
+    fn starts_a_minimal_agent_on_the_words_for_one_and_keeps_that_it_was_told_none_of_the_others() {
         let stub = StubHarness::new(pull());
         let told = crate::promised::Told::new(|_| "the default".to_owned());
         let f = setup_with(Setup {
             harnesses: stub.served_as(HarnessId::ClaudeCode),
-            told: told.and_plain(|| "a few words".to_owned().into()),
+            told: told.and_minimal(|| "a few words".to_owned().into()),
             ..Setup::default()
         });
         let agent = runtime().block_on(f.launch(uninstructed("k-1"))).unwrap();

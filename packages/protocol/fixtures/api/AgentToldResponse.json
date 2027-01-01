@@ -26,7 +26,7 @@
         }
       ],
       "today": "different",
-      "plain": false
+      "minimal": false
     },
     "parsed": {
       "kind": "told",
@@ -53,7 +53,7 @@
         }
       ],
       "today": "different",
-      "plain": false
+      "minimal": false
     }
   },
   {
@@ -67,7 +67,7 @@
         }
       ],
       "today": "unknown",
-      "plain": false
+      "minimal": false
     },
     "parsed": {
       "kind": "told",
@@ -78,7 +78,7 @@
         }
       ],
       "today": "unknown",
-      "plain": false
+      "minimal": false
     }
   },
   {
@@ -87,13 +87,13 @@
       "kind": "told",
       "parts": [],
       "today": "same",
-      "plain": false
+      "minimal": false
     },
     "parsed": {
       "kind": "told",
       "parts": [],
       "today": "same",
-      "plain": false
+      "minimal": false
     }
   },
   {
@@ -102,13 +102,13 @@
       "kind": "told",
       "parts": [],
       "today": "gone",
-      "plain": false
+      "minimal": false
     },
     "parsed": {
       "kind": "told",
       "parts": [],
       "today": "gone",
-      "plain": false
+      "minimal": false
     }
   },
   {
@@ -117,13 +117,13 @@
       "kind": "told",
       "parts": [],
       "today": "noFolder",
-      "plain": false
+      "minimal": false
     },
     "parsed": {
       "kind": "told",
       "parts": [],
       "today": "noFolder",
-      "plain": false
+      "minimal": false
     }
   },
   {
@@ -161,7 +161,7 @@
       "kind": "told",
       "parts": [
         {
-          "of": "plain",
+          "of": "minimal",
           "text": "A few words."
         },
         {
@@ -170,13 +170,13 @@
         }
       ],
       "today": "same",
-      "plain": true
+      "minimal": true
     },
     "parsed": {
       "kind": "told",
       "parts": [
         {
-          "of": "plain",
+          "of": "minimal",
           "text": "A few words."
         },
         {
@@ -185,7 +185,7 @@
         }
       ],
       "today": "same",
-      "plain": true
+      "minimal": true
     }
   },
   {
@@ -231,7 +231,7 @@
         }
       ],
       "today": "different",
-      "plain": false,
+      "minimal": false,
       "fieldFromANewerDaemon": {
         "any": [
           1
@@ -259,7 +259,7 @@
         }
       ],
       "today": "different",
-      "plain": false
+      "minimal": false
     }
   },
   {
@@ -278,7 +278,7 @@
         }
       ],
       "today": "unknown",
-      "plain": false,
+      "minimal": false,
       "fieldFromANewerDaemon": {
         "any": [
           1
@@ -294,7 +294,7 @@
         }
       ],
       "today": "unknown",
-      "plain": false
+      "minimal": false
     }
   },
   {
@@ -303,7 +303,7 @@
       "kind": "told",
       "parts": [],
       "today": "same",
-      "plain": false,
+      "minimal": false,
       "fieldFromANewerDaemon": {
         "any": [
           1
@@ -314,7 +314,7 @@
       "kind": "told",
       "parts": [],
       "today": "same",
-      "plain": false
+      "minimal": false
     }
   },
   {
@@ -323,7 +323,7 @@
       "kind": "told",
       "parts": [],
       "today": "gone",
-      "plain": false,
+      "minimal": false,
       "fieldFromANewerDaemon": {
         "any": [
           1
@@ -334,7 +334,7 @@
       "kind": "told",
       "parts": [],
       "today": "gone",
-      "plain": false
+      "minimal": false
     }
   },
   {
@@ -343,7 +343,7 @@
       "kind": "told",
       "parts": [],
       "today": "noFolder",
-      "plain": false,
+      "minimal": false,
       "fieldFromANewerDaemon": {
         "any": [
           1
@@ -354,7 +354,7 @@
       "kind": "told",
       "parts": [],
       "today": "noFolder",
-      "plain": false
+      "minimal": false
     }
   },
   {

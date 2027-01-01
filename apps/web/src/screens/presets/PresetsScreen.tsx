@@ -40,7 +40,7 @@ type Titled = Pick<PresetDefinition, "key" | "title">;
 /** What the page `show` is called. */
 function titleOf(show: TodaysPage, presets: readonly Titled[]): string {
   if (show.of === "text") return NO_PRESET.standard.title;
-  if (show.of === "plain") return NO_PRESET.minimal.title;
+  if (show.of === "minimal") return NO_PRESET.minimal.title;
   if (show.of === "own") return "All agents";
   if (show.of === "reminders") return "Reminders";
   if (show.of === "skill") return show.name;
@@ -70,7 +70,7 @@ function List({ at, presets, tools, skills }: ListProps) {
       [
         ...presets.map(({ key }) => ({ of: "preset", key }) as const),
         { of: "text" },
-        { of: "plain" },
+        { of: "minimal" },
       ],
     ],
     ["Shared", [{ of: "own" }, { of: "reminders" }]],
@@ -192,20 +192,20 @@ function OwnPage({ own }: { readonly own: string }) {
 }
 
 /** The few words on Bazhen that a Minimal agent starts with. */
-function MinimalPage({ plain }: { readonly plain: string }) {
-  const name = "prompts/plain.md";
+function MinimalPage({ minimal }: { readonly minimal: string }) {
+  const name = "prompts/minimal.md";
   const { isThere } = useOwnFile(name);
   return (
     <>
       <Says>{NO_PRESET.minimal.says} It gets no reminders.</Says>
       <WhichFile name={name}>
-        {isThere === true && plain === "" && "It says nothing. "}
+        {isThere === true && minimal === "" && "It says nothing. "}
         What you write in <code>AGENTS.md</code> is added after it.{" "}
         <DocsLink page="presets.md">How to write one</DocsLink>
       </WhichFile>
-      {plain !== "" && (
+      {minimal !== "" && (
         <div className="starts-told starts-part">
-          <Told pieces={[{ kind: "words", text: plain }]} />
+          <Told pieces={[{ kind: "words", text: minimal }]} />
         </div>
       )}
     </>
@@ -319,7 +319,7 @@ function Body({ show, texts, presets, missing }: BodyProps) {
       </>
     );
   }
-  if (show.of === "plain") return <MinimalPage plain={texts.plain} />;
+  if (show.of === "minimal") return <MinimalPage minimal={texts.minimal} />;
   if (show.of === "own") return <OwnPage own={texts.own} />;
   if (show.of === "reminders") {
     return (

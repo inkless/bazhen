@@ -852,7 +852,7 @@ pub const COMPACT_WINDOW_TOKENS: std::ops::RangeInclusive<u32> = 100_000..=10_00
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub enum LaunchInstructions {
-    /// None of those an agent is told by default, at its launch and at each restart: a Plain agent,
+    /// None of those an agent is told by default, at its launch and at each restart: a Minimal agent,
     /// told a few words on Bazhen and the user's own for every agent.
     None,
 }
@@ -960,7 +960,7 @@ pub struct LaunchAgentRequest {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "PastSessionId"))]
     pub session: Option<PastSessionId>,
-    /// `none` starts a Plain agent, told a few words on Bazhen and the user's own for every agent, and
+    /// `none` starts a Minimal agent, told a few words on Bazhen and the user's own for every agent, and
     /// not how to work with it; absent, it is told what every agent is by default. `POST /v1/presets/{preset}/agents` refuses it.
     #[serde(
         default,

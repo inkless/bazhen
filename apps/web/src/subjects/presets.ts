@@ -19,7 +19,7 @@ export const NO_PRESET = {
   minimal: {
     title: "Minimal",
     says: "A few words about Bazhen, nothing more.",
-    file: "prompts/plain.md",
+    file: "prompts/minimal.md",
   },
 } as const;
 
