@@ -76,6 +76,11 @@ describe("contextSaid", () => {
     ]);
   });
 
+  it("uses the opencode window when rounding makes the launch size fit too", () => {
+    const use = { harness: "opencode", percent: 1, tokens: 6000, shortensAt: 400_000 } as const;
+    expect(said(use)).toEqual(["1% · 6k of 1M tokens", null]);
+  });
+
   it("says the percent alone where the tokens aren't known, and a window past a million by a decimal", () => {
     expect([said({ tokens: null }), said({ percent: 14, windowTokens: 1_050_000 })]).toEqual([
       ["47%", null],

@@ -203,7 +203,7 @@ export function AgentFacts(props: AgentFactsProps) {
       </Fact>
       {context !== null && <ContextFact use={context} />}
       {context === null && agent.launcher !== null && (
-        <Fact name="Context">{noPercentSaid(agent.harness, agent.tokensHeld)}</Fact>
+        <Fact name="Context">{noPercentSaid(agent.tokensHeld)}</Fact>
       )}
       {agent.state === "running" && lastStartedAt !== null && (
         <Fact name="Running">{since(lastStartedAt, now)}</Fact>

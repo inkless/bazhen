@@ -33,9 +33,9 @@ function sizeOf(
   // Half a percent and half a thousand tokens are what the two were rounded by.
   const fits = (size: number) =>
     Math.abs(Math.min(100, (100 * tokens) / size) - percent) <= 0.5 + 50_000 / size;
-  // Claude Code's percent is of the size it shortens at, in older versions of the window. Codex's
-  // is always of the window.
-  const known = harness === "codex" ? [windowTokens] : [shortensAt, windowTokens];
+  // Claude Code's percent is of the size it shortens at, in older versions of the window. Codex
+  // and opencode always report a share of the window.
+  const known = harness === "claude-code" ? [shortensAt, windowTokens] : [windowTokens];
   const size = known.find((each) => each !== null && fits(each));
   if (size != null) return { size, about: false };
   if (percent < TELLS_SIZE_FROM || percent >= 100) return null;
@@ -61,8 +61,7 @@ export function contextOf(
 }
 
 /** Why there is no percent of an agent's context to show, by the tokens it was last said to hold. */
-export function noPercentSaid(harness: HarnessId, tokensHeld: number | null): string {
-  if (harness === "opencode") return "Not reported by opencode";
+export function noPercentSaid(tokensHeld: number | null): string {
   if (tokensHeld !== null) return `${short(tokensHeld)} tokens, of a size Bazhen doesn't know`;
   return "Not known yet";
 }

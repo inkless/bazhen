@@ -78,6 +78,7 @@ describe("AgentFacts", () => {
   it("says why there is no percent through a launcher where none is to come", () => {
     const why = [
       { harness: "opencode", tokensHeld: null } as const,
+      { harness: "opencode", tokensHeld: 85_000 } as const,
       { harness: "claude-code", tokensHeld: 142_400 } as const,
     ].map((of) => {
       const agent = { launcher: "some-launcher", context: null, ...of };
@@ -85,7 +86,11 @@ describe("AgentFacts", () => {
       const name = [...box.querySelectorAll("dt")].find((dt) => dt.textContent === "Context");
       return name?.nextElementSibling?.textContent;
     });
-    expect(why).toEqual(["Not reported by opencode", "142k tokens, of a size Bazhen doesn't know"]);
+    expect(why).toEqual([
+      "Not known yet",
+      "85k tokens, of a size Bazhen doesn't know",
+      "142k tokens, of a size Bazhen doesn't know",
+    ]);
   });
 
   it("says what an agent waits on a person for, right under its name", () => {
