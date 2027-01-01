@@ -139,11 +139,11 @@ describe("FilesSection", () => {
     expect(document.querySelector(".beside-into")).toBeNull();
   });
 
-  it("counts every file of the task while the list is whole, and none where it says there are more", async () => {
+  it("counts every file of the task while the list is whole, beside the rows shown and inside a folder, and none where it says there are more", async () => {
     const whole = await shown({ size: "compact" });
-    expect(whole.head()).toBe("Files5");
+    expect([whole.head(), folderRows()]).toEqual(["Files5", ["trial", "plan.md", "notes.md"]]);
     await press(folderButton("trial"));
-    expect(whole.head()).toBe("Files5");
+    expect([whole.head(), folderRows()]).toEqual(["Files5", ["deep", "one.md", "two.md"]]);
     unmount();
     const cut = await shown({ size: "compact", more: true });
     expect(cut.head()).toBe("Files");
