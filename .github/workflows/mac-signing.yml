@@ -1,4 +1,4 @@
-name: Apple
+name: Mac signing
 
 # Whether the Mac's app can be signed and checked by Apple (scripts/sign-mac.sh), tried on a stand-in
 # with a few tiny programs. It publishes nothing and hands on no file.
@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
-      - ".github/workflows/apple.yml"
+      - ".github/workflows/mac-signing.yml"
       - "release/mac/**"
       - "scripts/sign-mac.sh"
       - "tests/signed/**"
