@@ -86,6 +86,64 @@ describe("the plugins in Settings", () => {
     ]);
   });
 
+  it("says where to write a page for one that has none, and nothing of it for another", async () => {
+    const page = [pluginPart({ name: "page", run: "page.sh" })];
+    await open(
+      pluginsBody([
+        pluginRow({ id: "status", parts: page }),
+        pluginRow({ id: "made", parts: page, pages: ["a/x.html"] }),
+        pluginRow({ id: "links" }),
+      ]),
+    );
+    const said = words("li p").filter((text) => text?.includes("no page"));
+    expect(said).toEqual([
+      'It makes no page yet. Say where in config.toml, as pages = ["website/status.html"] under [plugins.status], then press Reload.',
+    ]);
+  });
+
+  it("doesn't say where to write a page once it is written, or can't be made as it is", async () => {
+    const page = [pluginPart({ name: "page", run: "page.sh" })];
+    await open(
+      pluginsBody([
+        confirmedPlugin({ id: "a", parts: page, state: "changed", changed: ["pages"] }),
+        confirmedPlugin({
+          id: "b",
+          parts: page,
+          state: "unusable",
+          problem: "no project is called webiste",
+        }),
+        confirmedPlugin({ id: "c", parts: page, state: "changed", changed: ["files"] }),
+      ]),
+    );
+    expect(words("li p").filter((text) => text?.includes("no page"))).toEqual([
+      expect.stringContaining("[plugins.c]"),
+    ]);
+  });
+
+  it("names each page that another plugin makes, and which does", async () => {
+    await open(
+      pluginsBody([
+        confirmedPlugin({
+          pages: ["a/x.html", "a/y.html", "a/z.html", "a/mine.html"],
+          madeByOthers: [
+            { page: "a/x.html", plugin: "board" },
+            { page: "a/y.html", plugin: "notes" },
+          ],
+        }),
+        confirmedPlugin({
+          id: "week",
+          pages: ["a/x.html", "a/y.html", "a/z.html"],
+          madeByOthers: ["a/x.html", "a/z.html"].map((page) => ({ page, plugin: "board" })),
+        }),
+      ]),
+    );
+    expect(words("li p").filter((text) => text?.includes("by name"))).toEqual([
+      "a/x.html is made by board, which comes first by name.",
+      "a/y.html is made by notes, which comes first by name.",
+      "a/x.html, a/z.html are made by board, which comes first by name.",
+    ]);
+  });
+
   it("shows one with no title by its name", async () => {
     await open(pluginsBody([confirmedPlugin({ title: null, wontRun: "it is old", parts: [] })]));
     expect([words("li h3"), words(".settings-said")]).toEqual([
@@ -121,6 +179,7 @@ describe("the plugins in Settings", () => {
     await open(
       pluginsBody([
         confirmedPlugin({
+          pages: ["a/x.html"],
           parts: [
             pluginPart(),
             pluginPart({ name: "alerts", lastRun: { at: AT, problem: null } }),
@@ -134,6 +193,7 @@ describe("the plugins in Settings", () => {
         "Labels links: runs links.sh, for up to 60 seconds. It hasn't run since Bazhen started.",
         `Sends alerts: runs links.sh, for up to 60 seconds. Last ran ${when(AT)}.`,
         `Makes a page: runs links.sh, for up to 60 seconds. Failed ${when(AT)}:`,
+        "Its page: a/x.html",
       ],
       [problem],
     ]);

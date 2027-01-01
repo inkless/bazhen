@@ -64,8 +64,11 @@ use crate::agents::{AgentError, Agents, Given, Refusal};
 pub use crate::keep::{Skips, among, fit};
 pub use crate::mail::{CLOSED_CALLER, GONE, MAIL_LIMIT, length};
 pub use crate::notify::says;
-pub use crate::plugins::{ALERTS, ConfirmedPart, PluginPart, Turn, called_filled};
-use crate::plugins::{PluginError, Plugins, failure};
+pub use crate::paired::PairedDevice;
+pub use crate::plugins::{
+    ALERTS, Asked, ConfirmedPart, Ended, Outcome, PluginPart, Stands, Turn, Wanted, called_filled,
+};
+use crate::plugins::{Placing, PluginError, Plugins, failure};
 use crate::presence::Presence;
 pub(crate) use crate::promised::{AlsoTold, OnCloses, OnItems, Places};
 pub use crate::promised::{
@@ -481,9 +484,25 @@ struct Handle {
     agents: Launcher,
 }
 
-/// The daemon's agents, which every layer's handles share: set once the daemon runs them, and
-/// never on a daemon that runs no terminals.
-pub(crate) type Launcher = Arc<OnceLock<Arc<Agents>>>;
+/// What the daemon runs, which every layer's handles share: its agents, set once it runs them and
+/// never on a daemon that runs no terminals, and the plugins, set as the layers' work starts.
+pub(crate) type Launcher = Arc<Runs>;
+
+#[derive(Debug, Default)]
+pub(crate) struct Runs {
+    agents: OnceLock<Arc<Agents>>,
+    pub(crate) plugins: OnceLock<Arc<Plugins>>,
+}
+
+impl Runs {
+    fn get(&self) -> Option<&Arc<Agents>> {
+        self.agents.get()
+    }
+
+    pub(crate) fn get_or_init(&self, agents: impl FnOnce() -> Arc<Agents>) -> &Arc<Agents> {
+        self.agents.get_or_init(agents)
+    }
+}
 
 /// What a layer launches an agent with. The core files its prompt and hands it to the harness
 /// as given but for its [`FOLDER`] and its [`NAME`], and files it again as it was on each restart: a
@@ -889,6 +908,36 @@ impl RouteCore {
         HarnessId::ALL.into_iter().filter_map(on).collect()
     }
 
+    /// By name, each plugin that is confirmed, runs and has `part`, as it is confirmed now; none before
+    /// the layers' work starts.
+    ///
+    /// # Errors
+    ///
+    /// Why the store wasn't read.
+    pub async fn confirmed_plugins(
+        &self,
+        part: &'static str,
+    ) -> Result<Vec<ConfirmedPart>, HookError> {
+        match self.handle.agents.plugins.get() {
+            Some(plugins) => Ok(plugins.with_part(&self.handle.store, part).await?),
+            None => Ok(Vec::new()),
+        }
+    }
+
+    /// Whether a run of `wanted` waits or is under way, and how the last one ended.
+    #[must_use]
+    pub fn stands(&self, wanted: &Wanted) -> Stands {
+        let plugins = self.handle.agents.plugins.get();
+        plugins.map_or_else(Stands::default, |plugins| plugins.stands(wanted))
+    }
+
+    /// Asks what the layer runs beside the daemon for a run of `wanted`, unless `is_due`, given how the last
+    /// one ended, says no. One that waits or is under way already is that one. Answers how it stands then.
+    pub fn ask(&self, wanted: &Wanted, is_due: impl FnOnce(Option<&Ended>) -> bool) -> Stands {
+        let plugins = self.handle.agents.plugins.get();
+        plugins.map_or_else(Stands::default, |plugins| plugins.ask(wanted, is_due))
+    }
+
     /// A handle writing for `caller`, the request's as the caller guard found it: the human, or an
     /// agent, which the guard lets through only to a route its layer opens to agents
     /// ([`Layer::agent_open`]).
@@ -1149,6 +1198,46 @@ impl WorkCore {
                 failure: Some(err.to_string()),
             }),
         }
+    }
+
+    /// The same folders as [`RouteCore::folders`].
+    #[must_use]
+    pub fn folders(&self) -> Folders {
+        let agents = self.0.agents.get();
+        agents.map_or_else(Folders::default, |agents| agents.folders().clone())
+    }
+
+    /// What a route asked for with [`RouteCore::ask`], or which plugin the human confirmed, once there is
+    /// anything: only one of a daemon's layers may wait for it, in one place.
+    pub async fn next_asked(&self) -> Asked {
+        self.1.next_asked().await
+    }
+
+    /// Asks for a run of `wanted` only for there to be what it makes: until a route asks for a new one, it
+    /// is a first run, which is to replace nothing.
+    pub fn ask_first(&self, wanted: &Wanted) {
+        self.1.ask_first(wanted);
+    }
+
+    /// How a run of `wanted` stands, as [`RouteCore::stands`] says it.
+    #[must_use]
+    pub fn stands(&self, wanted: &Wanted) -> Stands {
+        self.1.stands(wanted)
+    }
+
+    /// Runs `wanted`, which was asked for, with what `begin` answers on its stdin once it is its turn, and
+    /// has `take` use what it printed, of which the first `kept` bytes are kept. Why either says no is how
+    /// the run failed; where nobody wants it any more, `begin` answers nothing, or `take` false. Dropping
+    /// this ends the run.
+    pub async fn run_asked(
+        &self,
+        wanted: &Wanted,
+        kept: usize,
+        begin: impl AsyncFnOnce() -> Result<Option<String>, String>,
+        take: impl AsyncFnOnce(&Outcome) -> Result<bool, String>,
+    ) {
+        let run = self.1.run_asked(&self.0.store, wanted, kept, begin, take);
+        run.await;
     }
 
     /// Opens a notice that what the plugin `name` is run for wasn't done, as it last ended as `how`
@@ -1458,6 +1547,24 @@ fn owners<'l>(store: &Writer, layers: &'l [Layer]) -> Result<Vec<(&'l Layer, Own
             )),
         })
         .collect()
+}
+
+/// What says where a plugin's pages lead in the folder `served`, each by what its part's layer owns.
+///
+/// # Errors
+///
+/// As [`owners`].
+pub(crate) fn placing(store: &Writer, layers: &[Layer], served: &Path) -> Result<Placing, String> {
+    let owners = owners(store, layers)?.into_iter();
+    let owners = owners.flat_map(|(layer, owner)| {
+        let parts = layer.plugin_parts.iter();
+        parts.map(move |part| (part.name, owner))
+    });
+    Ok(Placing {
+        store: store.clone(),
+        owners: owners.collect(),
+        served: served.to_owned(),
+    })
 }
 
 /// What axum said as it refused to merge routes, when it said it in a string.
@@ -1891,6 +1998,7 @@ pub(crate) fn start(
     if let Some(ran) = ran {
         agents.get_or_init(|| Arc::clone(ran));
     }
+    agents.plugins.get_or_init(|| Arc::clone(plugins));
     for (layer, owner) in owners(store, layers)? {
         let core = WorkCore::new(store.clone(), owner, layer.name, Arc::clone(agents))
             .with_plugins(Arc::clone(plugins))
@@ -2961,6 +3069,7 @@ mod tests {
                 keys: &[],
                 check: |_| Ok(()),
                 both_want: |_, _| false,
+                leads_to: None,
             }
         }
         const OWN: &[PluginPart] = &[part("notes")];

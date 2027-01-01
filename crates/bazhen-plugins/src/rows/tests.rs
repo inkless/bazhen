@@ -3,7 +3,7 @@ use std::fs;
 use bazhen_protocol::views::PluginRow;
 
 use super::super::confirm::tests::Fixture;
-use super::super::folder::tests::fill;
+use super::super::folder::tests::{also_links, fill};
 use super::super::{Decided, Found};
 use super::*;
 use crate::in_force::InForce;
@@ -109,6 +109,7 @@ fn what_was_confirmed_goes_on_whatever_becomes_of_the_folder() {
     ];
     for (what, happens, state, problem) in cases {
         let w = Fixture::new("plugin-way-back", &["good", "p"]);
+        also_links(&w.folder("p"));
         w.confirm_what_is_shown("good");
         w.confirm_what_is_shown("p");
         let confirmed = w.plugins.held(&w.store, "p").unwrap().unwrap().confirmed;
@@ -334,6 +335,68 @@ fn a_later_row_names_each_that_runs_before_it_and_can_want_the_same() {
 }
 
 #[test]
+fn each_page_that_another_makes_is_said_with_the_first_by_name_that_does() {
+    let names = ["a", "b", "c", "d"];
+    let w = Fixture::new("plugins-share-a-page", &names);
+    for name in names {
+        also_links(&w.folder(name));
+    }
+    w.name_each(&[
+        ("a", None, &["x/one.html", "x/two.html"]),
+        ("b", None, &["x/TWO.html", "x/four.html"]),
+        ("c", None, &["x/three.html"]),
+        (
+            "d",
+            None,
+            &["x/three.html", "x/four.html", "x/Two.html", "x/five.html"],
+        ),
+    ]);
+    for name in ["a", "b", "d"] {
+        w.confirm_what_is_shown(name);
+    }
+    let others = |name| {
+        let made = w.row(name).made_by_others.into_iter();
+        let made = made.map(|made| format!("{} by {}", made.page, made.plugin));
+        made.collect::<Vec<_>>()
+    };
+    let at_once = ["a", "b", "d"].map(others);
+    // What c is given waits, so it makes none yet.
+    let of_d = ["x/four.html by b", "x/Two.html by a"];
+    assert_eq!(at_once[0], Vec::<String>::new());
+    assert_eq!(at_once[1..], [vec!["x/TWO.html by a"], of_d.to_vec()]);
+    w.stop("a").unwrap();
+    w.read();
+    assert_eq!(
+        names.map(others)[3],
+        ["x/four.html by b", "x/Two.html by b"]
+    );
+    let mut parts = w.row("d").parts.into_iter();
+    let links = parts.find(|part| part.name == "links").unwrap();
+    assert_eq!(links.behind, Vec::<String>::new());
+}
+
+#[test]
+fn one_with_thousands_of_pages_can_t_be_confirmed_and_the_others_still_show() {
+    let w = Fixture::new("plugin-many-pages", &["p", "q"]);
+    also_links(&w.folder("p"));
+    let pages: Vec<_> = (0..5000).map(|n| format!("x/{n}.html")).collect();
+    let pages: Vec<_> = pages.iter().map(String::as_str).collect();
+    w.name_p(None, &pages);
+    w.read();
+    let (many, other) = (w.row("p"), w.row("q"));
+    let why = "config.toml gives it 5000 pages, and a plugin makes at most 16";
+    assert_eq!(
+        (how(&many), many.pages.len(), how(&other)),
+        (
+            (PluginState::Unusable, false, Some(why)),
+            0,
+            (PluginState::Waiting, false, None)
+        )
+    );
+    assert!(serde_json::to_string(&many).unwrap().len() < 1000);
+}
+
+#[test]
 fn a_later_plugin_with_alerts_names_the_first_that_sends_them() {
     let names = ["pager", "phone"];
     let w = Fixture::new("plugins-both-alert", &names);
@@ -351,7 +414,7 @@ fn a_later_plugin_with_alerts_names_the_first_that_sends_them() {
 fn a_row_names_what_runs_and_never_what_the_folder_holds_since() {
     let w = Fixture::new("plugin-row-in-force", &["p"]);
     w.confirm_what_is_shown("p");
-    let about = "api = \"0.1\"\ntitle = \"Never confirmed\"\n[alerts]\nrun = \"send.sh\"\n";
+    let about = "api = \"0.1\"\ntitle = \"Never confirmed\"\n[links]\nrun = \"send.sh\"\n";
     fs::write(w.folder("p").join("plugin.toml"), about).unwrap();
     fs::rename(w.folder("p"), w.home.join("led")).unwrap();
     w.name_p(Some("~/led"), &["never/confirmed.html"]);

@@ -10,12 +10,14 @@ const KNOWN: [PluginPart; 2] = [
         keys: &[],
         check: |_| Ok(()),
         both_want: |_, _| false,
+        leads_to: None,
     },
     PluginPart {
         name: "links",
         keys: &["every_minutes", "patterns"],
         check: |_| Ok(()),
         both_want: |_, _| false,
+        leads_to: None,
     },
 ];
 

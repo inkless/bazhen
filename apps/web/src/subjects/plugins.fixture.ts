@@ -30,6 +30,7 @@ export const pluginRow = (more: Partial<PluginRow> = {}): PluginRow => ({
   leadsTo: null,
   besideUnused: false,
   pages: [],
+  madeByOthers: [],
   parts: [pluginPart()],
   confirmation: null,
   wontRun: null,

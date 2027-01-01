@@ -92,6 +92,13 @@ pub fn pinning(body: &[u8]) -> Option<(String, String)> {
     Some((asked.idempotency_key, asked.address))
 }
 
+/// Whether `body` says that a page a plugin makes was asked for by its button, read as
+/// `POST /v1/notebook-made/{path}` reads it: `None` for a body the route refuses.
+pub fn asking_for_a_page(body: &[u8]) -> Option<bool> {
+    let asked = bazhen_protocol::edge::edge::<crate::AskMadePageRequest>(body).ok()?;
+    Some(asked.pressed)
+}
+
 /// The answers `body` sends about a page, read as `POST /v1/notebook-answers` reads it: `None` for a
 /// body the route refuses.
 pub fn answering(body: &[u8]) -> Option<crate::AnswerPageRequest> {

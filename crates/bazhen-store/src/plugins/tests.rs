@@ -91,7 +91,10 @@ fn tickets(text: &str) -> ConfirmedPlugin {
                 ("links.sh".to_owned(), file(text, true)),
             ]
             .into(),
-            pages: vec!["website/status.html".to_owned()],
+            pages: vec![PluginPage {
+                page: "website/status.html".to_owned(),
+                leads_to: "projects/website/status.html".to_owned(),
+            }],
         },
         fingerprint: format!("fingerprint of {text}"),
     }

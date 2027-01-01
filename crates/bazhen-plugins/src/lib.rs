@@ -4,6 +4,7 @@
 //! where it differs from the one before. What runs is the daemon's own copy of what a paired device
 //! confirmed ([`crate::own_copy`]), until it confirms a change or stops it.
 
+mod asked;
 mod confirm;
 mod folder;
 mod own_copy;
@@ -22,7 +23,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use bazhen_client::errno_name;
 use bazhen_protocol::plugins::{PLUGIN_NAME_MAX, PLUGINS_WAITING_MAX, is_plugin_name};
 use bazhen_protocol::views::PluginRun;
-use bazhen_store::ConfirmedPlugin;
+use bazhen_store::{ConfirmedPlugin, PluginPage};
 use tokio::sync::{Notify, oneshot};
 use tokio_util::sync::CancellationToken;
 
@@ -32,11 +33,13 @@ use crate::in_force::Live;
 use crate::nudge::Nudge;
 use crate::own_copy::Copies;
 use crate::writer::Writer;
+use asked::Asks;
+pub use asked::{Asked, Ended, Stands, Wanted};
 use bazhen_core::text::printable;
 pub use confirm::PluginError;
 pub use folder::called_filled;
 use folder::{ABOUT, Plugin, fingerprint};
-pub use part::{ALERTS, PluginPart};
+pub use part::{ALERTS, LeadsTo, Placing, PluginPart};
 use toml::{Part, parse};
 pub use view::{Unshown, view};
 
@@ -118,6 +121,8 @@ pub(crate) struct Places<'a> {
     pub(crate) named: &'a NamedPlugins,
     /// The parts a plugin may have.
     pub(crate) parts: &'a [PluginPart],
+    /// Where a page of one leads.
+    pub(crate) place: folder::Place<'a>,
 }
 
 /// The plugins a device confirmed or stopped, by name: whether it stopped them.
@@ -161,7 +166,7 @@ impl Places<'_> {
         let is_missing =
             std::fs::metadata(&folder).is_err_and(|err| err.kind() == std::io::ErrorKind::NotFound);
         let pages = plugin.map_or(&[][..], |plugin| &plugin.pages);
-        let read = folder::plugin_in(name, &folder, pages, self.parts);
+        let read = folder::plugin_in(name, &folder, pages, self.parts, self.place);
         entry(read, elsewhere.is_some() && is_there, is_missing)
     }
 
@@ -235,6 +240,14 @@ impl Held {
         Self { confirmed, read }
     }
 
+    /// Whether it runs and has a page that leads to `place`: a disk may take capitals and small letters
+    /// for the same.
+    fn makes(&self, place: &str) -> bool {
+        let mut pages = self.confirmed.plugin.pages.iter();
+        !self.parts().is_empty()
+            && pages.any(|page| page.leads_to.to_lowercase() == place.to_lowercase())
+    }
+
     fn is_altered(&self) -> bool {
         self.read == Err(WontRun::Altered)
     }
@@ -253,6 +266,7 @@ impl Held {
                 plugin: plugin.name.clone(),
                 fingerprint: self.confirmed.fingerprint.clone(),
                 table,
+                pages: plugin.pages.clone(),
             }),
             _ => None,
         }
@@ -268,6 +282,8 @@ pub struct ConfirmedPart {
     pub fingerprint: String,
     /// The part's table in the `plugin.toml` that was confirmed.
     pub table: ::toml::Table,
+    /// The pages the plugin was confirmed with, each with where it led then.
+    pub pages: Vec<PluginPage>,
 }
 
 /// What the store has of all plugins.
@@ -350,6 +366,8 @@ pub struct World {
     pub home: PathBuf,
     pub live: Live,
     pub parts: Vec<PluginPart>,
+    /// What says where a page leads; none where no part makes any.
+    pub placing: Option<Placing>,
     /// The folder the copies are kept in.
     pub folder: PathBuf,
     pub uid: u32,
@@ -359,6 +377,15 @@ pub struct World {
     pub socket: String,
     /// What has the open views built again, as no event says what was read or how a run ended.
     pub nudge: Nudge,
+}
+
+impl World {
+    /// Where `page` leads, of those that `part` makes, or why it can't be used.
+    fn place(&self, part: &PluginPart, page: &str) -> Result<String, String> {
+        let placing = self.placing.as_ref();
+        let placing = placing.ok_or_else(|| format!("[{}] makes no pages here", part.name))?;
+        placing.of(part, page)
+    }
 }
 
 /// The environment is the user's: this shows only where the plugins are.
@@ -389,6 +416,7 @@ pub struct Plugins {
     copies: Copies,
     known: Mutex<Known>,
     again: Notify,
+    asks: Asks,
 }
 
 /// By the names it holds: the environment may hold a secret of the user's.
@@ -482,6 +510,7 @@ impl Plugins {
             home: &self.world.home,
             named: &now.plugins,
             parts: &self.world.parts,
+            place: &|part, page| self.world.place(part, page),
         })
     }
 

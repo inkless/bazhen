@@ -10,6 +10,7 @@ use bazhen_protocol::agents::StateSnapshot;
 use bazhen_protocol::notices::NoticeState;
 use bazhen_protocol::plugins::{ConfirmPluginRequest, PluginOffer};
 use bazhen_protocol::views::{PluginRow, PluginState, PluginsView, ViewResponse};
+use bazhen_work::{MadePage, MadePageRunEnd};
 use serde::Serialize;
 use serde_json::json;
 
@@ -213,6 +214,110 @@ fn only_a_paired_device_confirms_or_stops_a_plugin_and_no_agent_reads_one() -> R
     Ok(())
 }
 
+/// What the browser that shows `pass` is answered of the page at `at`, or as it presses its button.
+fn asked_for_page(daemon: &Daemon, pass: &str, method: &str, at: &str) -> Res<Reply> {
+    let url = daemon.url();
+    let shows = [("Origin", url.as_str()), ("authorization", pass)];
+    let pressed = json!({ "pressed": true });
+    let body = (method == "POST").then_some(&pressed);
+    daemon.browser(method, &format!("/v1/notebook-made/{at}"), &shows, body)
+}
+
+const STATUS: &str = "projects/website/status.html";
+
+/// Makes the project `website`, whose folder is in the notebook, and the plugin `tickets`, which makes a
+/// page in it that says how often it ran, and fails while there is a file `broken` beside that page.
+fn makes_a_page(daemon: &mut Daemon) -> Res<()> {
+    let folder = daemon.home.join("config/plugins/tickets");
+    fs::create_dir_all(&folder)?;
+    let about = "api = \"0.1\"\ntitle = \"Status\"\n[page]\nrun = \"page.sh\"\n";
+    fs::write(folder.join("plugin.toml"), about)?;
+    let script = "#!/bin/sh\nread -r asked\nbeside=${asked#*\\\"page\\\":\\\"}\n\
+                  beside=${beside%/*}\ncd \"$beside\" || exit\n\
+                  if [ -e broken ]; then echo 'no answer' >&2; exit 4; fi\n\
+                  echo x >>runs\nprintf '<p>%s</p>' \"$(wc -l <runs | tr -d ' ')\"\n";
+    fs::write(folder.join("page.sh"), script)?;
+    fs::set_permissions(folder.join("page.sh"), fs::Permissions::from_mode(0o755))?;
+    let notebook = daemon.in_work("notebook");
+    fs::create_dir_all(notebook.join("projects/website"))?;
+    daemon.write_config(&format!(
+        "[notebook]\npath = \"{}\"\n[plugins.tickets]\npages = [\"website/status.html\"]\n",
+        notebook.display()
+    ))?;
+    daemon.restart()?;
+    daemon.make_work_project("website")
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn only_a_paired_device_asks_for_a_page() -> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    let mut daemon = Daemon::unstarted()?;
+    makes_a_page(&mut daemon)?;
+    let phone = daemon.pair_browser("Phone", &daemon.url())?;
+    let (agent, _terminal) = daemon.program(&["sh", "-c", "exec sleep 600"])?;
+    let token = daemon.token_of(&agent)?;
+    let (url, body) = (daemon.url(), json!({ "pressed": true }));
+    let on_socket = [("bazhen-agent-token", token.as_str())];
+    let as_agent = [("Origin", url.as_str()), on_socket[0]];
+    let path = format!("/v1/notebook-made/{STATUS}");
+    for method in ["GET", "POST"] {
+        let replies = [
+            daemon.call(method, &path, Some(&body))?,
+            daemon.call_with(method, &path, &on_socket, Some(&body))?,
+            daemon.browser(method, &path, &as_agent[..1], Some(&body))?,
+            daemon.browser(method, &path, &as_agent, Some(&body))?,
+        ];
+        let refused = replies.map(|reply| reply.status);
+        assert_eq!(refused, [403, 403, 401, 401], "{method}");
+    }
+    let shown = asked_for_page(&daemon, &phone, "GET", STATUS)?;
+    assert_eq!(shown.status, 200);
+    Ok(())
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_page_is_made_as_its_plugin_is_confirmed_fails_and_is_made_again() -> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    let mut daemon = Daemon::unstarted()?;
+    makes_a_page(&mut daemon)?;
+    let phone = daemon.pair_browser("Phone", &daemon.url())?;
+    let folder = daemon.in_work("notebook/projects/website");
+    let ended = |how: MadePageRunEnd| -> Res<MadePage> {
+        let mut page = MadePage::default();
+        wait_within("the page's run", UP, || {
+            page = asked_for_page(&daemon, &phone, "GET", STATUS)?.json()?;
+            let last = page.last_run.as_ref();
+            Ok(!page.making && last.is_some_and(|run| run.how == how))
+        })?;
+        Ok(page)
+    };
+    let read = || fs::read_to_string(folder.join("status.html"));
+    let press = || -> Res<bool> {
+        let asked = asked_for_page(&daemon, &phone, "POST", STATUS)?;
+        Ok(asked.json::<MadePage>()?.making)
+    };
+    let shown = offer(&daemon, &phone)?.fingerprint;
+    assert_eq!(confirm(&daemon, &phone, &shown)?, 204);
+    ended(MadePageRunEnd::Made)?;
+    assert_eq!(read()?, "<p>1</p>");
+
+    fs::write(folder.join("broken"), "")?;
+    assert!(press()?);
+    let failed = ended(MadePageRunEnd::Failed)?;
+    let why = failed.last_run.and_then(|run| run.why);
+    assert_eq!(why.as_deref(), Some("it exited with 4\nno answer"));
+    assert!(failed.made_at.is_some());
+    assert_eq!(read()?, "<p>1</p>");
+
+    fs::remove_file(folder.join("broken"))?;
+    assert!(press()?);
+    ended(MadePageRunEnd::Made)?;
+    assert_eq!(read()?, "<p>2</p>");
+    Ok(())
+}
+
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn keeps_what_a_phone_confirmed_or_stopped_of_a_plugin_when_started_again_after_a_crash() -> Res<()>
@@ -268,6 +373,10 @@ fn a_daemon_with_no_folder_of_plugins_works_and_reads_one_made_later_at_a_reload
     assert_eq!(view(&daemon)?.lists.plugins, []);
     let unknown = ask(&daemon, &phone, "GET", "offer", None::<&()>)?.status;
     assert_eq!(unknown, 404);
+    let page = |method| asked_for_page(&daemon, &phone, method, "projects/website/a.html");
+    let none = page("GET")?;
+    assert_eq!((none.status, page("POST")?.status), (200, 404));
+    assert_eq!(none.json::<MadePage>()?, MadePage::default());
 
     write(&daemon, "tickets", SEND)?;
     assert_eq!(reload(&daemon, &phone)?, 200);

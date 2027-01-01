@@ -1,6 +1,6 @@
 //! The parts of a plugin that are the work layer's: one says how the links on tasks stand, one makes
 //! a page in the notebook. Here their tables in `plugin.toml` are checked and read. What runs the
-//! first is [`crate::link_script`]; nothing runs the second yet.
+//! first is [`crate::link_script`], and the second [`crate::made_page`].
 
 use std::time::Duration;
 
@@ -20,12 +20,14 @@ pub(crate) const PARTS: [PluginPart; 2] = [
         both_want: |one, other| {
             Links::of(one).is_ok_and(|one| Links::of(other).is_ok_and(|other| one.shares(&other)))
         },
+        leads_to: None,
     },
     PluginPart {
-        name: "page",
+        name: crate::made_page::PAGE,
         keys: &[],
         check: |_| Ok(()),
         both_want: |_, _| false,
+        leads_to: Some(crate::made_page::leads_to),
     },
 ];
 

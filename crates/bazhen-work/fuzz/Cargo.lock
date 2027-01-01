@@ -633,6 +633,7 @@ dependencies = [
  "bazhen-client",
  "bazhen-core",
  "bazhen-daemon",
+ "bazhen-fs-trust",
  "bazhen-json",
  "bazhen-page-marks",
  "bazhen-protocol",

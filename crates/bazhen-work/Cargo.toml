@@ -14,6 +14,7 @@ axum = { workspace = true }
 bazhen-client = { workspace = true }
 bazhen-core = { workspace = true }
 bazhen-daemon = { workspace = true }
+bazhen-fs-trust = { workspace = true }
 bazhen-json = { workspace = true }
 bazhen-page-marks = { workspace = true }
 bazhen-protocol = { workspace = true }

@@ -107,6 +107,10 @@ pub struct Outcome {
     pub problem: Option<String>,
     /// The start of what it printed, as `stderr` is.
     pub stdout: String,
+    /// Whether it printed more than was kept of it, which is no failure by itself.
+    pub cut: bool,
+    /// Whether what was kept of it is UTF-8. What isn't stands in `stdout` as U+FFFD.
+    pub is_text: bool,
     pub stderr: String,
 }
 
@@ -117,6 +121,8 @@ impl std::fmt::Debug for Outcome {
             .field("exit_code", &self.exit_code)
             .field("problem", &self.problem)
             .field("stdout", &self.stdout.len())
+            .field("cut", &self.cut)
+            .field("is_text", &self.is_text)
             .field("stderr", &self.stderr.len())
             .finish()
     }
@@ -360,11 +366,14 @@ fn answer(limit: Duration, ran: Result<Ran, bazhen_host_guard::Error>) -> Outcom
                 exit_code: None,
                 problem: Some(format!("{past}, and couldn't be ended: {err}")),
                 stdout: String::new(),
+                cut: false,
+                is_text: true,
                 stderr: String::new(),
             };
         }
     };
     let (stdout, stderr) = ran.text();
+    let is_text = std::str::from_utf8(ran.stdout()).is_ok();
     let (exit_code, problem) = match ran.ended {
         Ended::Exited(status) => match status.code() {
             Some(code) => (Some(code), None),
@@ -384,6 +393,8 @@ fn answer(limit: Duration, ran: Result<Ran, bazhen_host_guard::Error>) -> Outcom
         exit_code,
         problem,
         stdout,
+        cut: ran.cut,
+        is_text,
         stderr,
     }
 }

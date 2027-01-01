@@ -10,7 +10,7 @@ use bazhen_protocol::plugins::{
 };
 use bazhen_store::{ConfirmedPlugin, WholePlugin};
 
-use super::folder::Plugin;
+use super::folder::{Plugin, placed};
 use super::toml::Part;
 use super::{Held, Plugins, WontRun, aside};
 use crate::own_copy::{CopyFile, Meant, Ready};
@@ -63,7 +63,7 @@ fn contents(plugin: WholePlugin, parts: &[Part]) -> PluginContents {
     PluginContents {
         folder: plugin.folder,
         leads_to: plugin.leads_to,
-        pages: plugin.pages,
+        pages: plugin.pages.iter().map(placed).collect(),
         parts: parts
             .iter()
             .map(|part| PluginPart {
@@ -179,7 +179,7 @@ impl Plugins {
         shown: String,
         device: DeviceId,
     ) -> Result<(), PluginError> {
-        let reads = store.clone();
+        let (reads, asked) = (store.clone(), name.clone());
         let confirmed = self
             .aside(move |plugins| {
                 let (plugin, _) = plugins.now(&reads, &name)?;
@@ -203,6 +203,7 @@ impl Plugins {
             .await
             .map_err(internal)?
             .map_err(of_the_store)?;
+        self.asks.confirmed(&asked);
         // It waits no more, so another may be listed.
         self.read_again();
         Ok(())

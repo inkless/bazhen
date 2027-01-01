@@ -4,6 +4,7 @@ import {
   Notebook,
   NotebookFile,
   type NotebookFolder,
+  PAGE_MAX_BYTES,
 } from "@bazhen/protocol/web";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FileContent, Schema } from "../store/async.ts";
@@ -32,7 +33,7 @@ export type Read<T> =
 export const MOST_AS_TEXT = 1024 * 1024;
 
 /** The most that is read of a web page, in bytes: nearly all of a large one is its pictures. */
-export const MOST_OF_A_PAGE = 10 * 1024 * 1024;
+export const MOST_OF_A_PAGE = PAGE_MAX_BYTES;
 
 /** The most that is read of any other file, in bytes. */
 const MOST = { text: MOST_AS_TEXT, picture: 10 * 1024 * 1024 };

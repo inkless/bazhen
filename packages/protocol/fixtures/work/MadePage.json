@@ -1,0 +1,205 @@
+[
+  {
+    "name": "example 1",
+    "parsed": {
+      "lastRun": {
+        "at": "2026-07-01T04:25:00.000Z",
+        "how": "made",
+        "why": null
+      },
+      "madeAt": "2026-07-01T04:25:00.000Z",
+      "making": false,
+      "plugin": "status"
+    },
+    "wire": {
+      "lastRun": {
+        "at": "2026-07-01T04:25:00.000Z",
+        "how": "made",
+        "why": null
+      },
+      "madeAt": "2026-07-01T04:25:00.000Z",
+      "making": false,
+      "plugin": "status"
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "parsed": {
+      "lastRun": {
+        "at": "2026-07-01T04:25:00.000Z",
+        "how": "made",
+        "why": null
+      },
+      "madeAt": "2026-07-01T04:25:00.000Z",
+      "making": false,
+      "plugin": "status"
+    },
+    "wire": {
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "lastRun": {
+        "at": "2026-07-01T04:25:00.000Z",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        },
+        "how": "made",
+        "why": null
+      },
+      "madeAt": "2026-07-01T04:25:00.000Z",
+      "making": false,
+      "plugin": "status"
+    }
+  },
+  {
+    "name": "example 2",
+    "parsed": {
+      "lastRun": {
+        "at": "2026-07-01T04:25:00.000Z",
+        "how": "failed",
+        "why": "it exited with 1\nno answer"
+      },
+      "madeAt": "2026-07-01T04:25:00.000Z",
+      "making": true,
+      "plugin": "status"
+    },
+    "wire": {
+      "lastRun": {
+        "at": "2026-07-01T04:25:00.000Z",
+        "how": "failed",
+        "why": "it exited with 1\nno answer"
+      },
+      "madeAt": "2026-07-01T04:25:00.000Z",
+      "making": true,
+      "plugin": "status"
+    }
+  },
+  {
+    "name": "example 2, with a field no version defines in each of its objects",
+    "parsed": {
+      "lastRun": {
+        "at": "2026-07-01T04:25:00.000Z",
+        "how": "failed",
+        "why": "it exited with 1\nno answer"
+      },
+      "madeAt": "2026-07-01T04:25:00.000Z",
+      "making": true,
+      "plugin": "status"
+    },
+    "wire": {
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "lastRun": {
+        "at": "2026-07-01T04:25:00.000Z",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        },
+        "how": "failed",
+        "why": "it exited with 1\nno answer"
+      },
+      "madeAt": "2026-07-01T04:25:00.000Z",
+      "making": true,
+      "plugin": "status"
+    }
+  },
+  {
+    "name": "example 3",
+    "parsed": {
+      "lastRun": {
+        "at": null,
+        "how": "none_since_start",
+        "why": null
+      },
+      "madeAt": null,
+      "making": false,
+      "plugin": "status"
+    },
+    "wire": {
+      "lastRun": {
+        "at": null,
+        "how": "none_since_start",
+        "why": null
+      },
+      "madeAt": null,
+      "making": false,
+      "plugin": "status"
+    }
+  },
+  {
+    "name": "example 3, with a field no version defines in each of its objects",
+    "parsed": {
+      "lastRun": {
+        "at": null,
+        "how": "none_since_start",
+        "why": null
+      },
+      "madeAt": null,
+      "making": false,
+      "plugin": "status"
+    },
+    "wire": {
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "lastRun": {
+        "at": null,
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        },
+        "how": "none_since_start",
+        "why": null
+      },
+      "madeAt": null,
+      "making": false,
+      "plugin": "status"
+    }
+  },
+  {
+    "name": "example 4",
+    "parsed": {
+      "lastRun": null,
+      "madeAt": null,
+      "making": false,
+      "plugin": null
+    },
+    "wire": {
+      "lastRun": null,
+      "madeAt": null,
+      "making": false,
+      "plugin": null
+    }
+  },
+  {
+    "name": "example 4, with a field no version defines in each of its objects",
+    "parsed": {
+      "lastRun": null,
+      "madeAt": null,
+      "making": false,
+      "plugin": null
+    },
+    "wire": {
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "lastRun": null,
+      "madeAt": null,
+      "making": false,
+      "plugin": null
+    }
+  }
+]

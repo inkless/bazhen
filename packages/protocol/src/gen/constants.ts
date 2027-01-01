@@ -31,6 +31,8 @@ export const MESSAGE_WAIT_MAX_MESSAGES = 100;
 
 export const MESSAGE_WAIT_MAX_MS = 600000;
 
+export const PAGE_MAX_BYTES = 10485760;
+
 export const REMOTE_VERSION = 1;
 
 export const STREAM_FRAME_MAX_BYTES = 1048576;

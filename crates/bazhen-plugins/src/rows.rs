@@ -3,7 +3,8 @@
 use std::collections::BTreeSet;
 
 use bazhen_protocol::views::{
-    PluginChanged, PluginConfirmation, PluginPartRow, PluginRow, PluginState, PluginsFields,
+    PluginChanged, PluginConfirmation, PluginPageMaker, PluginPartRow, PluginRow, PluginState,
+    PluginsFields,
 };
 use bazhen_store::{PluginChange, WholePlugin};
 
@@ -51,10 +52,36 @@ impl Known {
         newest
             .iter()
             .filter(|other| !other.stopped && other.name < wanted.plugin)
-            .filter_map(|other| self.held.get(&other.fingerprint)?.part(part.name))
-            .filter(|other| (part.both_want)(&other.table, &wanted.table))
-            .map(|other| other.plugin)
+            .filter_map(|other| {
+                let other = self.held.get(&other.fingerprint)?;
+                let first = other.part(part.name)?;
+                (part.both_want)(&first.table, &wanted.table).then_some(first.plugin)
+            })
             .collect()
+    }
+
+    /// The pages of `held` that a plugin before it by name makes, each with the first that does.
+    fn made_by_others(&self, held: &Held, newest: &[PluginChange]) -> Vec<PluginPageMaker> {
+        let plugin = &held.confirmed.plugin;
+        if held.parts().is_empty() {
+            return Vec::new();
+        }
+        let maker = |place: &str| {
+            let mut before = newest
+                .iter()
+                .filter(|other| !other.stopped && other.name < plugin.name);
+            before.find(|other| {
+                let other = self.held.get(&other.fingerprint);
+                other.is_some_and(|other| other.makes(place))
+            })
+        };
+        let pages = plugin.pages.iter().filter_map(|page| {
+            Some(PluginPageMaker {
+                page: page.page.clone(),
+                plugin: maker(&page.leads_to)?.name.clone(),
+            })
+        });
+        pages.collect()
     }
 
     fn row(
@@ -110,7 +137,10 @@ impl Known {
                 .or_else(|| Some(newest?.folder.clone())),
             leads_to: whole.and_then(|whole| whole.leads_to.clone()),
             beside_unused: entry.is_some_and(|entry| entry.beside),
-            pages: whole.map_or_else(Vec::new, |whole| whole.pages.clone()),
+            pages: whole.map_or_else(Vec::new, |whole| {
+                whole.pages.iter().map(|page| page.page.clone()).collect()
+            }),
+            made_by_others: held.map_or_else(Vec::new, |held| self.made_by_others(held, changes)),
             parts: parts
                 .iter()
                 .map(|part| PluginPartRow {

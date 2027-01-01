@@ -557,6 +557,7 @@ fn the_first_by_name_of_the_plugins_with_alerts_sends_and_nobody_where_there_is_
         plugin: plugin.to_owned(),
         fingerprint: String::new(),
         table: toml::Table::new(),
+        pages: Vec::new(),
     };
     assert_eq!(
         sender(vec![part(PAGER), part(PHONE)]),

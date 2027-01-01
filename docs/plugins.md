@@ -1,7 +1,7 @@
 # Plugins
 
-**Not finished yet: of a plugin you confirmed, Bazhen runs `[links]` and `[alerts]`, but so far no
-`[page]`.**
+**Not finished yet: Bazhen makes a plugin's page once, as you confirm the plugin. So far nothing in the app
+asks for a new one.**
 
 A plugin is a folder with a `plugin.toml` and one or more scripts of yours. It can do three things: say how
 the links on tasks stand, pass on an alert when something needs you, or make a page.
@@ -114,8 +114,8 @@ Then come its parts, one or more. Each is a table with these keys:
   below a pull request too. What follows `?` or `#` in a link isn't looked at, so a pattern has neither.
   `every_minutes` says how often it reads them: 1 to 1440, 5 if you leave it out. More is under
   [How links stand](#how-links-stand).
-- **`[alerts]`** and **`[page]`** have no more keys. More on the first is under
-  [An alert on your phone](#an-alert-on-your-phone).
+- **`[alerts]`** and **`[page]`** have no more keys. More on them is under
+  [An alert on your phone](#an-alert-on-your-phone) and [A page in the notebook](#a-page-in-the-notebook).
 
 A key or a part that Bazhen doesn't know is refused, so a misspelt one doesn't go unnoticed.
 
@@ -257,6 +257,123 @@ Then press **Reload** in Settings, read the plugin there and confirm it. The nex
 - **After a restart** the daemon alerts again for what opened in the last 10 minutes and is still open. A
   Reload alerts nobody again.
 
+## A page in the notebook
+
+A plugin with `[page]` makes a web page of the [notebook](notebook.md), such as an overview of a project. Its
+script prints the page, and Bazhen puts it in the file.
+
+**Say where** in `config.toml`, press **Reload**, then confirm the plugin:
+
+```toml
+[plugins.status]
+pages = ["website/status.html"]
+```
+
+- Each page is a project, by its name, and a file in that project's folder of the notebook. It can be in a
+  folder there, such as a task's: `website/tasks/WEB-12/status.html`. That folder must be there already.
+- Its name ends in `.html`, in at most 250 bytes. No name on the way starts with a dot or has a `\` in it, and
+  none is a link.
+- A plugin makes at most 16 pages. Where one can't be made as it is written, as when there is no such project,
+  Settings says why, and the plugin can't be confirmed. Mend it, then press **Reload**.
+- `pages` are part of what you confirm, each with where it is in the notebook. After a change in `config.toml`
+  the old ones count until you confirm the new.
+- Where two plugins name the same file, the first by name makes it, and Settings says so at the later one.
+
+**When it is made:** as you confirm the plugin or a change of it, Bazhen makes each of its pages whose file isn't
+there yet, once. One that is there stays as it is, also one that comes before the script has ended.
+
+**The whole file is replaced at each run.** What you or an agent wrote in it is gone then, also when that file
+was there before the plugin was. Keep notes of your own in a second file, outside the plugin's folder and beside
+the page, and have the script read it, as the one below does.
+
+**Every agent can read the page,** as any file of the notebook. That goes too for what the script put in it from
+`bazhen inbox list`, which no agent can read by itself.
+
+### What the script gets and prints
+
+It gets one line of JSON on its stdin:
+
+```text
+{"project":"website","page":"/home/ann/.local/share/bazhen/notebook/projects/website/status.html"}
+```
+
+- `project` is the project's name, and `page` the whole path of the file, with links on the way resolved.
+- It prints the whole page, as HTML in UTF-8, of up to 10 MiB. It doesn't write the file itself.
+- A page runs no scripts of its own.
+- A plugin with more pages runs once for each, one after the other.
+
+**A run fails** when the script exits with another code than 0, takes longer than its time limit, or prints
+nothing, more than 10 MiB or what isn't UTF-8. The page from before then stays as it was. Settings says how the
+run ended, with what the script printed on stderr. It isn't tried again by itself.
+
+### A script to copy
+
+It shows a project's agents and what waits for you in it, below what is in `status-notes.txt` beside the page. It
+needs Python 3.
+
+`~/.config/bazhen/plugins/status/plugin.toml`:
+
+```toml
+api = "0.1"
+title = "Status"
+
+[page]
+run = "status.py"
+```
+
+`~/.config/bazhen/plugins/status/status.py`, marked as a program with `chmod +x`:
+
+```python
+#!/usr/bin/env python3
+import html
+import json
+import pathlib
+import subprocess
+import sys
+
+asked = json.loads(sys.stdin.readline())
+project, page = asked["project"], pathlib.Path(asked["page"])
+
+
+def bazhen(*words):
+    # Ends this script with an error where the command does.
+    ran = subprocess.run(["bazhen", *words, "--json"], check=True, stdout=subprocess.PIPE)
+    return json.loads(ran.stdout)
+
+
+def rows(lines):
+    return "".join(f"<li>{html.escape(line)}</li>" for line in lines) or "<li>None</li>"
+
+
+agents = [
+    f"{agent['name'] or 'No name'}: {agent['activity'] or agent['state']}"
+    for agent in bazhen("agents", "list")["agents"]
+    if agent["project"] == project
+]
+waiting = [
+    need["question"] for need in bazhen("inbox", "list")["open"] if need["project"] == project
+]
+notes = page.with_name("status-notes.txt")
+kept = notes.read_text(encoding="utf-8") if notes.exists() else ""
+
+sys.stdout.reconfigure(encoding="utf-8")
+print(f"""<!doctype html>
+<meta charset="utf-8">
+<title>{html.escape(project)}</title>
+<h1>{html.escape(project)}</h1>
+<p style="white-space: pre-wrap">{html.escape(kept)}</p>
+<h2>Needs you</h2>
+<ul>{rows(waiting)}</ul>
+<h2>Agents</h2>
+<ul>{rows(agents)}</ul>""")
+```
+
+**Test it** in a terminal, with a path in a folder that is there:
+
+```sh
+echo '{"project":"website","page":"/tmp/status.html"}' | ~/.config/bazhen/plugins/status/status.py
+```
+
 ## In config.toml
 
 A plugin needs nothing in [config.toml](configuration.md). Add an entry only for what differs:
@@ -270,7 +387,7 @@ pages = ["website/status.html"]
 - `folder` is where the plugin is, if it isn't in `plugins/`: a full path, or one under your home as `~/`. If
   `plugins/` has one of that name too, the one in `config.toml` counts.
 - `pages` are the files a plugin with `[page]` makes, each a project and a path in it, of up to 200
-  characters.
+  characters. More is under [A page in the notebook](#a-page-in-the-notebook).
 
 A mistake here doesn't stop Bazhen from starting. `bazhen config check` names it, and Reload refuses the file
 until it is mended.

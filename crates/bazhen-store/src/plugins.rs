@@ -8,6 +8,7 @@ use bazhen_protocol::events::NoticeOpened;
 use bazhen_protocol::ids::DeviceId;
 use bazhen_protocol::notices::{PLUGIN_CONFIRMED, PLUGIN_FAILED, PLUGIN_STOPPED};
 use rusqlite::{OptionalExtension as _, Row};
+use serde::{Deserialize, Serialize};
 
 use crate::events::Reads;
 use crate::notices::{paired, tell};
@@ -23,8 +24,16 @@ pub struct WholePlugin {
     pub leads_to: Option<String>,
     /// By path in the folder.
     pub files: BTreeMap<String, PluginFile>,
-    /// The files it makes, as `config.toml` names them.
-    pub pages: Vec<String>,
+    /// The files it makes.
+    pub pages: Vec<PluginPage>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PluginPage {
+    /// As `config.toml` names it.
+    pub page: String,
+    /// Where that leads.
+    pub leads_to: String,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -283,7 +292,8 @@ impl Reads<'_> {
                             folder: row.get(2)?,
                             leads_to: row.get(3)?,
                             files: BTreeMap::new(),
-                            // Changed so that it isn't a list, it is none, and the fingerprint differs.
+                            // Changed so that it isn't such a list, or kept before a page's place was,
+                            // it is none, and the fingerprint differs.
                             pages: serde_json::from_str(&pages).unwrap_or_default(),
                         },
                         fingerprint: row.get(1)?,

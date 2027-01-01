@@ -11,7 +11,7 @@ use bazhen_client::{Unread, errno_name, read_regular};
 use bazhen_core::text::hidden;
 use bazhen_protocol::plugins::PLUGIN_TEXT_MAX;
 use bazhen_secret::hash_token;
-use bazhen_store::{PluginFile, WholePlugin};
+use bazhen_store::{PluginFile, PluginPage, WholePlugin};
 
 use super::PluginPart;
 use super::toml::{Part, parse};
@@ -20,6 +20,12 @@ use crate::config::holds_hidden;
 /// The most files a plugin holds: a person reads all of them. A wrong folder, such as a whole
 /// repository, is read no further than the one after.
 const FILES_MAX: usize = 32;
+
+/// The most pages a plugin makes: a person reads all of them, and the view of every plugin holds them.
+const PAGES_MAX: usize = 16;
+
+/// Where a page leads, of those that a part makes, or why it can't be used.
+pub(crate) type Place<'a> = &'a dyn Fn(&PluginPart, &str) -> Result<String, String>;
 
 /// The file that says what a plugin is.
 pub(super) const ABOUT: &str = "plugin.toml";
@@ -54,7 +60,8 @@ impl fmt::Display for Plugin {
             write!(f, "; [{name}] runs {run} for at most {limit} seconds")?;
         }
         if !self.whole.pages.is_empty() {
-            write!(f, "; pages: {}", self.whole.pages.join(", "))?;
+            let pages: Vec<_> = self.whole.pages.iter().map(placed).collect();
+            write!(f, "; pages: {}", pages.join(", "))?;
         }
         write!(f, "; fingerprint {}", self.fingerprint)?;
         if !self.passed_over.is_empty() {
@@ -64,7 +71,51 @@ impl fmt::Display for Plugin {
     }
 }
 
-/// Reads the plugin `name` in `folder`, which makes `pages`, its parts among `known`.
+/// `page` with where it leads, for whoever confirms it.
+pub(super) fn placed(page: &PluginPage) -> String {
+    format!("{}, which leads to {}", page.page, page.leads_to)
+}
+
+/// The `pages` that a plugin with `parts`, among `known`, makes, each of which leads where `place` says.
+///
+/// # Errors
+///
+/// Why it can't make them.
+fn made(
+    pages: &[String],
+    parts: &[Part],
+    known: &[PluginPart],
+    place: Place<'_>,
+) -> Result<Vec<PluginPage>, String> {
+    if pages.is_empty() {
+        return Ok(Vec::new());
+    }
+    if pages.len() > PAGES_MAX {
+        return Err(format!(
+            "config.toml gives it {} pages, and a plugin makes at most {PAGES_MAX}",
+            pages.len()
+        ));
+    }
+    let mut makers = known.iter().filter(|part| part.leads_to.is_some());
+    let has = |maker: &&PluginPart| parts.iter().any(|part| part.name == maker.name);
+    let Some(maker) = makers.clone().find(has) else {
+        let lacks = makers.next().map_or_else(
+            || "this Bazhen has no part that makes any".to_owned(),
+            |maker| format!("its {ABOUT} has no [{}]", maker.name),
+        );
+        return Err(format!("config.toml gives it pages, and {lacks}"));
+    };
+    let made = pages.iter().map(|page| {
+        Ok(PluginPage {
+            page: page.clone(),
+            leads_to: place(maker, page)?,
+        })
+    });
+    made.collect()
+}
+
+/// Reads the plugin `name` in `folder`, which makes `pages`, its parts among `known`, each page where
+/// `place` says.
 ///
 /// # Errors
 ///
@@ -74,6 +125,7 @@ pub(super) fn plugin_in(
     folder: &Path,
     pages: &[String],
     known: &[PluginPart],
+    place: Place<'_>,
 ) -> Result<Plugin, String> {
     let named = shown("its folder's path", folder)?;
     let root = std::fs::canonicalize(folder).map_err(|err| match err.kind() {
@@ -119,12 +171,13 @@ pub(super) fn plugin_in(
         };
         return Err(format!("\"{run}\", which [{name}] runs, {why}"));
     }
+    let pages = made(pages, &contents.parts, known, place)?;
     let whole = WholePlugin {
         name: name.to_owned(),
         folder: named,
         leads_to,
         files,
-        pages: pages.to_vec(),
+        pages,
     };
     Ok(Plugin {
         title: contents.title,
@@ -251,7 +304,8 @@ pub(super) fn fingerprint(plugin: &WholePlugin) -> String {
     }
     add(&plugin.pages.len().to_string());
     for page in &plugin.pages {
-        add(page);
+        add(&page.page);
+        add(&page.leads_to);
     }
     hash_token(&input)
 }

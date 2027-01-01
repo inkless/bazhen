@@ -1,7 +1,8 @@
 use super::*;
 
 /// The parts of these tests: the core's own `alerts`, and `links` with two keys of its own: `good`,
-/// which must be `true`, and `wants`, of which two that are the same want the same.
+/// which must be `true`, and `wants`, of which two that are the same want the same. It makes pages too,
+/// each of which leads where it says, but for one in `gone`.
 pub(crate) const KNOWN: [PluginPart; 2] = [
     crate::ALERTS,
     PluginPart {
@@ -15,6 +16,13 @@ pub(crate) const KNOWN: [PluginPart; 2] = [
             let wants = one.get("wants");
             wants.is_some() && wants == other.get("wants")
         },
+        leads_to: Some(|_, _, page| {
+            if page.starts_with("gone/") {
+                Err(format!("{page} leads nowhere"))
+            } else {
+                Ok(page.to_owned())
+            }
+        }),
     },
 ];
 

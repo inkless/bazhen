@@ -150,6 +150,12 @@ fn notebook_routes(core: &RouteCore, asking: Asking) -> Routes {
             get(crate::notebook_file::file).with_state(core.clone()),
         )
         .both(
+            "/notebook-made/{*path}",
+            get(crate::made_page::show)
+                .post(crate::made_page::ask)
+                .with_state(core.clone()),
+        )
+        .both(
             "/notebook-level",
             get(crate::notebook_level::level).with_state(core.clone()),
         )
