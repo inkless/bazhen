@@ -5,7 +5,7 @@
   "description": "The real agent CLIs the daemon's Rust api tests run, pinned here so the suite finds them at node_modules/.bin.",
   "license": "MIT OR Apache-2.0",
   "devDependencies": {
-    "@anthropic-ai/claude-code": "2.1.353",
+    "@anthropic-ai/claude-code": "2.1.358",
     "@openai/codex": "0.180.0"
   }
 }
