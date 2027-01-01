@@ -5,6 +5,7 @@ Bazhen runs without a config file. To change something, write `~/.config/bazhen/
 
 ```toml
 [memory]
+remind_at = "80%"
 shorten_at = "400k"
 ```
 
@@ -45,15 +46,6 @@ On Linux, `bazhen service install` has Bazhen start with the computer: see [the 
 
 The values here are the defaults, unless the comment says "example".
 
-`memory.remind_at` has no single default: unless set, it comes at 80% of the size the memory is
-shortened at (a share of what `shorten_at` says), and earlier under 300k so that 60,000 tokens
-remain, but never before half full. To set it:
-
-```toml
-[memory]
-remind_at = "70%" # example: a share of what shorten_at says, or tokens as "260k"
-```
-
 ```toml
 [daemon]
 port = 6226 # or BAZHEN_PORT; without either, see "The port"
@@ -81,6 +73,7 @@ desktop = true # on Linux, show what needs you on the desktop while no Bazhen pa
 retype_last_command = false # keep each shell's last line to type back; see shell-integration.md
 
 [memory] # see presets.md
+# remind_at: 80% of that size unless set, earlier for a small one
 shorten_at = "400k" # example: when an agent's memory is shortened; the harness's own unless set
 
 [[keep]] # example: keep old versions of a file in the notebook; see notebook.md

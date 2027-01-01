@@ -144,7 +144,7 @@ Bazhen sends two reminders:
 
 ```toml
 [memory]
-remind_at = "70%" # optional: 1% to 99% of what shorten_at says, or tokens as "260k"
+remind_at = "80%" # optional: 1% to 99% of what shorten_at says, or tokens as "260k"
 shorten_at = "400k" # 100k to 10000k; the harness's own size unless set
 ```
 
