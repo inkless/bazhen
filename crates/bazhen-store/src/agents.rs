@@ -139,6 +139,21 @@ impl Reads<'_> {
         rows.query_map((), |row| row.get(0))?.collect()
     }
 
+    /// Whether an agent has had a session on this server, even one since closed.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn has_served(self, server: &ServerId) -> rusqlite::Result<bool> {
+        let launcher = server.launcher.as_ref().map(LauncherName::as_str);
+        self.0.query_row(
+            "SELECT EXISTS (SELECT 1 FROM agent_sessions WHERE harness = ? AND launcher IS ?
+               AND external_ref IS NOT NULL)",
+            (server.harness.as_str(), launcher),
+            |row| row.get(0),
+        )
+    }
+
     /// The agents `server` serves, by id: each starting or running on a session of its, which it
     /// picks up on every new connection. One started through a launcher is on that one's server,
     /// never on the harness's own.

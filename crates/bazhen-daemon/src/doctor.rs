@@ -19,9 +19,9 @@ use bazhen_host_guard::{Ended, run_kept};
 use bazhen_install::who::installed;
 use bazhen_protocol::agents::{HarnessId, UnansweredShell};
 use bazhen_protocol::daemon::{
-    AgentShell, AgentsSettings, AskedShell, CapturedEnv, Codex, ConfigFile, DoctorResponse,
-    EnvRefreshRequest, EnvRefreshResponse, EnvSource, ErrorCode, HookClient, Installed,
-    Notifications, OriginsFrom, SocketConnections, ToolCalls, Web,
+    AgentShell, AgentsSettings, AskedShell, CapturedEnv, Codex, CommandSocket, ConfigFile,
+    DoctorResponse, EnvRefreshRequest, EnvRefreshResponse, EnvSource, ErrorCode, HookClient,
+    Installed, Notifications, OriginsFrom, SocketConnections, ToolCalls, Web,
 };
 use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::AgentId;
@@ -611,6 +611,22 @@ async fn tool_calls(
     Nullable::Value(runs.read_server(agent, read).await)
 }
 
+async fn command_socket(
+    store: &crate::writer::Writer,
+    socket: Option<CommandSocket>,
+) -> Nullable<CommandSocket> {
+    // An unread policy says nothing useful before the first local Codex session.
+    if socket == Some(CommandSocket::Unread) {
+        let used = store
+            .run(|store| store.reads().has_served(&ServerId::own(HarnessId::Codex)))
+            .await;
+        if matches!(used, Ok(Ok(false))) {
+            return Nullable::Null;
+        }
+    }
+    socket.map_or(Nullable::Null, Nullable::Value)
+}
+
 /// Doctor's Codex block: the version of the app-server its channel last shook hands with, and of
 /// the CLI the agents run. None where the daemon doesn't serve Codex, or runs no agents.
 async fn codex(shared: &Shared, agent: bool) -> Option<Codex> {
@@ -628,7 +644,7 @@ async fn codex(shared: &Shared, agent: bool) -> Option<Codex> {
         daemon: found.server,
         cli: found.cli,
         tool_calls: tool_calls(shared, runs, harness, agent).await,
-        command_socket: found.command_socket.map_or(Nullable::Null, Nullable::Value),
+        command_socket: command_socket(&shared.store, found.command_socket).await,
         server_down: found.server_down.map_or(Nullable::Null, Nullable::Value),
     })
 }
