@@ -65,24 +65,6 @@
   border-block-end: var(--stroke-hairline) solid var(--color-border);
 }
 
-.agent-task-title > div {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  margin-block-end: var(--space-4);
-}
-
-.agent-task-title .task-link {
-  margin-inline-start: auto;
-}
-
-.agent-task-title h3 {
-  font: var(--typography-title);
-  letter-spacing: var(--typography-title-letter-spacing);
-  overflow-wrap: anywhere;
-  text-wrap: balance;
-}
-
 .agent-task .task-outside-address {
   display: none;
 }
@@ -92,24 +74,9 @@
   padding-block: var(--space-6);
 }
 
-/* The way to all of a part is at the end of its heading's line, so that it takes none of its own. */
-:is(.agent-task, .agent-own-files) .task-part-head > .task-link {
-  margin-inline-start: auto;
-}
-
-/* A subtask's title is what tells it from the others, so it takes a second line here. */
-.agent-task .task-line:not(:has(> .file-kind)) > .task-row-title {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-
 /* A link's room for a finger is over what is around it, and moves nothing. */
 @media (pointer: coarse) {
-  :is(.agent-task .task-part-head, .agent-own-files .task-part-head, .agent-task-title > div)
-    > .task-link {
+  :is(.agent-task, .agent-own-files) :is(.task-part-head, .task-page-kicker) > .task-link {
     margin-block: calc(-1 * var(--space-14));
   }
 

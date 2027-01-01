@@ -33,7 +33,7 @@ export const pageAgent = (id: string, over: Partial<TaskPageAgent> = {}): TaskPa
   state: "running",
   activity: "working",
   needsYou: false,
-  headline: { text: "Writing the merge step's tests; two of five pass.", at: ago(12) },
+  stateChangedAt: ago(720),
   startPhase: null,
   remote: false,
   labels: {},

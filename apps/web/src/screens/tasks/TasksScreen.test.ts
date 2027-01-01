@@ -38,6 +38,7 @@ const IMPORT = { ...availableTask(wireId("task", 2)), title: "Import", project: 
 const STOOD: Stood = { held: [SYNC], available: [IMPORT] };
 const AGENT = {
   ...pageAgent(LARK, { label: "@lark-1", needsYou: true }),
+  headline: null,
   name: "lark-1",
   stateChangedAt: ago(240),
   project: "lark",

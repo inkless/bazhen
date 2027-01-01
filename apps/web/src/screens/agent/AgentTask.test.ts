@@ -21,6 +21,7 @@ import {
   readTask,
   subtaskRow,
   taskBody,
+  waitRow,
 } from "../tasks/tasks.fixture.ts";
 import { AgentTask } from "./AgentTask.tsx";
 
@@ -138,8 +139,8 @@ describe("AgentTask", () => {
       linkCount: 24,
       notes: [1, 2, 3].map((n) => noteRow(n)),
       subtasks: [
-        subtaskRow(2, { state: "done", stands: null }),
         ...[3, 4, 5, 6, 7].map((n) => subtaskRow(n)),
+        subtaskRow(2, { state: "done", stands: null }),
       ],
     });
     expect(texted(".task-note .md")).toEqual(["Note 1", "Note 2"]);
@@ -150,6 +151,46 @@ describe("AgentTask", () => {
       ["All 6 subtasks", PAGE],
       ["All 3 notes", PAGE],
     ]);
+  });
+
+  it("has the parts in the order of the task's page, without the agent and the facts known here", async () => {
+    const { texted } = await inShort(
+      {
+        card: { project: "lark" },
+        links: [linkRow(1)],
+        holders: [holderRow(2)],
+        subtasks: [subtaskRow(2)],
+        waitsOn: [waitRow(3)],
+        notes: [noteRow(1)],
+      },
+      { files: SIX.slice(0, 1) },
+    );
+    expect(texted("h3, .task-facts-line, .task-outside-says, h4")).toEqual([
+      "LK-214 Sync",
+      "Waits on Task 3 Available",
+      linkRow(1).address.replace("https://", ""),
+      "What was asked for",
+      "Subtasks",
+      "Files",
+      "Notes",
+    ]);
+  });
+
+  it("doesn't say who finished the task where it was the agent itself", async () => {
+    const { texted } = await inShort(
+      {
+        card: {
+          state: "done",
+          stands: null,
+          note: "Merged.",
+          finishedBy: { agentId: wireId("agent", 2) },
+          finishedAt: ago(120),
+        },
+        past: [pastRow(2, "task_finished")],
+      },
+      { isOn: false },
+    );
+    expect(texted(".task-result")).toEqual(["Finished 2m agoMerged."]);
   });
 
   it("shows three lines of a link's labels, and the rest in place at a press until the next", async () => {

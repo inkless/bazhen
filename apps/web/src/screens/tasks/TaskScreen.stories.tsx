@@ -80,18 +80,18 @@ const FULL = readTask({
     linkRow(430, { name: pullName(430), labels: [{ text: "merged", tone: "positive" }] }),
     linkRow(428),
   ],
-  holders: [holderRow(1, "lead"), holderRow(2), holderRow(7, "reviewer")],
-  past: [pastRow(1, "unassigned"), pastRow(8, "agent_closed")],
+  holders: [holderRow(2)],
+  past: [pastRow(8, "agent_closed")],
   subtasks: [
-    subtaskRow(2, { shortId: "LK-215", title: "Merge step by step", state: "done", stands: null }),
     subtaskRow(3, { shortId: "LK-216", title: "Say which window won" }),
+    subtaskRow(5, { shortId: "LK-218", title: "Try it on two phones", stands: "put_off" }),
+    subtaskRow(2, { shortId: "LK-215", title: "Merge step by step", state: "done", stands: null }),
     subtaskRow(4, {
       shortId: "LK-217",
       title: "Lock the note while it saves",
       state: "cancelled",
       stands: null,
     }),
-    subtaskRow(5, { shortId: "LK-218", title: "Try it on two phones", stands: "put_off" }),
   ],
   openBelow: [{ id: wireId("task", 3), shortId: "LK-216", title: "Say which window won" }],
   notes: [
@@ -129,6 +129,42 @@ const FEW = readTask({
 /** One nobody is on yet, with one of each thing, that waits for another task. */
 export const Few = () => (
   <Shown task={{ body: taskBody(FEW) }} id="LK-219" answer={holding(FILES.slice(0, 1), {})} />
+);
+
+const PARTS = [
+  "Merge step by step",
+  "Say which window won",
+  "Lock the note while it saves, so that a second window neither loses what was typed nor waits for it",
+  "Try it on two phones",
+  "Replay the edits of a day",
+];
+
+/** A task of thirty parts, the open ones first: the rest show at a press. */
+export const ManySubtasks = () => (
+  <Shown
+    task={{
+      body: taskBody(
+        readTask({
+          ...FULL,
+          past: [],
+          pastCount: 0,
+          subtaskCount: 30,
+          subtaskDoneCount: 26,
+          subtasks: Array.from({ length: 30 }, (_, n) =>
+            subtaskRow(n + 10, {
+              shortId: `LK-${n + 220}`,
+              title: PARTS[n % PARTS.length] ?? "",
+              ...(n < 4
+                ? { stands: n < 2 ? "held" : "available" }
+                : { state: "done", stands: null }),
+            }),
+          ),
+        }),
+      ),
+    }}
+    id="LK-214"
+    answer={holding(FILES, {})}
+  />
 );
 
 const LONG = `Two windows can have the same note open. When both save, the second one wins, and whoever typed in the first loses it. Nothing says so until a reload.

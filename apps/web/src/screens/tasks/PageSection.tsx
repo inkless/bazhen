@@ -35,6 +35,10 @@ export type RowsProps<T> = {
   count: number | null;
   /** Which end of the list is shown when it is cut short, and what it lists. */
   cut: readonly [end: string, what: string];
+  /** The most of them to show, where what leads to the rest is beside them. */
+  most?: number | undefined;
+  /** Given to what puts focus on one of them. */
+  ref?: Ref<HTMLUListElement>;
   /** Said where there are none. */
   empty?: string | undefined;
   /** Draws them apart from each other with no box around them, as texts to read. */
@@ -47,17 +51,19 @@ export function Rows<T extends { id: string }>({
   rows,
   count,
   cut,
+  most,
+  ref,
   empty,
   plain = false,
   children,
 }: RowsProps<T>) {
   const [end, what] = cut;
-  const more = count !== null && count > rows.length;
+  const more = most === undefined && count !== null && count > rows.length;
   return (
     <>
       {rows.length > 0 && (
-        <ul className={plain ? "task-notes" : "task-rows"}>
-          {rows.map((row) => (
+        <ul ref={ref} className={plain ? "task-notes" : "task-rows"}>
+          {rows.slice(0, most).map((row) => (
             <li key={row.id}>{children(row)}</li>
           ))}
         </ul>
