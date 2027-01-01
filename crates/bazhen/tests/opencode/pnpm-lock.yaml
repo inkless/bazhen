@@ -9,16 +9,16 @@ importers:
   .:
     devDependencies:
       '@opencode/cli-linux-x64':
-        specifier: 2.6.6
-        version: 2.6.6
+        specifier: 2.6.7
+        version: 2.6.7
 
 packages:
 
-  '@opencode/cli-linux-x64@2.6.6':
-    resolution: {integrity: sha512-Hf7kfkEGVWB4DVRNYoVuGv6kGZXOeRmyeQQEoRJC1Y8ucGrxjlrdIg5TH8ovSnjq1v/y3PBG3lQolvMNbyVjwA==}
+  '@opencode/cli-linux-x64@2.6.7':
+    resolution: {integrity: sha512-4pfpm0qmYurFPWJe30ev/hw6BTub0mgdLkBgqukTsQxwOh/DIF0erJsB0mSbT6VSMJS8i/ZyHlMOQVAvSfbvRA==}
     cpu: [x64]
     os: [linux]
 
 snapshots:
 
-  '@opencode/cli-linux-x64@2.6.6': {}
+  '@opencode/cli-linux-x64@2.6.7': {}
