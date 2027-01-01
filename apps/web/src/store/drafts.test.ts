@@ -70,7 +70,11 @@ function made(storage = tab().storage) {
 }
 
 /** The ids of the items whose cards `drafts` keeps. */
-const held = (drafts: Drafts) => drafts.held().map(({ id }) => id);
+const held = (drafts: Drafts) => drafts.held().map(({ row }) => row.id);
+
+/** The ids of those it keeps though they closed. */
+const outlasting = (drafts: Drafts) =>
+  drafts.held().flatMap(({ row, outlasts }) => (outlasts ? [row.id] : []));
 
 describe("createDrafts", () => {
   it("keeps each item's words apart, and holds its card for them until they are discarded", () => {
@@ -164,7 +168,7 @@ describe("createDrafts", () => {
     const renamed = { ...a, agentLabel: "lark-3" };
     drafts.follow(renamed);
     drafts.follow(b);
-    expect([drafts.held(), drafts.of("b")]).toEqual([[renamed], undefined]);
+    expect([drafts.held().map(({ row }) => row), drafts.of("b")]).toEqual([[renamed], undefined]);
   });
 
   it("forgets every word once the daemon refuses this browser", () => {
@@ -243,6 +247,74 @@ describe("createDrafts", () => {
     drafts.leave("a");
     pass();
     expect([during, drafts.of("a")]).toEqual(["main", undefined]);
+  });
+});
+
+describe("an answer picked for an item that closes", () => {
+  it("keeps its card only with words beside it, with the cursor in its box, or not known to have arrived", () => {
+    const { drafts } = made();
+    drafts.pick(asked("picked"), ["Tabs"]);
+    drafts.pick(asked("second"), ["Tabs"], 1);
+    for (const id of ["worded", "typing", "unsure"]) drafts.pick(asked(id), ["Tabs"]);
+    drafts.write(asked("worded"), "in Go", 1);
+    drafts.enter(asked("typing"));
+    drafts.doubt("unsure");
+    expect([held(drafts), outlasting(drafts)]).toEqual([
+      ["picked", "second", "worded", "typing", "unsure"],
+      ["worded", "typing", "unsure"],
+    ]);
+  });
+
+  it("goes with its card, and not before all that are open are known", () => {
+    const { drafts } = made();
+    drafts.pick(a, ["Tabs"]);
+    drafts.write(b, "both");
+    drafts.seeOpen([], false);
+    const unknown = drafts.of("a")?.picks;
+    drafts.seeOpen(["a"], true);
+    const open = drafts.of("a")?.picks;
+    drafts.seeOpen([], true);
+    expect([unknown, open, drafts.of("a"), drafts.of("b")?.text]).toEqual([
+      ["Tabs"],
+      ["Tabs"],
+      undefined,
+      "both",
+    ]);
+  });
+
+  it("goes as the cursor leaves its box", () => {
+    const { drafts } = made();
+    drafts.pick(a, ["Tabs"]);
+    drafts.enter(a);
+    drafts.seeOpen([], true);
+    const during = drafts.of("a")?.picks;
+    drafts.leave("a");
+    expect([during, drafts.of("a")]).toEqual([["Tabs"], undefined]);
+  });
+
+  it("stays while a press on its card is on its way, and goes as the last one ends", () => {
+    const { drafts } = made();
+    drafts.pick(a, ["Tabs"]);
+    const [first, second] = [drafts.startPress("a"), drafts.startPress("a")];
+    drafts.seeOpen([], true);
+    first();
+    first();
+    const during = [drafts.of("a")?.picks, outlasting(drafts)];
+    second();
+    expect([during, drafts.of("a"), held(drafts)]).toEqual([[["Tabs"], ["a"]], undefined, []]);
+  });
+
+  it("is kept for the undo of a dismissal, though the item closes before that is answered", () => {
+    const { drafts, pass } = made();
+    drafts.pick(a, ["Tabs"]);
+    const end = drafts.startPress("a");
+    drafts.seeOpen([], true);
+    drafts.dismiss("a");
+    end();
+    drafts.seeOpen([], true);
+    const kept = [drafts.of("a")?.picks, held(drafts)];
+    pass();
+    expect([kept, drafts.of("a")]).toEqual([[["Tabs"], []], undefined]);
   });
 });
 

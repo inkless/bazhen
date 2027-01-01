@@ -286,6 +286,51 @@ describe("focus, as an agent's cards come and go in its Details", () => {
   });
 });
 
+describe("an answer picked in an agent's card in its Details", () => {
+  it("goes with its card as the question is answered elsewhere, and focus goes on by the keys", async () => {
+    const { show, focus, ids, posted } = cards([question("a"), question("b")]);
+    const input = terminal();
+    focus("a", "input");
+    await press(" ");
+    await act(async () => partOf("a", "input")?.click());
+    show([question("b")]);
+    const next = [ids(), document.activeElement?.getAttribute("data-need")];
+    focus("b", "input");
+    await press(" ");
+    await act(async () => partOf("b", "input")?.click());
+    show([]);
+    expect([next, ids(), document.activeElement === input, posted()]).toEqual([
+      [["b"], "b"],
+      [],
+      true,
+      [],
+    ]);
+  });
+
+  it("goes after a click with its card, and focus to the terminal", async () => {
+    const { show, focus, ids } = cards([question("a"), question("b")]);
+    const input = terminal();
+    focus("a", "input");
+    await click("a", "answer-0-0");
+    const isPicked = partOf("a", "input:checked") !== null;
+    show([question("b")]);
+    expect([isPicked, ids(), document.activeElement === input]).toEqual([true, ["b"], true]);
+  });
+
+  it("stays with words written beside it", async () => {
+    const { show, focus, ids } = cards([question("a")]);
+    await act(async () => partOf("a", "input")?.click());
+    focus("a", "textarea");
+    await type("not yet");
+    focus("a", "[data-stop=terminal], [data-stop=dismiss]");
+    show([]);
+    expect([ids(), partOf("a", ".need-over")?.textContent]).toEqual([
+      ["a"],
+      "This was closed or answered elsewhere, so your answer wasn't sent. Copy it if you still need it.",
+    ]);
+  });
+});
+
 describe("words in an agent's card in its Details", () => {
   it("stay with the cursor as other cards come and go, and are in Needs you too", async () => {
     const { show, focus, element } = cards([approval("a"), question("q")], "both");

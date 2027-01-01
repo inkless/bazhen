@@ -1968,6 +1968,7 @@ describe("the answers a question offers", () => {
     const { fake, sub, row, focus, picked, inputs, press, host } = choosing([offering("a")]);
     focus("a");
     pressKey("1");
+    typeInto(row("a"), "On Monday.");
     act(() => fake.view(sub(1), needsBody([])));
     const said = row("a").querySelector(".need-over")?.textContent;
     await press("Copy");
@@ -1975,8 +1976,68 @@ describe("the answers a question offers", () => {
       "This was closed or answered elsewhere, so your answer wasn't sent. Copy it if you still need it.",
       [true, false],
       [true, true],
-      ["Yes"],
+      ["Yes\n\nOn Monday."],
     ]);
+  });
+
+  it("let their card go as the question closes elsewhere, with the focus on the one picked", async () => {
+    const { fake, sub, inputs, focus, element, row } = choosing([offering("a"), approval("b")]);
+    focus("a");
+    pressKey("1");
+    act(() => inputs("a")[0]?.focus());
+    act(() => fake.view(sub(1), needsBody([approval("b")])));
+    const isOnNext = row("b").contains(document.activeElement);
+    const now = [element.querySelector('[data-need="a"]'), isOnNext];
+    await act(async () => void pressKey("a", {}, 0));
+    expect([now, posted(fake.sent)]).toEqual([[null, true], []]);
+  });
+
+  it("keep their card as the question closes while the cursor is in its box, and no longer", () => {
+    const { fake, sub, inputs, row, element } = choosing([offering("a")]);
+    act(() => inputs("a")[0]?.click());
+    act(() => fieldOf(row("a")).focus());
+    act(() => fake.view(sub(1), needsBody([])));
+    const stayed = document.activeElement === fieldOf(row("a"));
+    pressKey("Escape");
+    expect([stayed, element.querySelector("[data-need]")]).toEqual([true, null]);
+  });
+
+  it("keep their card with the one picked on its way, until it is refused", async () => {
+    let refuse: (() => void) | undefined;
+    const held = () =>
+      new Promise((_, fail) => {
+        refuse = () => fail(saysNo("That is closed."));
+      });
+    const { fake, sub, inputs, row, sends, element } = choosing([offering("a")], held);
+    act(() => inputs("a")[0]?.click());
+    await act(async () => sends("a").click());
+    act(() => fake.view(sub(1), needsBody([])));
+    const flying = pendingIn(row("a"));
+    await act(async () => refuse?.());
+    expect([flying, element.querySelector("[data-need]")]).toEqual(["Send", null]);
+  });
+
+  it("say it isn't known whether the one picked arrived, as its question closes before no word comes", async () => {
+    let lose: (() => void) | undefined;
+    const held = () =>
+      new Promise((_, fail) => {
+        lose = () => fail(new Error("offline"));
+      });
+    const { fake, sub, inputs, row, sends } = choosing([offering("a")], held);
+    act(() => inputs("a")[0]?.click());
+    await act(async () => sends("a").click());
+    act(() => fake.view(sub(1), needsBody([])));
+    await act(async () => lose?.());
+    expect(row("a").querySelector(".need-over")?.textContent).toBe(
+      "This has closed, and it isn't known whether your answer arrived. Look in the agent's terminal before you send it again.",
+    );
+  });
+
+  it("stay picked on a card that left a list too long to show whole", () => {
+    const { fake, sub, inputs, picked, sends } = choosing([offering("a")]);
+    act(() => inputs("a")[0]?.click());
+    act(() => fake.view(sub(1), needsBody([approval("b")], [], 0, 2)));
+    expect([picked("a"), sends("a").disabled]).toEqual([[true, false], false]);
   });
 
   it("let their card go as the answer lands", async () => {

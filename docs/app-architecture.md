@@ -142,7 +142,8 @@ here.
 by item, in the page's memory alone, so no storage and no log sees them, until they are sent or
 discarded, the daemon refuses this browser, or ten minutes after the item is dismissed. A card in Needs
 you that closes under them stays until the person is done, as focus passing to the next card would
-let the letters still being typed answer it.
+let the letters still being typed answer it. A card with an answer only picked goes as its question
+closes, and the pick with it, unless it was sent and isn't known to have arrived.
 
 **Answers to what an agent's page asks** are kept longer, as a page takes time to read:
 `store/page-answers.ts` keeps them in the browser's storage until they are sent, each with the hash
@@ -770,7 +771,7 @@ text with no title. The answers it offers are the row's `asks`, which the daemon
 agent wrote (`bazhen-work`'s `task_verbs/escalate.rs`), so the CLI and the tool share its rules.
 Nothing is picked beforehand, a second press takes a pick back, and a pick sends nothing: Send does,
 with the words beside it, as one text (`answerOf`). A pick is kept in `store/drafts.ts` as words
-are.
+are, while its question is open.
 
 What a harness asks with a tool of its own is the same card, one part a question (`Question.tsx`).
 Its adapter reads the questions strictly (`bazhen-harness`'s `asked.rs`): one with a field it doesn't

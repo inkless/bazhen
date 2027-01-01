@@ -59,10 +59,23 @@ const NO_ASKS: readonly AskedQuestion[] = [];
  */
 export function useNeedCard(row: NeedRow, ended: boolean, page: AskedPageRow | undefined) {
   const actions = useNeedActions();
-  const { act, pending: waiting, flying, label } = useAttempt(row, actions);
+  const { act: attempt, pending: waiting, flying, label } = useAttempt(row, actions);
   // A row that has ended changes no more, so what was done waits for nothing past its answer.
   const pending = ended ? flying : waiting;
   const { draft, drafts } = useDraft(row.id);
+  const act: typeof attempt = (name, run, doubt) =>
+    attempt(
+      name,
+      async (key) => {
+        const end = drafts.startPress(row.id);
+        try {
+          await run(key);
+        } finally {
+          end();
+        }
+      },
+      doubt,
+    );
   const { text, picks } = draft ?? UNANSWERED;
   const { asks: questions = NO_ASKS } = row;
   const several = questions.length > 1;

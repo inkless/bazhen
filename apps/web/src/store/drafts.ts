@@ -37,6 +37,16 @@ export interface Draft extends Answered {
   readonly putAway: boolean;
 }
 
+/** An item whose card the person has begun to answer on. */
+export interface HeldRow {
+  readonly row: NeedRow;
+  /**
+   * Its card stays though the item closes: there are words in it, the cursor is in its box, or what
+   * was sent from it isn't known to have arrived. An answer only picked is no reason to keep it.
+   */
+  readonly outlasts: boolean;
+}
+
 /**
  * The words half typed to items that need the person, by the item's id. They are kept for the
  * page's life, or until the daemon refuses this browser, and in the page's memory: no log sees
@@ -46,10 +56,10 @@ export interface Draft extends Answered {
 export interface Drafts {
   readonly of: (id: string) => Draft | undefined;
   /**
-   * The items whose cards must stay though they close, as someone is typing in their box, or left
-   * words in it or an answer picked: the same array until one joins or leaves.
+   * The items someone is typing to, or left words or an answer picked for: the same array until one
+   * joins or leaves, or comes to outlast its item or no longer does.
    */
-  readonly held: () => readonly NeedRow[];
+  readonly held: () => readonly HeldRow[];
   /** The person wrote `text` for the item's question `at`, counted from 0, or the only one. */
   readonly write: (row: NeedRow, text: string, at?: number) => void;
   /** The person picked `picks`, and no other, of the answers the question `at` offers. */
@@ -69,6 +79,11 @@ export interface Drafts {
   ) => void;
   /** A denial with the reason `text` landed: the words stay unless the agent was given them. */
   readonly denied: (row: NeedRow, text: string, given: boolean | undefined) => void;
+  /**
+   * The person pressed something on the item's card, which is on its way until the returned end: the
+   * item may close before the daemon's answer says what came of it.
+   */
+  readonly startPress: (id: string) => () => void;
   /** An answer was sent, and no word of it came back. */
   readonly doubt: (id: string) => void;
   /**
@@ -80,7 +95,10 @@ export interface Drafts {
   /** The item's box shows, so its words are in hand again. */
   readonly takeUp: (id: string) => void;
   readonly discard: (id: string) => void;
-  /** The items open now by the latest word; `all` is false where more are open than `ids`. */
+  /**
+   * The items open now by the latest word; `all` is false where more are open than `ids`. An answer
+   * only picked for one that closed is dropped.
+   */
   readonly seeOpen: (ids: readonly string[], all: boolean) => void;
   /**
    * Has the next page of this tab take over the words, as before a reload; false where the tab
@@ -106,9 +124,14 @@ export const CARRIED_KEY = "bazhen.carriedWords";
 
 const partOf = (value: unknown, name: string): unknown => Reflect.get(Object(value), name);
 
+/** What the person has for each of its questions. */
+const answersIn = ({ text, picks, more }: Draft): readonly Answered[] => [{ text, picks }, ...more];
+
+const hasWords = (draft: Draft) => answersIn(draft).some(({ text }) => text !== "");
+
 /** Whether anything was written or picked for any of its questions. */
-const isAnswered = ({ text, picks, more }: Draft) =>
-  [{ text, picks }, ...more].some((one) => one.text !== "" || one.picks.length > 0);
+const isAnswered = (draft: Draft) =>
+  hasWords(draft) || answersIn(draft).some(({ picks }) => picks.length > 0);
 
 const holds = (draft: Draft) => draft.typing || (isAnswered(draft) && !draft.putAway);
 
@@ -170,10 +193,22 @@ export function createDrafts(
   /** The latest dismissal of each item whose words are kept for its undo. */
   const dismissals = new Map<string, object>();
   const wakes = new Set<() => void>();
-  let held: readonly NeedRow[] = [];
+  /** The presses on their way, by the item whose card they were made on. */
+  const presses = new Map<string, Set<object>>();
+  /** What a draft is kept for once its item has closed. */
+  const outlasts = (draft: Draft) =>
+    draft.typing ||
+    hasWords(draft) ||
+    draft.outcome === "unsure" ||
+    (presses.get(draft.row.id)?.size ?? 0) > 0;
+  let held: readonly HeldRow[] = [];
   const settle = () => {
-    const now = [...drafts.values()].filter(holds).map(({ row }) => row);
-    const same = now.length === held.length && now.every((row, at) => row === held[at]);
+    const now = [...drafts.values()]
+      .filter(holds)
+      .map((draft) => ({ row: draft.row, outlasts: outlasts(draft) }));
+    const same =
+      now.length === held.length &&
+      now.every((one, at) => one.row === held[at]?.row && one.outlasts === held[at].outlasts);
     if (!same) held = now;
     for (const wake of wakes) wake();
   };
@@ -226,15 +261,29 @@ export function createDrafts(
       ...(now !== undefined && { more: now.more.map((one, at) => since(one, more[at])) }),
     });
   };
-  let open: { readonly ids: readonly string[]; readonly all: boolean } = { ids: [], all: true };
+  /** The items open by the latest word; undefined before the first. */
+  let open: { readonly ids: readonly string[]; readonly all: boolean } | undefined;
+  /**
+   * Drops the answers only picked for items that closed, but not those kept for an undo. It isn't done
+   * on every change: a card may show its item open again before `seeOpen` has said so.
+   */
+  const dropClosed = () => {
+    if (open?.all !== true) return;
+    const { ids } = open;
+    const gone = [...drafts.values()].filter(
+      (draft) => !ids.includes(draft.row.id) && !dismissals.has(draft.row.id) && !outlasts(draft),
+    );
+    for (const { row } of gone) drafts.delete(row.id);
+    if (gone.length > 0) settle();
+  };
   const free = (id: string, dismissal: object) => {
     if (dismissals.get(id) !== dismissal) return;
-    if (open.ids.includes(id)) {
+    if (open?.ids.includes(id) === true) {
       dismissals.delete(id);
       return;
     }
     const draft = drafts.get(id);
-    if (draft?.typing === true || !open.all) {
+    if (draft?.typing === true || open?.all === false) {
       later(() => free(id, dismissal), DISMISSED_MS);
       return;
     }
@@ -271,12 +320,26 @@ export function createDrafts(
       if (was !== undefined && was.row !== row) change(row, { row });
     },
     leave(id) {
-      if (drafts.get(id)?.typing === true) changeKept(id, { typing: false });
+      if (drafts.get(id)?.typing !== true) return;
+      changeKept(id, { typing: false });
+      dropClosed();
     },
     land: (row, text, picks, more) => landed(row, { text, picks }, "sent", more),
     denied(row, text, given) {
       if (given === true) landed(row, { ...UNANSWERED, text }, "told");
       else change(row, { outcome: given === false ? "untold" : "unknown" });
+    },
+    startPress(id) {
+      const press = {};
+      const others = presses.get(id) ?? new Set();
+      presses.set(id, others.add(press));
+      settle();
+      return () => {
+        if (!others.delete(press)) return;
+        if (others.size === 0) presses.delete(id);
+        settle();
+        dropClosed();
+      };
     },
     doubt: (id) => changeKept(id, { outcome: "unsure" }),
     dismiss(id) {
@@ -299,6 +362,7 @@ export function createDrafts(
     },
     seeOpen(ids, all) {
       open = { ids, all };
+      dropClosed();
     },
     carry() {
       const words = packed();
