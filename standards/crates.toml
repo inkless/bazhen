@@ -718,11 +718,12 @@ why = """\
   it was one crate for all the daemon does, and its subjects leave it one by one; one rustc takes \
   what is left at once, up to the memory cap of the test build"""
 [CRATE_LINES_MAX.bazhen-agents]
-max = 51_000
+max = 51_500
 why = """\
   the agents, their hooks and their channels name each other in a circle, so no part of them can \
-  leave by itself; this is what they have and little room, so that what is new there finds a place \
-  of its own first"""
+  leave by itself; the order in which an agent's hooks are taken, and what a hook's answer does, \
+  belong to the circle it names and can't stand elsewhere; this is what they have and little room, \
+  so that what is new there finds a place of its own first"""
 [CRATE_LINES_MAX.bazhen-work]
 max = 43_000
 why = """\
