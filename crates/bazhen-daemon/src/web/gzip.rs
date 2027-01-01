@@ -52,7 +52,7 @@ fn positive(weight: &str) -> bool {
 
 const LIMIT: usize = 8 * 1024 * 1024;
 
-/// Like the embedded pack, compressed bytes stay private to the serving code.
+/// The trait keeps the decoder check from treating every user of Bundle as a reader of cached bytes.
 pub(super) trait Cache: std::fmt::Debug + Send + Sync {
     fn packed(&self, path: &Path, plain: &[u8]) -> Option<Bytes>;
 }

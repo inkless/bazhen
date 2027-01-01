@@ -103,12 +103,8 @@ pub(crate) enum State {
 }
 
 /// Only build assets vary, including when development always picks the plain copy.
-fn varies(request: &str, path: &Path, kind: &str) -> bool {
+fn varies(request: &str, path: &Path) -> bool {
     first(request) == ASSETS
-        && matches!(
-            kind,
-            "text/javascript; charset=utf-8" | "text/css; charset=utf-8"
-        )
         && path
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("js") || ext.eq_ignore_ascii_case("css"))
@@ -245,7 +241,7 @@ impl Bundle {
         }
         let (file, body) = bundled(&self.dist, path)?;
         let kind = content_type(&file);
-        let vary = varies(path, &file, kind);
+        let vary = varies(path, &file);
         let packed = if vary && gzip {
             self.cache.packed(&file, &body)
         } else {

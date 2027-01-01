@@ -79,14 +79,14 @@ impl Pack {
         Self { packed, files }
     }
 
-    /// The file a request's path names as it was sent, byte for byte, by the rules of a build in a
-    /// folder.
+    /// The requested file's gzip bytes as stored in the pack.
     fn compressed(&self, path: &str) -> Option<Bytes> {
         let path = super::inside(path)?;
         let (_, at) = self.files.iter().find(|(name, _)| name == path)?;
         Some(self.packed.slice(at.clone()))
     }
 
+    /// The requested file's unpacked bytes.
     fn unpacked(&self, path: &str) -> Option<Vec<u8>> {
         let mut file = Vec::new();
         GzDecoder::new(&self.compressed(path)?[..])
@@ -103,7 +103,7 @@ impl Packed for Pack {
 
     fn file(&self, path: &str, gzip: bool) -> Option<File> {
         let kind = super::content_type(Path::new(path));
-        let vary = super::varies(path, Path::new(path), kind);
+        let vary = super::varies(path, Path::new(path));
         let gzip = gzip && vary;
         let body = if gzip {
             Body::from(self.compressed(path)?)
