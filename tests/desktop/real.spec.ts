@@ -378,6 +378,10 @@ test("@real finds words in the file that is open, in the Notebook and in Details
       const { origin } = new URL(page.url());
       await page.goto(`${origin}${place}/${folder}/${name}`);
       const pane = page.getByRole("region", { name, exact: true });
+      // A frame is empty for some milliseconds before its page is there, and a click in it then
+      // leaves the focus on the body as the page comes.
+      const drawn = name.endsWith(".html") ? pane.frameLocator("iframe") : pane;
+      await expect(drawn.getByText("needle").first()).toBeVisible();
       await pane.click();
       await expect.poll(() => hasFocus(pane)).toBe(true);
       for (const held of EITHER_KEY) {
