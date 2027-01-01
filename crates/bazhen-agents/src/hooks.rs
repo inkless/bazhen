@@ -443,8 +443,8 @@ impl Unidentified {
     }
 }
 
-// Only requests refused for a pending respawn enter this list. The terminal names
-// the agent, never the request. No agent turn is claimed until identification succeeds.
+// Hooks waiting for a respawn and those that would overtake them after the record.
+// The terminal names the agent. No turn is claimed until identification succeeds.
 type PendingHooks = tokio::sync::watch::Sender<Vec<Arc<(AgentId, Instant)>>>;
 
 struct Pending {
@@ -535,25 +535,36 @@ async fn caller(
         thread: None,
         thread_agent: None,
     };
-    let first = identified_for_hook(
-        &shared.store,
-        &shared.peers,
-        read.clone(),
-        presented.clone(),
-    )
-    .await;
-    let mut pending = None;
-    let identity = match first {
-        Ok((refused, Some(agent))) if event != "wait" => {
-            let hooks = shared.hooks.pending.clone();
-            let entry = Arc::new((agent, arrived));
-            hooks.send_modify(|all| all.push(entry.clone()));
-            let waiting = Pending { hooks, entry };
-            let next = waiting.after_start(shared, event, read, presented).await;
-            pending = Some(waiting);
-            next.unwrap_or(Ok(refused))
+    let (store, peers) = (&shared.store, &shared.peers);
+    let first = identified_for_hook(store, peers, read.clone(), presented.clone()).await;
+    let hooks = &shared.hooks.pending;
+    let (fallback, behind) = match first {
+        Ok((Identity::Agent(agent), _))
+            if hooks.borrow().iter().any(|e| e.0 == agent && e.1 < arrived) =>
+        {
+            let late = Identity::Refused {
+                reason: "an earlier hook is still waiting after a respawn".to_owned(),
+                retry: true,
+            };
+            (Ok(late), Some(agent))
         }
-        other => other.map(|(identity, _)| identity),
+        Ok((refused, Some(agent))) if event != "wait" => (Ok(refused), Some(agent)),
+        other => (other.map(|(identity, _)| identity), None),
+    };
+    let pending = behind.map(|agent| {
+        let entry = Arc::new((agent, arrived));
+        hooks.send_modify(|all| all.push(entry.clone()));
+        Pending {
+            hooks: hooks.clone(),
+            entry,
+        }
+    });
+    let identity = match &pending {
+        Some(waiting) => waiting
+            .after_start(shared, event, read, presented)
+            .await
+            .unwrap_or(fallback),
+        None => fallback,
     };
     match identity {
         Ok(Identity::Agent(agent)) => Ok((agent, peer, pending)),

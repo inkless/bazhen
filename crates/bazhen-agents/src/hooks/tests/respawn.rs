@@ -160,8 +160,8 @@ fn takes_the_first_hooks_in_arrival_order_once_the_new_process_is_recorded() {
         },
     );
     let session = f.session().unwrap();
-    let post = |event, active: Value, token| {
-        let payload = json!({ "session_id": session, "active": active });
+    let post = |event, mut payload: Value, token| {
+        payload["session_id"] = json!(session);
         let hook = f.request(HOOK_PROTOCOL_VERSION, event, &payload);
         taken(
             &f.shared,
@@ -174,10 +174,10 @@ fn takes_the_first_hooks_in_arrival_order_once_the_new_process_is_recorded() {
     };
     runtime().block_on(async {
         f.starting().await;
-        let mut start = Box::pin(post("SessionStart", json!([]), None));
-        let mut work = Box::pin(post("State", json!([session]), None));
-        let mut idle = Box::pin(post("State", json!([]), None));
-        let mut invalid = Box::pin(post("State", json!([session]), Some("wrong".to_owned())));
+        let mut start = Box::pin(post("SessionStart", json!({}), None));
+        let mut work = Box::pin(post("State", json!({"active":[session]}), None));
+        let mut idle = Box::pin(post("State", json!({"active":[]}), None));
+        let mut invalid = Box::pin(post("State", json!({"active":[session]}), Some("wrong".to_owned())));
         let mut pending = f.shared.hooks.pending.subscribe();
         // Identification can finish in the opposite order to arrival.
         for (n, hook) in [&mut invalid, &mut idle, &mut work, &mut start]
@@ -193,8 +193,13 @@ fn takes_the_first_hooks_in_arrival_order_once_the_new_process_is_recorded() {
         }
         assert_eq!(f.shared.hooks.turn_claims(&f.agent), None);
         f.respawned_as(root_at(1)).await;
+        let mut later = Box::pin(post("State", json!({"permissions":["per_1"]}), None));
+        tokio::select! {
+            _ = &mut later => panic!("the new state overtook the waiting hooks"),
+            result = tokio::time::timeout(DEADLINE, pending.wait_for(|all| all.len() == 5)) => drop(result.unwrap().unwrap()),
+        }
         tokio::time::timeout(DEADLINE, async {
-            tokio::join!(biased; invalid, idle, work, start)
+            tokio::join!(biased; later, invalid, idle, work, start)
         })
         .await
         .unwrap();
@@ -208,5 +213,8 @@ fn takes_the_first_hooks_in_arrival_order_once_the_new_process_is_recorded() {
             _ => None,
         })
         .collect();
-    assert_eq!(reports, [json!("ready"), json!("working"), json!("idle")]);
+    assert_eq!(
+        json!(reports),
+        json!(["ready", "working", "idle", "needs_approval"])
+    );
 }
