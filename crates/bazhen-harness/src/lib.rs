@@ -96,11 +96,13 @@ pub trait Harness: Send + Sync {
         channel: Option<&'a dyn ChannelPort>,
     ) -> Option<BoxFuture<'a, Result<LaunchSpec, LaunchError>>>;
     /// The past conversations of the folder `cwd`, newest first, at most [`PAST_SESSIONS_MAX`].
-    fn past_sessions<'a>(
-        &'a self,
-        cwd: &'a str,
-        channel: Option<&'a dyn ChannelPort>,
-    ) -> BoxFuture<'a, Result<Vec<PastSession>, LaunchError>>;
+    /// The call itself may read many files, so callers make it off the runtime. The future
+    /// it returns must never block and callers may drop it at any time.
+    fn past_sessions(
+        &self,
+        cwd: &str,
+        channel: Option<Arc<dyn ChannelPort>>,
+    ) -> BoxFuture<'static, Result<Vec<PastSession>, LaunchError>>;
     /// The models a launch may name, in the harness's own order, asked of the harness itself: over
     /// `channel` for one with a server, or by running its CLI through `run`. It lists what the
     /// user's own settings leave, whatever the folder.

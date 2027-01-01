@@ -3877,7 +3877,8 @@ fn lists_the_shown_threads_its_folder_ran_newest_first_titled_by_their_names() {
             thread("t8", json!({ "cwd": null })),
         ], "nextCursor": null },
     }));
-    let listed = ready(harness().past_sessions("/work", Some(&server))).unwrap();
+    let server = Arc::new(server);
+    let listed = ready(harness().past_sessions("/work", Some(server.clone()))).unwrap();
     let at = "2025-11-13T02:15:00.000Z".to_owned();
     assert_eq!(
         listed,
