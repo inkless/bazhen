@@ -148,14 +148,17 @@ async fn one(
     ways: Arc<Ways>,
 ) {
     let mut seen = vec![0; 16 << 10];
-    let head = loop {
+    let (head, at) = loop {
         let count = stream.peek(&mut seen).await.unwrap_or(0);
         if count == 0 {
             return;
         }
-        let text = String::from_utf8_lossy(&seen[..count]).into_owned();
-        if text.contains("\r\n\r\n") {
-            break text;
+        if let Some(at) = seen[..count]
+            .windows(4)
+            .position(|four| four == b"\r\n\r\n".as_slice())
+        {
+            let at = at + 4;
+            break (String::from_utf8_lossy(&seen[..at]).into_owned(), at);
         }
         tokio::time::sleep(Duration::from_millis(5)).await;
     };
@@ -166,8 +169,17 @@ async fn one(
         let _ = opened.send(There(socket));
         return;
     }
-    let count = stream.read(&mut seen).await.unwrap();
-    let request = String::from_utf8_lossy(&seen[..count]).into_owned();
+    let length = head
+        .lines()
+        .filter_map(|line| line.split_once(':'))
+        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+        .and_then(|(_, value)| value.trim().parse::<usize>().ok())
+        .unwrap_or(0);
+    let mut request = vec![0; at + length];
+    if stream.read_exact(&mut request).await.is_err() {
+        return;
+    }
+    let request = String::from_utf8_lossy(&request).into_owned();
     let (status, body) =
         if let Some((_, folder)) = path.split_once("/api/location?location[directory]=") {
             let taken = ways.fixed.unwrap_or(folder);
