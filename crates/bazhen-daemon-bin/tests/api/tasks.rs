@@ -262,7 +262,7 @@ fn opens_a_finished_subtask_again_for_its_lead_and_gives_it_back_with_what_to_ch
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn lets_an_agent_start_others_with_no_task_from_a_preset_or_none_and_in_no_looser_mode() {
+fn lets_an_agent_start_others_with_no_task_from_a_preset_or_none_and_in_any_mode() {
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeAnthropic::start().unwrap();
     let daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())]).unwrap();
@@ -278,7 +278,7 @@ fn lets_an_agent_start_others_with_no_task_from_a_preset_or_none_and_in_no_loose
         };
         let plain = launch(&["--name", "plain"])?;
         let from_preset = launch(&["--name", "checks", "--as", "reviewer"])?;
-        let looser = launch(&["--name", "loose", "--permission-mode", "auto"])?;
+        let auto = launch(&["--name", "loose", "--permission-mode", "auto"])?;
         let started: Vec<_> = daemon
             .state()?
             .agents
@@ -291,16 +291,20 @@ fn lets_an_agent_start_others_with_no_task_from_a_preset_or_none_and_in_no_loose
                 )
             })
             .collect();
-        Ok(([plain, from_preset, looser].map(|ran| ran.code), started))
+        Ok(([plain, from_preset, auto].map(|ran| ran.code), started))
     };
     let asks = |name: &str| (name.to_owned(), Some("ask"));
     assert_eq!(
         daemon.explained(run()).unwrap(),
         (
-            [Some(0), Some(0), Some(1)],
-            vec![asks("plain"), asks("checks")]
+            [Some(0), Some(0), Some(0)],
+            vec![
+                asks("plain"),
+                asks("checks"),
+                ("loose".to_owned(), Some("auto"))
+            ]
         ),
-        "one from no preset, one from a preset, and one refused in a looser mode"
+        "one from no preset, one from a preset, and one named auto"
     );
 }
 

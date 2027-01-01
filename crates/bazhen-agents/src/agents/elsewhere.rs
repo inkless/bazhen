@@ -112,23 +112,6 @@ fn check_model(
     }
 }
 
-/// Whether an agent in permission mode `own` may see what is on another computer and start agents
-/// there: what they do there is by the settings there, which nothing here can hold to a mode.
-pub(super) fn may_go(own: Option<PermissionMode>) -> bool {
-    own == Some(PermissionMode::Auto)
-}
-
-/// Why an agent `by`, in mode `own`, may not.
-pub(super) fn held_here(by: &AgentId, own: Option<PermissionMode>) -> AgentError {
-    let runs = own.map_or_else(
-        || "was started in no permission mode".to_owned(),
-        |own| format!("runs in permission mode {}", own.as_str()),
-    );
-    AgentError::Invalid(format!(
-        "{by} {runs}, and only an agent in auto may list or start sessions on another computer"
-    ))
-}
-
 /// Why nothing was found on the computer of the launcher `name`, whose way a person can have opened,
 /// which stands at `connection`: for one who can, or for an agent, which can't.
 fn not_connected(
@@ -193,21 +176,16 @@ impl Agents {
         Ok(launch.permission_mode)
     }
 
-    /// Refuses to run the command of the launcher `found` for one who may not: an agent that isn't
-    /// in auto, or a person who wasn't `shown` it as it is.
+    /// Refuses to run the command of the launcher `found` for a person who wasn't `shown` it as it
+    /// is. An agent runs it as it is.
     async fn may_run(
         &self,
         found: &Found,
         by: Option<&AgentId>,
         shown: Option<&str>,
     ) -> Result<(), AgentError> {
-        if let Some(by) = by {
-            let own = self.mode_of(by).await?;
-            return if may_go(own) {
-                Ok(())
-            } else {
-                Err(held_here(by, own))
-            };
+        if by.is_some() {
+            return Ok(());
         }
         let through = Through::of(found, shown);
         self.write(move |w| check_launcher_shown(w.reads(), &through))

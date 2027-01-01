@@ -78,9 +78,8 @@ By command:
 | `bazhen agents launch devbox [--dir <folder there>]`         | Starts an agent on a new session, on `--model` or the launcher's   |
 | `bazhen agents launch devbox --session <id> [--name <name>]` | Goes on with one of them: itself, not a copy, and on its own model |
 
-An entry you haven't started as it is now shows you its command first, as with every launcher. Of
-agents, only one in `auto` may list or start such sessions, and none may connect: it is told to ask
-you.
+An entry you haven't started as it is now shows you its command first, as with every launcher. Any
+agent may list or start such sessions, and none may connect: it is told to ask you.
 
 The other computer's settings say what an agent may do there. What it asks shows in Needs you, and is
 answered on its own screen alone; the approver never sees it. An answer of "always" on that screen

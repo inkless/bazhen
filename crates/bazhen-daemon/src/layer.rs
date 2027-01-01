@@ -4762,7 +4762,7 @@ mod tests {
     }
 
     #[test]
-    fn launches_by_an_agent_in_a_stricter_mode_it_picks_and_refuses_it_a_looser_one() {
+    fn lets_an_agent_in_ask_start_one_in_plan_or_auto() {
         let stub = StubHarness::new(pull());
         let (f, core) = launching(&stub);
         let by = launcher(&f, "k-0", Some(PermissionMode::Ask));
@@ -4772,27 +4772,23 @@ mod tests {
                 permission_mode: Some(mode),
                 ..launch(key)
             };
-            runtime().block_on(core.launch(asked, keeping))
+            runtime()
+                .block_on(core.launch(asked, keeping))
+                .unwrap()
+                .0
+                .agent_id
         };
-        let stricter = picking("k-1", PermissionMode::Plan).unwrap().0.agent_id;
-        let before = f.types().len();
-        let looser = refusal(picking("k-2", PermissionMode::AcceptEdits));
+        let planned = picking("k-1", PermissionMode::Plan);
+        let auto = picking("k-2", PermissionMode::Auto);
         assert_eq!(
-            (launched_as(&f, &stricter).1, looser, f.types().len()),
-            (
-                Some(PermissionMode::Plan),
-                Some(AgentError::Invalid(format!(
-                    "{by} runs in permission mode ask, so it can't start an agent in \
-                     acceptEdits, which is looser"
-                ))),
-                before
-            )
+            (launched_as(&f, &planned).1, launched_as(&f, &auto).1),
+            (Some(PermissionMode::Plan), Some(PermissionMode::Auto))
         );
     }
 
     /// An agent in each mode a harness takes starts one on another harness, naming no mode or `auto`:
-    /// the mode that one is in. None leaves it to the person's own settings, which may be looser, so
-    /// only an agent in `auto` starts one so.
+    /// the mode that one is in, or none where the harness lacks it. None leaves it to the person's
+    /// own settings.
     #[test]
     fn launches_by_an_agent_in_auto_alone_are_in_no_mode_on_a_harness_that_lacks_it() {
         use HarnessId::{ClaudeCode, Codex};
@@ -4901,7 +4897,8 @@ mod tests {
                 permission_mode: Some(PermissionMode::AcceptEdits),
                 ..launch("k-3")
             },
-        );
+        )
+        .unwrap();
         let for_other = launched(
             &human,
             Launch {
@@ -4913,23 +4910,23 @@ mod tests {
         drop(core);
         assert_eq!(
             (
-                launched_as(&f, &as_itself).0,
-                launched_as(&f, &naming_itself).0,
+                launched_as(&f, &as_itself),
+                launched_as(&f, &naming_itself),
                 refusal(as_other),
-                refusal(wider),
-                launched_as(&f, &for_other).0,
+                launched_as(&f, &wider),
+                launched_as(&f, &for_other),
             ),
             (
-                Some(caller.as_str().to_owned()),
-                Some(caller.as_str().to_owned()),
+                (Some(caller.as_str().to_owned()), None),
+                (Some(caller.as_str().to_owned()), None),
                 Some(AgentError::Invalid(format!(
                     "an agent's call launches only as that agent, {caller}, not {other}"
                 ))),
-                Some(AgentError::Invalid(format!(
-                    "{caller} was started in no permission mode, so for an agent it starts it \
-                     can pick only plan or readOnly, not acceptEdits"
-                ))),
-                Some(other.as_str().to_owned()),
+                (
+                    Some(caller.as_str().to_owned()),
+                    Some(PermissionMode::AcceptEdits)
+                ),
+                (Some(other.as_str().to_owned()), None),
             )
         );
     }

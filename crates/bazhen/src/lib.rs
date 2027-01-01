@@ -145,14 +145,15 @@ model. What config.toml names for a <launcher>, or under [harnesses] for a harne
 where a new session's launch names no model, or that one, and is kept for every start of the agent.
 --permission-mode says what the agent may do unasked: ask, acceptEdits, auto or plan for claude-code,
 ask, auto or readOnly for codex, ask, acceptEdits or plan for opencode; each holds on every start of
-the agent. --session starts it on a copy of one of the folder's past sessions, which agents sessions
+the agent. A new agent started by an agent gets its starter's mode unless its start names one.
+--session starts it on a copy of one of the folder's past sessions, which agents sessions
 lists, newest first, with the agent that holds each; the original is left as it was.
 A <launcher> config.toml calls remote has its sessions on another computer: agents sessions <launcher>
 lists those there, newest first, with the agent on each, and launch <launcher> starts an agent on a new
 one, in the folder there that --dir names, else in the one repository they are in. --session goes on
 with one of them, itself and not a copy, on its own model. The settings there say what the agent may
 do. It is in its starter's project, or for a person in none unless --project names one. It takes no
-message, task or --as yet. Of agents, only one in auto may list or start such sessions.
+message, task or --as yet.
 connect opens the way to that computer, with the command config.toml gives for it, and waits until it
 is open or that failed. It may start the computer, which can take minutes, so only a person runs it,
 and nothing else does: a list or a launch says that it isn't connected.
