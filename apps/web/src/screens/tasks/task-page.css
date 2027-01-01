@@ -89,16 +89,24 @@
   gap: var(--space-8);
 }
 
+.task-page-title :is(h1, h3) {
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
 .task-page-title h1 {
   font: var(--typography-display);
   letter-spacing: var(--typography-display-letter-spacing);
-  overflow-wrap: anywhere;
-  text-wrap: balance;
 }
 
 .task-page-room .task-page-title h1 {
   font: var(--typography-display-compact);
   letter-spacing: var(--typography-display-compact-letter-spacing);
+}
+
+.task-page-title h3 {
+  font: var(--typography-title);
+  letter-spacing: var(--typography-title-letter-spacing);
 }
 
 .task-page-kicker {
@@ -107,6 +115,11 @@
   align-items: center;
   gap: var(--space-4) var(--space-6);
   margin-block-end: var(--space-4);
+}
+
+/* The ways to all of it, at the end of a heading's line, so that they take none of their own. */
+:is(.task-page-kicker, .task-part-head) > .task-link {
+  margin-inline-start: auto;
 }
 
 /* The button's room is for the finger; what is seen is close to the id. */
@@ -159,7 +172,6 @@
 /* A name with no space in it is as long as it comes. */
 .task-facts-line,
 .task-part > p,
-.task-agent-who,
 .task-note-who,
 .task-result {
   overflow-wrap: anywhere;
@@ -216,10 +228,22 @@
   letter-spacing: var(--typography-label-letter-spacing);
 }
 
-/* An agent's name stays whole beside why it left, which goes on to a second line instead. */
+/* A subtask's title is what tells it from the others, so it takes a second line. */
+.task-subtask > .task-row-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* An agent's name stays whole beside why it left, which goes on to a second line instead. It is no
+   louder than that: the agent on the task now is what counts. */
 .task-line.task-earlier > .task-row-title {
   flex: none;
   max-inline-size: 70%;
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
 }
 
 .task-line-id {
@@ -344,24 +368,27 @@
   }
 }
 
+/* The agent on a task: its name over what it does, as a task has one at a time. */
 .task-row.task-agent {
-  grid-template-columns: minmax(var(--space-10), auto) minmax(0, 1fr) auto;
-  gap: var(--space-4) var(--space-10);
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2) var(--space-10);
+  padding: var(--space-14);
 }
 
-.task-agent-who {
-  display: flex;
-  flex-wrap: wrap;
+.task-agent > :is(.task-row-title, .task-agent-says) {
   grid-column: 2;
-  align-items: baseline;
-  column-gap: var(--space-6);
-  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
-.task-agent-says {
-  grid-column: 2 / -1;
-  color: var(--color-text-secondary);
-  overflow-wrap: anywhere;
+/* One that has ended has no lamp, nor room for it. */
+.task-agent:not(:has(> .lamp)) > :is(.task-row-title, .task-agent-says) {
+  grid-column: 1 / -1;
+}
+
+.task-agent-says > .task-word {
+  font: var(--typography-label);
+  letter-spacing: var(--typography-label-letter-spacing);
 }
 
 .task-facts {

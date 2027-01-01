@@ -96,6 +96,7 @@ COUNTED_KILLS_TARGETS = ["test-falsify", "test-falsify-base", "test-mutants-hold
 "apps/web/src/screens/tasks/choices.tsx" = "apps/web/src/screens/tasks/TasksScreen.test.ts"
 "apps/web/src/screens/tasks/focus-kept.ts" = "apps/web/src/screens/tasks/TaskPage.test.ts"
 "apps/web/src/screens/tasks/PageSection.tsx" = "apps/web/src/screens/tasks/TaskPage.test.ts"
+"apps/web/src/screens/tasks/TaskParts.tsx" = "apps/web/src/screens/tasks/TaskPage.test.ts"
 "apps/web/src/screens/tasks/TaskSections.tsx" = "apps/web/src/screens/tasks/TaskPage.test.ts"
 "apps/web/src/screens/tasks/Texts.tsx" = "apps/web/src/screens/tasks/TaskPage.test.ts"
 "apps/web/src/screens/tasks/stands.tsx" = "apps/web/src/screens/tasks/TaskPage.test.ts"

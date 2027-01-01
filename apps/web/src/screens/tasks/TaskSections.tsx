@@ -3,9 +3,12 @@ import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { Lamp } from "@bazhen/web-ui/Lamp.tsx";
 import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
 import { LAMP_TONES } from "@bazhen/web-ui/tone.ts";
-import type { ReactNode } from "react";
+import { Button, IconButton } from "@bazhen/web-ui/Button.tsx";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { useHost } from "../../host/hooks.ts";
 import { RouteLink } from "../../shell/router.tsx";
 import { type RouteOf, taskRoute } from "../../shell/routes.ts";
+import { useToast } from "../../shell/toasts.tsx";
 import { AgentLabel, saidAgent } from "../../subjects/agent-name.tsx";
 import type {
   SubtaskRow,
@@ -17,7 +20,7 @@ import type {
 } from "../../subjects/task.ts";
 import { taskName } from "../../subjects/tasks.ts";
 import { Peek, useCuts } from "../agent/Peek.tsx";
-import { ago, lampOf, since } from "../fleet/line.ts";
+import { ago, ended, lampOf, since } from "../fleet/line.ts";
 import { Fold } from "./Fold.tsx";
 import { type Known, agentOf, endOf } from "./known.ts";
 import { FoldedLabels } from "./LinkLabels.tsx";
@@ -26,16 +29,21 @@ import { STANDS, Word, chipOf } from "./stands.tsx";
 import type { ReadTask } from "./TaskPage.tsx";
 import { Text } from "./Texts.tsx";
 
-type Shown = {
+export type Shown = {
   task: ReadTask;
   agents: Known;
   now: number;
   /** The task's page, where only the start of each part is shown and the rest is there. */
   to?: RouteOf<"task"> | undefined;
+  /** The agent whose Details these are, which needs no naming there. */
+  agentId?: string;
 };
 
 /** The most of each that is listed where the rest is on the task's page. */
 const SHORT = { links: 5, subtasks: 5, notes: 2 };
+
+/** How many subtasks the task's page lists before the person asks for all. */
+const FIRST_SUBTASKS = 8;
 
 const levelOf = (to: Shown["to"]) => (to === undefined ? 2 : 4);
 
@@ -51,6 +59,59 @@ const More = ({ to, children }: { to: RouteOf<"task">; children: string }) => (
   </RouteLink>
 );
 
+export type TitleProps = Pick<Shown, "to"> & {
+  /** What it has of these before the task is read. */
+  card: Pick<ReadTask["card"], "shortId" | "title"> & Partial<ReadTask["card"]>;
+  /** The heading's. */
+  id: string;
+};
+
+/** The heading is read with the id, which is drawn above it. */
+export function Title({ card: { shortId, title, state, stands = null }, id, to }: TitleProps) {
+  const chip = state && chipOf({ state, stands });
+  const Heading = to ? "h3" : "h1";
+  return (
+    <header className="task-page-title">
+      {(shortId !== null || chip || to) && (
+        <div className="task-page-kicker">
+          {shortId !== null && <CopiedId shortId={shortId} isCopied={to === undefined} />}
+          {chip && <StatusChip {...chip} />}
+          {to && <More to={to}>Open the task</More>}
+        </div>
+      )}
+      <Heading id={id}>
+        {shortId !== null && <span className="visually-hidden">{`${shortId} `}</span>}
+        {title}
+      </Heading>
+    </header>
+  );
+}
+
+/** A task's short id, which one click selects, and on its page a button that copies it where that can. */
+function CopiedId({ shortId, isCopied }: { shortId: string; isCopied: boolean }) {
+  const host = useHost();
+  const { show } = useToast();
+  const copy = () =>
+    host.copy(shortId).then(
+      () => show(`Copied ${shortId}.`),
+      () =>
+        show(`${shortId} wasn't copied.`, {
+          failure: true,
+          detail: "Click it to select it, and copy it from there.",
+        }),
+    );
+  return (
+    <span className="task-page-id">
+      <span className="task-id" aria-hidden="true">
+        {shortId}
+      </span>
+      {isCopied && host.capabilities.has("copy") && (
+        <IconButton icon="copy" aria-label={`Copy ${shortId}`} onPress={() => void copy()} />
+      )}
+    </span>
+  );
+}
+
 /** Why an agent is no longer on a task. */
 const LEFT: Readonly<Record<AssignmentEndReason, string>> = {
   unassigned: "taken off",
@@ -61,22 +122,27 @@ const LEFT: Readonly<Record<AssignmentEndReason, string>> = {
 };
 
 /** How an ended task ended: who finished or cancelled it, when, and the note it ended with. */
-export function Result({ task: { card }, agents, now, to }: Shown) {
+export function Result({ task, agents, now, to, agentId }: Shown) {
   const { isCut, onCut } = useCuts();
-  const { finishedAt, finishedBy: by, note } = card;
+  const { card, holders, past } = task;
+  const { finishedAt, note } = card;
+  // The agent shown beside this needs no second naming.
+  const isShown = (id: string) =>
+    to ? id === agentId : [...holders, ...past].some((row) => row.agentId === id);
+  const by = card.finishedBy?.agentId && isShown(card.finishedBy.agentId) ? null : card.finishedBy;
   const text = note !== null && (
     <>
       <Text>{note}</Text>
       {card.noteCut && <Cut what="note" />}
     </>
   );
-  const ended = card.state === "cancelled" ? "Cancelled" : "Finished";
+  const how = card.state === "cancelled" ? "Cancelled" : "Finished";
   const end = by?.agentId ? endOf(by.agentId, agents) : null;
   const when = finishedAt === null ? "" : ` ${ago(finishedAt, now)}`.trimEnd();
   return (
     <section className="task-result" aria-label="How it ended">
       <p>
-        {ended}
+        {how}
         {when}
         {by !== null && (
           <> by {by.agentId === null ? "you" : <AgentLink id={by.agentId} agents={agents} />}</>
@@ -88,7 +154,7 @@ export function Result({ task: { card }, agents, now, to }: Shown) {
           {text}
         </Peek>
       ) : (
-        text
+        text && <Fold key={card.id}>{text}</Fold>
       )}
       {to && isCut && <More to={to}>Show all</More>}
     </section>
@@ -96,7 +162,7 @@ export function Result({ task: { card }, agents, now, to }: Shown) {
 }
 
 /** What the page says of the task beside its text: its project, its age, and what it waits for. */
-export function About({ task, now }: { task: ReadTask; now: number }) {
+export function About({ task, now }: Shown) {
   const { project, createdAt } = task.card;
   return (
     <dl className="task-facts" aria-label="About it">
@@ -120,15 +186,17 @@ export function About({ task, now }: { task: ReadTask; now: number }) {
   );
 }
 
-/** The same under the title, where there is no column beside the text. */
-export function AboutLine({ task, now }: { task: ReadTask; now: number }) {
+/** The same under the title, where there is no column beside the text; in Details only what it waits for. */
+export function AboutLine({ task, now, to }: Shown) {
   const { project, createdAt } = task.card;
   const made = ago(createdAt, now);
   return (
     <>
-      <p className="task-facts-line">
-        {project === null ? `Made ${made}` : `${project} · made ${made}`}
-      </p>
+      {to === undefined && (
+        <p className="task-facts-line">
+          {project === null ? `Made ${made}` : `${project} · made ${made}`}
+        </p>
+      )}
       {isWaiting(task) && (
         <div className="task-facts-line">
           Waits on <Waits task={task} />
@@ -246,51 +314,68 @@ export function Asked({ task: { card }, to }: Shown) {
   );
 }
 
-/** Who is on it and who was. */
+/** The agent on it, or that was to its end, and under it who was before, in a line each. */
 export function Agents({ task, agents, now }: Shown) {
   const { card, holders, holderCount, past, pastCount } = task;
   const isOpen = card.state === "open";
   if (!isOpen && past.length === 0) return null;
+  const isLast = (row: TaskPastRow) => !isOpen && row.endReason === "task_finished";
+  const on = isOpen ? holders : past.filter(isLast);
+  const before = past.filter((row) => !isLast(row));
+  const count = isOpen ? holderCount : on.length;
   return (
-    <PageSection title="Agents">
+    <PageSection title={(count ?? on.length) > 1 ? "Agents" : "Agent"}>
       <Rows
-        rows={holders}
-        count={holderCount}
+        rows={on}
+        count={count}
         cut={["first", "agents on it"]}
         empty={isOpen ? "No one is on it." : undefined}
       >
-        {(row) => <Holder row={row} agents={agents} now={now} />}
+        {(row) => <OnIt row={row} agents={agents} now={now} />}
       </Rows>
-      {isOpen && past.length > 0 && <p>Before</p>}
-      <Rows rows={past} count={pastCount} cut={["latest", "earlier agents"]}>
+      {before.length > 0 && (isOpen || on.length > 0) && <p>Before</p>}
+      <Rows
+        rows={before}
+        count={pastCount === null ? null : pastCount - (past.length - before.length)}
+        cut={["latest", "earlier agents"]}
+      >
         {(row) => <Earlier row={row} agents={agents} />}
       </Rows>
     </PageSection>
   );
 }
 
-/** An agent on the task: the row opens it. */
-function Holder({ row, agents, now }: { row: TaskHolderRow; agents: Known; now: number }) {
-  const agent = agents.fleet?.get(row.agentId);
-  const label = nameOf(row.agentId, agents);
-  const state = agent && lampOf(agent);
+/** The agent on the task: its name, then what it does and for how long, and its preset. The row opens it. */
+function OnIt({ row, agents, now }: { row: TaskHolderRow; agents: Known; now: number }) {
+  const { agentId, preset } = row;
+  const agent = agents.fleet?.get(agentId);
+  const label = nameOf(agentId, agents);
+  const state = agent && !ended(agent.state) ? lampOf(agent) : undefined;
+  const age = state && agent ? since(agent.stateChangedAt, now) : "";
+  const word = state?.word ?? endOf(agentId, agents);
+  const does = state ? (
+    <>
+      <Word tone={LAMP_TONES[state.lamp]} label={state.word} />
+      {age !== "" && age !== "now" && ` for ${age}`}
+    </>
+  ) : (
+    word
+  );
   return (
     <div className="task-row task-agent">
       {state && <Lamp state={state.lamp} />}
-      <span className="task-agent-who">
-        <RouteLink
-          to={{ name: "agent", id: row.agentId }}
-          className="task-row-title"
-          label={[saidAgent(label), row.preset, state?.word].filter(Boolean).join(", ")}
-        >
-          {label}
-        </RouteLink>
-        {row.preset !== null && <span>{row.preset}</span>}
-      </span>
-      {agent?.headline && <span className="task-age">{since(agent.headline.at, now)}</span>}
-      {state && (
+      <RouteLink
+        to={{ name: "agent", id: agentId }}
+        className="task-row-title"
+        label={[saidAgent(label), preset, word].filter(Boolean).join(", ")}
+      >
+        {label}
+      </RouteLink>
+      {(does || preset) && (
         <span className="task-agent-says">
-          <Word tone={LAMP_TONES[state.lamp]} label={state.word} /> {agent?.headline?.text}
+          {does}
+          {does && preset && " · "}
+          {preset}
         </span>
       )}
     </div>
@@ -335,7 +420,14 @@ const doneOf = ({ subtaskCount, subtaskDoneCount }: ReadTask) =>
 export function Subtasks({ task, to }: Shown) {
   const { subtasks, subtaskCount } = task;
   const count = subtaskCount ?? subtasks.length;
+  const list = useRef<HTMLUListElement>(null);
+  const [areAll, setAll] = useState(false);
+  useLayoutEffect(() => {
+    // The button that had focus is gone.
+    if (areAll) list.current?.querySelectorAll("a")[FIRST_SUBTASKS]?.focus({ preventScroll: true });
+  }, [areAll]);
   if (count === 0) return null;
+  const isLong = to === undefined && !areAll && subtasks.length > FIRST_SUBTASKS;
   return (
     <PageSection
       title="Subtasks"
@@ -347,10 +439,16 @@ export function Subtasks({ task, to }: Shown) {
         rows={subtasks}
         count={subtaskCount}
         cut={["first", "subtasks"]}
-        most={to && SHORT.subtasks}
+        most={to ? SHORT.subtasks : isLong ? FIRST_SUBTASKS : undefined}
+        ref={list}
       >
         {(row) => <Subtask row={row} />}
       </Rows>
+      {isLong && (
+        <Button variant="link" onPress={() => setAll(true)}>
+          {count > subtasks.length ? "Show more" : `Show all ${count}`}
+        </Button>
+      )}
     </PageSection>
   );
 }
@@ -358,7 +456,7 @@ export function Subtasks({ task, to }: Shown) {
 function Subtask({ row }: { row: SubtaskRow }) {
   const chip = chipOf(row);
   return (
-    <div className="task-row task-line">
+    <div className="task-row task-line task-subtask">
       {row.shortId !== null && <span className="task-line-id">{row.shortId}</span>}
       <RouteLink
         to={taskRoute(row.id, row.shortId)}

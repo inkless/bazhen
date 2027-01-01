@@ -954,9 +954,11 @@ to: by the file's way back, or by the browser's to an entry that isn't marked. A
 by then gives way to them too. Hiding Details isn't going back, so the file waits.
 
 **An agent's task.** An agent's Details have the task it is on over its own facts
-(`screens/agent/AgentTask.tsx`), or the one whose work it finished last where it is on none. They
-have the start of each part only: a few links, subtasks, files and notes, and a few lines of what was
-asked for. Whatever is left out is one link away on the task's page, so Details stay short. A file opens
+(`screens/agent/AgentTask.tsx`), or the one whose work it finished last where it is on none. Both it
+and the task's page draw the task with `screens/tasks/TaskParts.tsx`, which has the order of the parts;
+`screens/tasks/TaskSections.tsx` has each part once. Given the way `to` the task's page, as in Details, a
+part shows its start only: a few links, subtasks, files and notes, and a few lines of what was asked
+for. Whatever is left out is one link away on the task's page, so Details stay short. A file opens
 in Details' own place, so the terminal beside it stays: `LinksTaken` (`shell/router.tsx`) has the first
 call on a plain click of the links within, and one it doesn't take goes where it says.
 

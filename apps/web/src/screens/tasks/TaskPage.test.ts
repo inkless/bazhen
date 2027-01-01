@@ -95,6 +95,15 @@ const COMMANDS = {
   onReopen: () => {},
 };
 
+/** What the tile of the agent on a task says under its name, and how many lamps it has. */
+function tileOf(over: Parameters<typeof pageAgent>[1]) {
+  const agents = [pageAgent(wireId("agent", 1), over)];
+  const { texts, element } = page(readTask({ holders: [holderRow(1)] }), { agents });
+  const tile = [...texts(".task-agent-says"), element.querySelectorAll(".task-agent .lamp").length];
+  unmount();
+  return tile;
+}
+
 /** How a brief that is a table of so many rows shows. */
 const tableOf = (rows: number) => {
   const brief = `|a|\n|-|\n${"|b|\n".repeat(rows)}`;
@@ -193,7 +202,7 @@ describe("TaskPage", () => {
     expect([order(), texts("dt")]).toEqual([
       [
         ["The task", "Sync conflicts resolve without a reload", "What was asked for", "Notes"],
-        ["About the task", "About it", "Agents"],
+        ["About the task", "About it", "Agent"],
       ],
       ["Made"],
     ]);
@@ -212,23 +221,14 @@ describe("TaskPage", () => {
       data: { files: [fileAt("plan.md")], more: false },
     };
     const middle = ["How it ended", "Links"];
-    const text = ["What was asked for", "Notes"];
+    const text = ["What was asked for", "Subtasks"];
     expect(page(task, { files }).order()).toEqual([
-      ["The task", "Sync", ...middle, ...text],
-      ["About the task", "About it", "Agents", "Subtasks", "Files"],
+      ["The task", "Sync", ...middle, ...text, "Notes"],
+      ["About the task", "About it", "Agent", "Files"],
     ]);
     for (const size of ["compact", "medium", "expanded"] as const) {
       expect(page(task, { files, size }).order()).toEqual([
-        [
-          "The task",
-          "Sync",
-          "lark · made 2h ago",
-          ...middle,
-          "Agents",
-          ...text,
-          "Subtasks",
-          "Files",
-        ],
+        ["The task", "Sync", "lark · made 2h ago", ...middle, "Agent", ...text, "Files", "Notes"],
       ]);
     }
   });
@@ -386,7 +386,7 @@ describe("TaskPage", () => {
   });
 
   it("says who finished an ended task, when, its note, and who was on it", () => {
-    const { texts, element, section } = page(
+    const { texts, section } = page(
       readTask({
         card: {
           state: "done",
@@ -398,16 +398,15 @@ describe("TaskPage", () => {
         pastCount: 4,
       }),
     );
-    expect([texts(".task-result p"), section("Agents").says, texts("h2")]).toEqual([
-      ["Finished 2m ago by agent @lark-1", "Merged."],
-      ["Only the latest 2 of 4 earlier agents are shown."],
-      ["What was asked for", "Agents"],
+    expect([texts(".task-result p"), section("Agent").says, texts("h2")]).toEqual([
+      ["Finished 2m ago", "Merged."],
+      ["Before", "Only the latest 1 of 3 earlier agents are shown."],
+      ["What was asked for", "Agent"],
     ]);
-    expect(section("Agents").links).toEqual([
-      ["agent lark-1, worker, on it to the end", agentPath(1)],
+    expect(section("Agent").links).toEqual([
+      ["agent lark-1, worker, needs you", agentPath(1)],
       ["An agent that isn't listed, worker, taken off", agentPath(2)],
     ]);
-    expect(element.querySelector(`.task-result a[href="${agentPath(1)}"]`)).not.toBeNull();
   });
 
   it("says who finished or cancelled a task, you or an agent, and only when where that isn't known", () => {
@@ -453,29 +452,64 @@ describe("TaskPage", () => {
     ]);
   });
 
+  it("says of the agent on it what it does, for how long and in what role, or that it has closed", () => {
+    expect([
+      tileOf({}),
+      tileOf({ needsYou: true, stateChangedAt: ago(180) }),
+      tileOf({ activity: "idle", stateChangedAt: ago(0) }),
+      tileOf({ state: "closed" }),
+    ]).toEqual([
+      ["working for 12m · worker", 1],
+      ["needs you for 3m · worker", 1],
+      ["idle · worker", 1],
+      ["closed · worker", 0],
+    ]);
+  });
+
+  it("shows both of two agents on it at once, and one before them as a line", () => {
+    const { section, texts } = page(
+      readTask({
+        holders: [holderRow(1), holderRow(2, "reviewer")],
+        past: [pastRow(3, "agent_closed")],
+      }),
+      { agents: [LARK], names: namesOf([endedAgent(3)], 2) },
+    );
+    expect([section("Agents").links.map(([name]) => name), texts(".task-earlier")]).toEqual([
+      [
+        "agent lark-1, worker, needs you",
+        "An agent that isn't listed, reviewer",
+        "agent LK-3 (000003), worker, closed",
+      ],
+      ["@LK-3 (000003)worker, closed"],
+    ]);
+  });
+
   it("names an agent that has ended wherever it is said, and says how it ended", () => {
     const by = { agentId: wireId("agent", 2) };
     const { section, texts } = page(
       readTask({
         card: { state: "done", finishedAt: ago(120), finishedBy: by },
         past: [
-          pastRow(2, "task_finished"),
+          pastRow(5, "task_finished"),
           pastRow(3, "agent_closed"),
           pastRow(4, "agent_closed"),
           { ...pastRow(3, null), id: "asgn_9", preset: null },
         ],
         notes: [noteRow(1, { ...by, preset: "worker" }), noteRow(2, by)],
       }),
-      { agents: [LARK], names: namesOf([endedAgent(2), endedAgent(3), endedAgent(4, "failed")]) },
+      {
+        agents: [LARK],
+        names: namesOf([endedAgent(2), endedAgent(3), endedAgent(4, "failed"), endedAgent(5)]),
+      },
     );
     expect([texts(".task-result p"), texts(".task-note-who"), texts(".task-line-says")]).toEqual([
       ["Finished 2m ago by agent @LK-2 (000002), closed"],
       ["agent @LK-2 (000002) worker, closed", "agent @LK-2 (000002) closed"],
-      ["worker, on it to the end, closed", "worker, closed", "worker, failed to start", "closed"],
+      ["worker, closed", "worker, failed to start", "closed"],
     ]);
-    expect(section("Agents").links[0]).toEqual([
-      "agent LK-2 (000002), worker, on it to the end, closed",
-      agentPath(2),
+    expect(section("Agent").links[0]).toEqual([
+      "agent LK-5 (000005), worker, closed",
+      agentPath(5),
     ]);
   });
 
@@ -483,7 +517,7 @@ describe("TaskPage", () => {
     const nameless = { ...endedAgent(2), label: "atlas (000002)" };
     const around = { agents: [LARK], names: namesOf([nameless]) };
     const { section } = page(readTask({ past: [pastRow(2, "completed")] }), around);
-    expect(section("Agents").links[0]?.[0]).toBe(
+    expect(section("Agent").links[0]?.[0]).toBe(
       "atlas (000002), worker, finished its part, closed",
     );
   });
@@ -503,14 +537,14 @@ describe("TaskPage", () => {
 
   it("doesn't say an agent isn't listed while the fleet can't be read", () => {
     const { section } = page(readTask({ holders: [holderRow(1)] }), {});
-    expect(section("Agents").links).toEqual([["An agent, worker", agentPath(1)]]);
+    expect(section("Agent").links).toEqual([["An agent, worker", agentPath(1)]]);
   });
 
   it("says who was on it before, why each left, and how many more there were", () => {
     const { section, texts } = page(
       readTask({ past: [pastRow(1, "completed"), pastRow(2, null)], pastCount: 5 }),
     );
-    expect(section("Agents")).toEqual({
+    expect(section("Agent")).toEqual({
       says: ["No one is on it.", "Before", "Only the latest 2 of 5 earlier agents are shown."],
       links: [
         ["agent lark-1, worker, finished its part", agentPath(1)],
@@ -527,8 +561,8 @@ describe("TaskPage", () => {
     ];
     const { section, texts } = page(readTask({ holders: [holderRow(1, null)], past }));
     expect([
-      section("Agents").links.map(([name]) => name),
-      texts(".task-agent-who > span"),
+      section("Agent").links.map(([name]) => name),
+      texts(".task-agent-says"),
       texts(".task-line-says"),
     ]).toEqual([
       [
@@ -536,7 +570,7 @@ describe("TaskPage", () => {
         "An agent that isn't listed, finished its part",
         "An agent that isn't listed",
       ],
-      [],
+      ["needs you for 12m"],
       ["finished its part"],
     ]);
   });
@@ -553,6 +587,22 @@ describe("TaskPage", () => {
     ]);
   });
 
+  it("lists eight subtasks, and all at a press, which goes on at the ninth", async () => {
+    const few = [2, 3, 4, 5, 6, 7, 8, 9].map((n) => subtaskRow(n));
+    const whole = page(readTask({ subtasks: few })).texts(".task-subtask, button");
+    expect(whole.length).toBe(8);
+    unmount();
+    const { texts } = page(readTask({ subtasks: [...few, subtaskRow(10), subtaskRow(11)] }));
+    const first = texts(".task-subtask").length;
+    await press("Show all 10");
+    expect([first, texts(".task-subtask").length, document.activeElement?.textContent]).toEqual([
+      8,
+      10,
+      "Task 10",
+    ]);
+    expect(texts("button")).toEqual([]);
+  });
+
   it("counts all its subtasks and those of them that are done, shown or not", () => {
     const subtasks = [
       subtaskRow(2, { state: "done", stands: null }),
@@ -562,7 +612,7 @@ describe("TaskPage", () => {
     const heads = [{}, { subtaskCount: 40, subtaskDoneCount: 26 }].map((counts) =>
       page(readTask({ subtasks, ...counts }))
         .texts(".task-part-head")
-        .at(-1),
+        .find((head) => head.startsWith("Subtasks")),
     );
     expect(heads).toEqual(["Subtasks1 of 3 done", "Subtasks26 of 40 done"]);
   });

@@ -1,8 +1,6 @@
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
-import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
 import { type ReactNode, useId } from "react";
-import { RouteLink } from "../../shell/router.tsx";
 import type { RouteOf } from "../../shell/routes.ts";
 import type { SizeClass } from "../../shell/Shell.tsx";
 import { useAgentNames } from "../../subjects/agent-names.ts";
@@ -12,9 +10,9 @@ import { type FolderFiles, isDrawable, type Read, useFolder } from "../../subjec
 import { taskName } from "../../subjects/tasks.ts";
 import { useTogether } from "../live.ts";
 import type { ReadTask } from "../tasks/TaskPage.tsx";
-import { AgentLink, Asked, Links, Notes, Result, Subtasks } from "../tasks/TaskSections.tsx";
+import { TaskParts } from "../tasks/TaskParts.tsx";
+import { AgentLink, Title } from "../tasks/TaskSections.tsx";
 import { type Known, agentOf, agentsIn } from "../tasks/known.ts";
-import { chipOf } from "../tasks/stands.tsx";
 import { Texts } from "../tasks/Texts.tsx";
 import { LOADING, MOST_MS } from "./agent.ts";
 import { FilesInPlace, type ShownFolder } from "./FilesInPlace.tsx";
@@ -86,6 +84,7 @@ export function AgentTask({
       now={now}
     >
       <TaskInShort
+        agentId={agentId}
         held={{ shortId, title }}
         to={{ name: "task", id }}
         task={task}
@@ -108,6 +107,7 @@ export function AgentTask({
 }
 
 type InShortProps = {
+  agentId: string;
   held: Pick<HeldTask, "shortId" | "title">;
   /** The task's page. */
   to: AtTask;
@@ -122,88 +122,46 @@ type InShortProps = {
   children: ReactNode;
 };
 
-type PartsProps = Omit<InShortProps, "held" | "task"> & { task: ReadTask };
-
-function TaskInShort({
-  held,
-  to,
-  task,
-  files,
-  readAgain,
-  fleet,
-  isOn,
-  now,
-  children,
-}: InShortProps) {
+function TaskInShort({ held, task, ...rest }: InShortProps) {
   const id = useId();
-  const { shortId, title } = task?.card ?? held;
-  const chip = task && chipOf(task.card);
-  const header = (
-    <header className="agent-task-title">
-      <div>
-        {shortId !== null && (
-          <span className="task-id" aria-hidden="true">
-            {shortId}
-          </span>
-        )}
-        {chip && <StatusChip {...chip} />}
-        <RouteLink to={to} className="task-link">
-          Open the task
-        </RouteLink>
-      </div>
-      <h3 id={id}>
-        {shortId !== null && <span className="visually-hidden">{`${shortId} `}</span>}
-        {title}
-      </h3>
-    </header>
-  );
+  const title = <Title card={task?.card ?? held} id={id} to={rest.to} />;
   return (
     <section className="agent-task" aria-labelledby={id}>
       {task === undefined ? (
         <>
-          {header}
-          {children}
+          {title}
+          {rest.children}
         </>
       ) : (
-        <Parts
-          task={task}
-          to={to}
-          files={files}
-          readAgain={readAgain}
-          fleet={fleet}
-          isOn={isOn}
-          now={now}
-        >
-          {header}
-          {children}
-        </Parts>
+        <Parts {...rest} task={task} title={title} />
       )}
     </section>
   );
 }
 
-/** What the task has, once it is read, around `children`. */
-function Parts({ task, to, files, readAgain, fleet, isOn, now, children }: PartsProps) {
+type PartsProps = Omit<InShortProps, "held" | "task"> & { task: ReadTask; title: ReactNode };
+
+/** What the task has, once it is read, with `children` under its title. */
+function Parts({ files, readAgain, fleet, isOn, children, ...shown }: PartsProps) {
+  const { task, to, now } = shown;
   const live = useAgentNames(agentsIn(task));
   const agents = { fleet, names: live.status === "loading" ? undefined : live.data };
-  const shown = { task, agents, now, to };
+  const latest = (
+    <LatestFiles
+      title="Files"
+      level={4}
+      folder={{ of: "task", id: to.id }}
+      read={files}
+      readAgain={readAgain}
+      now={now}
+    />
+  );
   return (
     <Texts task={task} files={files} under={4}>
-      <Links {...shown} />
-      {children}
-      {task.card.state !== "open" && <Result {...shown} />}
-      {task.card.state === "open" && !isOn && <PartDone task={task} agents={agents} />}
-      <Asked {...shown} />
-      <Subtasks {...shown} />
-      <LatestFiles
-        title="Files"
-        level={4}
-        folder={{ of: "task", id: to.id }}
-        read={files}
-        readAgain={readAgain}
-        now={now}
-      />
-      <Notes {...shown} />
+      <TaskParts {...shown} agents={agents} files={latest}>
+        {children}
+        {task.card.state === "open" && !isOn && <PartDone task={task} agents={agents} />}
+      </TaskParts>
     </Texts>
   );
 }

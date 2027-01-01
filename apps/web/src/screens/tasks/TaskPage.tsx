@@ -1,13 +1,9 @@
 import type { AgentListRow } from "@bazhen/protocol/web";
-import { IconButton } from "@bazhen/web-ui/Button.tsx";
-import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
 import { type ReactNode, useId } from "react";
-import { useHost } from "../../host/hooks.ts";
 import { RouteLink } from "../../shell/router.tsx";
 import { taskRoute } from "../../shell/routes.ts";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import type { SizeClass } from "../../shell/Shell.tsx";
-import { useToast } from "../../shell/toasts.tsx";
 import { WayBack } from "../../shell/WayBack.tsx";
 import type { AgentNames } from "../../subjects/agent-names.ts";
 import type { TaskInFull } from "../../subjects/task.ts";
@@ -16,17 +12,8 @@ import { FilesSection } from "../task-files/FilesSection.tsx";
 import type { TaskCommands } from "./commands.ts";
 import { useFocusKept } from "./focus-kept.ts";
 import { TaskActs } from "./TaskActs.tsx";
-import {
-  About,
-  AboutLine,
-  Agents,
-  Asked,
-  Links,
-  Notes,
-  Result,
-  Subtasks,
-} from "./TaskSections.tsx";
-import { chipOf } from "./stands.tsx";
+import { TaskParts } from "./TaskParts.tsx";
+import { Title } from "./TaskSections.tsx";
 import { Texts } from "./Texts.tsx";
 import "./tasks.css";
 import "./task-page.css";
@@ -40,7 +27,7 @@ export type TaskPageAgent = Pick<
   | "startPhase"
   | "activity"
   | "needsYou"
-  | "headline"
+  | "stateChangedAt"
   | "labels"
   | "remote"
 >;
@@ -75,8 +62,8 @@ const menuOf = (page: HTMLElement, gone: Element) =>
 
 /**
  * One task. A large window has its text in the middle and what is around it in a column beside
- * that, each scrolling by itself; any other has all of it in one column. The sections are the same,
- * put in the page in the order they are seen, so that is the order they are read and tabbed in.
+ * that, each scrolling by itself; any other has all of it in one column. The parts are the same, put
+ * in the page in the order they are seen, so that is the order they are read and tabbed in.
  */
 export function TaskPage({
   task,
@@ -93,15 +80,13 @@ export function TaskPage({
   const { card } = task;
   const fleet = agents && new Map(agents.map((agent) => [agent.id, agent]));
   const focus = useFocusKept(menuOf);
-  const shown = { task, agents: { fleet, names }, now };
-  const title = <Title card={card} id={id} />;
-  const result = card.state !== "open" && <Result {...shown} />;
-  const links = <Links {...shown} />;
-  const on = <Agents {...shown} />;
-  const asked = <Asked {...shown} />;
-  const notes = <Notes {...shown} />;
-  const subtasks = <Subtasks {...shown} />;
-  const folder = files && <FilesSection read={files} now={now} isSought={at === "files"} />;
+  const parts = {
+    task,
+    agents: { fleet, names },
+    now,
+    title: <Title card={card} id={id} />,
+    files: files && <FilesSection read={files} now={now} isSought={at === "files"} />,
+  };
   return (
     <article className="task-page" aria-labelledby={id} {...focus}>
       <Bar card={card}>{commands && <TaskActs task={task} commands={commands} />}</Bar>
@@ -111,19 +96,12 @@ export function TaskPage({
             <ScrollPane label="The task">
               <div className="task-page-column">
                 {children}
-                {title}
-                {result}
-                {links}
-                {asked}
-                {notes}
+                <TaskParts {...parts} only="text" />
               </div>
             </ScrollPane>
             <ScrollPane label="About the task">
               <div className="task-page-side">
-                <About task={task} now={now} />
-                {on}
-                {subtasks}
-                {folder}
+                <TaskParts {...parts} only="side" />
               </div>
             </ScrollPane>
           </div>
@@ -131,17 +109,7 @@ export function TaskPage({
           <ScrollPane label="The task">
             <div className="task-page-column">
               {children}
-              <div className="task-page-top">
-                {title}
-                <AboutLine task={task} now={now} />
-              </div>
-              {result}
-              {links}
-              {on}
-              {asked}
-              {notes}
-              {subtasks}
-              {folder}
+              <TaskParts {...parts} />
             </div>
           </ScrollPane>
         )}
@@ -168,50 +136,5 @@ function Bar({ card, children }: { card: ReadTask["card"]; children: ReactNode }
       )}
       {children}
     </div>
-  );
-}
-
-/** The heading is read with the id, which is drawn above it. */
-function Title({ card, id }: { card: ReadTask["card"]; id: string }) {
-  const { shortId, title } = card;
-  const chip = chipOf(card);
-  return (
-    <header className="task-page-title">
-      {(shortId !== null || chip !== null) && (
-        <div className="task-page-kicker">
-          {shortId !== null && <CopiedId shortId={shortId} />}
-          {chip && <StatusChip {...chip} />}
-        </div>
-      )}
-      <h1 id={id}>
-        {shortId !== null && <span className="visually-hidden">{`${shortId} `}</span>}
-        {title}
-      </h1>
-    </header>
-  );
-}
-
-/** A task's short id, which one click selects, and a button that copies it where the page can. */
-function CopiedId({ shortId }: { shortId: string }) {
-  const host = useHost();
-  const { show } = useToast();
-  const copy = () =>
-    host.copy(shortId).then(
-      () => show(`Copied ${shortId}.`),
-      () =>
-        show(`${shortId} wasn't copied.`, {
-          failure: true,
-          detail: "Click it to select it, and copy it from there.",
-        }),
-    );
-  return (
-    <span className="task-page-id">
-      <span className="task-id" aria-hidden="true">
-        {shortId}
-      </span>
-      {host.capabilities.has("copy") && (
-        <IconButton icon="copy" aria-label={`Copy ${shortId}`} onPress={() => void copy()} />
-      )}
-    </span>
   );
 }

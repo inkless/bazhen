@@ -20,13 +20,13 @@
   mask-image: linear-gradient(var(--color-text) calc(100% - 72px), transparent);
 }
 
-.task-fold + .button-link {
+:is(.task-fold, .task-rows) + .button-link {
   min-block-size: var(--size-hit-min);
   font: var(--typography-label);
   letter-spacing: var(--typography-label-letter-spacing);
   text-decoration: none;
 }
 
-.task-fold + .button-link[data-hovered] {
+:is(.task-fold, .task-rows) + .button-link[data-hovered] {
   text-decoration: underline;
 }

@@ -98,13 +98,13 @@ const BUSY = readTask({
   linkCount: 24,
   holders: [holderRow(2)],
   subtasks: [
-    subtaskRow(2, { shortId: "LK-215", title: "Merge step by step", state: "done", stands: null }),
     ...[3, 4, 5, 6, 7].map((n) =>
       subtaskRow(n, {
         shortId: `LK-${213 + n}`,
         title: "Say which of the two windows won, and why",
       }),
     ),
+    subtaskRow(2, { shortId: "LK-215", title: "Merge step by step", state: "done", stands: null }),
   ],
   notes: [
     noteRow(1, {
