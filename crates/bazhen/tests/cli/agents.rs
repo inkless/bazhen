@@ -266,6 +266,24 @@ fn says_what_runs_in_the_background_of_an_agent_idle_or_at_work_and_the_jobs_of_
 }
 
 #[test]
+fn whoami_names_the_folder_of_an_agent_on_another_computer_there() -> Res<()> {
+    let s = Scene::new()?;
+    s.daemon.takes(Some(AGENT))?;
+    state(
+        &s,
+        json!({ "agents": [agent(AGENT, "there", json!({ "remote": { "folder": "/workspace/app" } }))] }),
+    )?;
+    assert_eq!(
+        s.bazhen_with(&["agents", "whoami"], AS_AGENT)?.stdout,
+        format!(
+            "there  {AGENT}\ncodex  running  bazhen  /workspace/app\nlaunched by the human\n\
+             no tasks\n"
+        )
+    );
+    Ok(())
+}
+
+#[test]
 fn whoami_says_who_the_agent_is_who_launched_it_and_whom_it_reports_to_on_each_task() -> Res<()> {
     let s = Scene::new()?;
     s.daemon.takes(Some(AGENT))?;

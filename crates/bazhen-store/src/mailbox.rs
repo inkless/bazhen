@@ -269,7 +269,9 @@ pub struct Sender {
     /// Its name; empty for an agent from before agents had names.
     pub name: String,
     pub harness: String,
-    pub cwd: String,
+    /// Where it works: its session's folder there where that is on another computer, else
+    /// where it was launched.
+    pub folder: String,
 }
 
 impl Reads<'_> {
@@ -639,21 +641,16 @@ impl Reads<'_> {
     ///
     /// # Errors
     ///
-    /// `SQLite`'s.
+    /// `SQLite`'s, or a row no launch could have written.
     pub fn sender(self, agent_id: &str) -> rusqlite::Result<Option<Sender>> {
-        self.0
-            .query_row(
-                "SELECT coalesce(name, ''), harness, cwd FROM agent_sessions WHERE id = ?",
-                [agent_id],
-                |row| {
-                    Ok(Sender {
-                        name: row.get(0)?,
-                        harness: row.get(1)?,
-                        cwd: row.get(2)?,
-                    })
-                },
-            )
-            .optional()
+        let Some(launch) = self.agent_launch(agent_id)? else {
+            return Ok(None);
+        };
+        Ok(Some(Sender {
+            name: launch.name.unwrap_or_default(),
+            harness: launch.harness.as_str().to_owned(),
+            folder: launch.remote.map_or(launch.cwd, |work| work.folder),
+        }))
     }
 }
 
@@ -1355,16 +1352,45 @@ mod tests {
                 Some(Sender {
                     name: String::new(),
                     harness: "claude-code".to_owned(),
-                    cwd: "/w".to_owned(),
+                    folder: "/w".to_owned(),
                 }),
                 Some(Sender {
                     name: "peer".to_owned(),
                     harness: "codex".to_owned(),
-                    cwd: "/v".to_owned(),
+                    folder: "/v".to_owned(),
                 }),
                 None,
                 None,
             )
+        );
+    }
+
+    #[test]
+    fn names_a_sender_by_the_folder_its_session_works_in_there_when_it_is_on_another_computer() {
+        let dir = TempDir::new("sender-remote");
+        let store = store(&dir);
+        store
+            .db
+            .execute(
+                r#"UPDATE agent_sessions SET remote = '{"folder":"/work/app"}' WHERE id = ?"#,
+                [PEER],
+            )
+            .unwrap();
+        let both = {
+            let reads = store.reads();
+            let folder = |id: &str| reads.sender(id).unwrap().unwrap().folder;
+            (folder(AGENT), folder(PEER))
+        };
+        store
+            .db
+            .execute(
+                r"UPDATE agent_sessions SET remote = '{}' WHERE id = ?",
+                [PEER],
+            )
+            .unwrap();
+        assert_eq!(
+            (both, store.reads().sender(PEER).is_err()),
+            (("/w".to_owned(), "/work/app".to_owned()), true)
         );
     }
 

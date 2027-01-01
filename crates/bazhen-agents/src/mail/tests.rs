@@ -182,7 +182,7 @@ fn delivers_an_agents_mail_as_the_layer_words_it_from_the_sender_s_name_id_harne
     let peer = f.peer.as_str();
     let reader = f.shared.store.reader().unwrap();
     let sender = reader.reads().sender(peer).unwrap().unwrap();
-    let (name, cwd) = (sender.name, sender.cwd);
+    let (name, cwd) = (sender.name, sender.folder);
     assert_eq!(
         (status, kind, payload),
         (
@@ -193,6 +193,54 @@ fn delivers_an_agents_mail_as_the_layer_words_it_from_the_sender_s_name_id_harne
                 "from": peer,
                 "body": format!(
                     "From {name} ({peer}, claude-code, \"{cwd}\"). If it needs an answer: bazhen \
+                     agents send {peer} \"<answer>\"\n\nIts message, each line quoted:\n\
+                     > look at this"
+                ),
+                "words": "look at this",
+            })
+        )
+    );
+}
+
+#[test]
+fn names_the_folder_an_agents_session_works_in_there_when_it_is_on_another_computer() {
+    let f = fixture(pull());
+    let peer = f.peer.as_str().to_owned();
+    let write = {
+        let peer = peer.clone();
+        f.shared.store.run(move |store| {
+            store.write(|w| {
+                w.connection().execute(
+                    r#"UPDATE agent_sessions SET remote = '{"folder":"/work/app"}' WHERE id = ?"#,
+                    [&peer],
+                )?;
+                Ok::<_, bazhen_store::AppendError>(())
+            })
+        })
+    };
+    f.runtime.block_on(write).unwrap().unwrap();
+    let name = f
+        .shared
+        .store
+        .reader()
+        .unwrap()
+        .reads()
+        .sender(&peer)
+        .unwrap()
+        .unwrap()
+        .name;
+    let (status, _) = f.send(Some(&f.peer), &f.to, "k", "look at this");
+    let [(kind, payload)] = f.mail().try_into().unwrap();
+    assert_eq!(
+        (status, kind, payload),
+        (
+            200,
+            "mailbox.queued".to_owned(),
+            json!({
+                "agentId": f.to.as_str(),
+                "from": peer,
+                "body": format!(
+                    "From {name} ({peer}, claude-code, \"/work/app\"). If it needs an answer: bazhen \
                      agents send {peer} \"<answer>\"\n\nIts message, each line quoted:\n\
                      > look at this"
                 ),
