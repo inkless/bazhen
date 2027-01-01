@@ -209,7 +209,7 @@ fn keeps_a_person_s_own_coordinator_as_they_wrote_it() {
         "---\ntitle: Dispatcher\n---\nDispatch it.\n",
     );
     let now = Config::new(Some(config.path().to_owned())).current();
-    assert!(now.notices().is_empty());
+    assert_eq!(now.notices(), []);
     let own = preset("coordinator");
     assert_eq!(
         (keys(&now), now.problems()),
