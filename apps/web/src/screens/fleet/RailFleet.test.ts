@@ -137,7 +137,7 @@ describe("RailFleet", () => {
 
   it("lists the pinned agents of all projects above them, each part by its projects, then by priority", async () => {
     const { fake, sub, press, titles, element } = rail(undefined, [LEAD]);
-    const lead = { labels: { role: "lead" }, pinned: true };
+    const lead = { labels: { preset: "lead" }, pinned: true };
     const agents = [
       wireAgent(1),
       wireAgent(2, { pinned: true }),
@@ -331,7 +331,7 @@ const answering = (answer: () => unknown) => (path: string) =>
   path === "/v1/presets" ? presetsAnswer([]) : answer();
 
 /** A lead that moved before a worker did, so the fleet lists the worker first. */
-const LED = [wireAgent(1), wireAgent(2, { name: "lark-lead", labels: { role: "lead" } })];
+const LED = [wireAgent(1), wireAgent(2, { name: "lark-lead", labels: { preset: "lead" } })];
 const WORKER = presetDefinition("worker");
 const BY_FLEET = ["@lark-1", "@lark-lead"];
 const LEAD_FIRST = ["@lark-lead", "@lark-1"];
@@ -339,7 +339,7 @@ const LEAD_FIRST = ["@lark-lead", "@lark-1"];
 const later = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 describe("RailFleet and the roles", () => {
-  it("lists nothing until the roles are read, and then the lead first", async () => {
+  it("lists nothing until the presets are read, and then the lead first", async () => {
     const read = Promise.withResolvers<unknown>();
     const { fake, sub, titles, element } = rail(() => read.promise, null);
     act(() => fake.view(sub("agents"), fleetBody(LED)));
@@ -355,7 +355,7 @@ describe("RailFleet and the roles", () => {
     expect(titles()).toEqual(BY_FLEET);
   });
 
-  it("waits a second for the roles, and moves no line under a pointer as they come late", async () => {
+  it("waits a second for the presets, and moves no line under a pointer as they come late", async () => {
     vi.useFakeTimers();
     const read = Promise.withResolvers<unknown>();
     const { fake, sub, titles, buttons, point, press, element } = rail(() => read.promise, null);
@@ -380,7 +380,7 @@ describe("RailFleet and the roles", () => {
     ]);
   });
 
-  it("follows a role file changed since, as the page is shown again or the daemon is back", async () => {
+  it("follows a preset file changed since, as the page is shown again or the daemon is back", async () => {
     const answers = [
       presetsAnswer([LEAD, WORKER]),
       presetsAnswer([

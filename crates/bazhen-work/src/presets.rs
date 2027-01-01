@@ -28,8 +28,8 @@ use bazhen_work_config::Snapshot;
 
 use crate::task_verbs::{Granting, granting};
 
-/// The label key of the preset an agent was launched from: the word agents made before have it under.
-const PRESET_LABEL: &str = "role";
+/// The label key of the preset an agent was launched from.
+const PRESET_LABEL: &str = "preset";
 
 /// The labels of an agent launched from `preset`.
 pub(crate) fn preset_labels(
@@ -47,12 +47,9 @@ pub(crate) fn preset_of(labels: &BTreeMap<LabelWord, LabelWord>) -> Option<Prese
         .and_then(|preset| Preset::parse(preset.as_str()))
 }
 
-/// Why `preset` can't be given: nothing defines it, though `now` may have taken its place.
-pub(crate) fn undefined(preset: &str, now: Option<&Preset>) -> String {
-    now.map_or_else(
-        || format!("no preset is defined as {preset}: bazhen presets lists them"),
-        |now| format!("the preset {preset} is now {now}: name {now} instead"),
-    )
+/// Why `preset` cannot be given.
+pub(crate) fn undefined(preset: &str) -> String {
+    format!("no preset is defined as {preset}: bazhen presets lists them")
 }
 
 /// What an agent launched with no prompt of its own is told, from the config folder `config`:
@@ -67,7 +64,7 @@ pub(crate) fn told(config: &Path) -> Told {
         let (now, preset) = (config.current(), preset_of(labels));
         ToldNow {
             prompt: prompt_of(&now, preset.as_ref()),
-            gone: preset.is_some_and(|preset| now.book().held(&preset).is_none()),
+            gone: preset.is_some_and(|preset| now.book().get(&preset).is_none()),
         }
     })
     .and_minimal(move || minimal_prompt(&of_minimal.current()))
@@ -211,14 +208,9 @@ pub(crate) async fn launch(
         Ok(now) => now,
         Err(err) => return internal(&err),
     };
-    let Some(named) = Preset::parse(&preset) else {
-        return invalid(&undefined(&preset, None));
+    let Some(preset) = Preset::parse(&preset).filter(|key| now.book().get(key).is_some()) else {
+        return invalid(&undefined(&preset));
     };
-    if now.book().get(&named).is_none() {
-        let took_over = now.book().renamed(&named).map(|r| &r.key);
-        return invalid(&undefined(&preset, took_over));
-    }
-    let preset = named;
     let labels = match preset_labels(&preset) {
         Ok(labels) => labels,
         Err(err) => return internal(&err),

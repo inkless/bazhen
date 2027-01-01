@@ -523,7 +523,7 @@ fn labels_each_agent_with_the_role_it_was_launched_in_unless_it_has_that_label()
     )
     .unwrap();
     drop(db);
-    drop(crate::Store::open(&path).unwrap());
+    drop(crate::Store::open_with(&path, MIGRATIONS.get(..=before).unwrap()).unwrap());
     let db = Connection::open(&path).unwrap();
     let labels: Vec<String> = db
         .prepare(
@@ -627,7 +627,12 @@ fn keeps_each_agents_role_as_its_label_and_its_prompt_once_the_core_drops_its_ow
     )
     .unwrap();
     drop(db);
-    let store = crate::Store::open(&path).unwrap();
+    // agent_launch reads the later launcher, effort and remote columns too.
+    let at = MIGRATIONS
+        .iter()
+        .position(|m| m.name == "2026-12-28-agent-remote")
+        .unwrap();
+    let store = crate::Store::open_with(&path, MIGRATIONS.get(..=at).unwrap()).unwrap();
     let reads = store.reads();
     let kept = ["agent_1", "agent_2", "agent_3"].map(|agent| {
         let launch = reads.agent_launch(agent).unwrap().unwrap();
@@ -1590,4 +1595,43 @@ fn still_shows_the_notices_of_programs_once_what_was_confirmed_of_them_is_gone()
             .unwrap();
     }
     assert_eq!(shown(&store), []);
+}
+
+#[test]
+fn moves_the_preset_label_even_for_closed_agents_and_overwrites_a_conflicting_key() {
+    crate::fixture::upgrades_through("2027-01-01-agent-preset-label");
+    let dir = crate::testing::TempDir::new("agent-preset-label");
+    let path = dir.db("bazhen.db");
+    let at = MIGRATIONS
+        .iter()
+        .position(|m| m.name == "2027-01-01-agent-preset-label")
+        .unwrap();
+    let old = crate::Store::open_with(&path, MIGRATIONS.get(..at).unwrap()).unwrap();
+    old.db
+        .execute_batch(
+            "INSERT INTO events (id, host_id, ts, type, entity_type, entity_id, actor, payload)
+           SELECT 1, id, '2026-11-01T00:00:00.000Z', 'x', 'x', 'x', 'system', '{}' FROM host;
+         INSERT INTO environments (id, kind, created_event_id) VALUES ('env_1', 'local', 1);
+         INSERT INTO agent_sessions
+           (id, environment_id, harness, project, cwd, state, created_event_id, updated_event_id)
+         VALUES ('a', 'env_1', 'codex', 'p', '/', 'running', 1, 1),
+                ('b', 'env_1', 'codex', 'p', '/', 'closed', 1, 1);
+         INSERT INTO agent_labels (agent_id, key, value)
+         VALUES ('a', 'role', 'worker'), ('a', 'preset', 'other'),
+                ('b', 'role', 'coordinator'), ('b', 'task', 't-1');",
+        )
+        .unwrap();
+    drop(old);
+    let store = crate::Store::open_with(&path, MIGRATIONS.get(..=at).unwrap()).unwrap();
+    let labels = |id| {
+        let launch = store.reads().agent_launch(id).unwrap().unwrap();
+        serde_json::to_string(&launch.labels).unwrap()
+    };
+    assert_eq!(
+        [labels("a"), labels("b")],
+        [
+            r#"{"preset":"worker"}"#,
+            r#"{"preset":"coordinator","task":"t-1"}"#
+        ]
+    );
 }

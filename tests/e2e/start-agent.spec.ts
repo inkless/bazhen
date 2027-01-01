@@ -133,7 +133,7 @@ test("an agent is started in a project, as a Worker, in the project's folder", a
       name,
       project,
       cwd: folder,
-      labels: { role: "worker" },
+      labels: { preset: "worker" },
       permissionMode: "plan",
     }),
   );
@@ -297,7 +297,7 @@ for (const { device, size } of [
     await expect(page).toHaveURL(/\/agents\/agent_[0-9a-f]+$/);
     const started: unknown = await (await get(page, "/v1/state")).json();
     expect(Reflect.get(Object(started), "agents")).toContainEqual(
-      expect.objectContaining({ project, cwd: folder, labels: { role: "lead" } }),
+      expect.objectContaining({ project, cwd: folder, labels: { preset: "lead" } }),
     );
 
     await closeAllAgents();

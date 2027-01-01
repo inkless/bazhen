@@ -218,6 +218,10 @@ const PAST_THE_GOLDEN: &[(&str, &str)] = &[
         "2026-12-29-programs-dropped",
         "still_shows_the_notices_of_programs_once_what_was_confirmed_of_them_is_gone",
     ),
+    (
+        "2027-01-01-agent-preset-label",
+        "moves_the_preset_label_even_for_closed_agents_and_overwrites_a_conflicting_key",
+    ),
 ];
 
 const MIGRATION_TESTS: &str = include_str!("migrations/tests.rs");

@@ -403,8 +403,8 @@ pub(crate) enum Granting {
     NoTask(String),
     /// The calling agent is gone, or was never there.
     NoCaller(AgentId),
-    /// Nothing defines the preset; the one that took its place, if it was renamed.
-    NoPreset(Preset, Option<Preset>),
+    /// Nothing defines the preset.
+    NoPreset(Preset),
     Refused(TaskRefused),
     /// The task wasn't made.
     Create(CreateTaskError),
@@ -429,7 +429,7 @@ impl Granting {
         match self {
             Self::NoTask(id) => format!("no task {id}"),
             Self::NoCaller(agent) => format!("no agent {agent} that is open"),
-            Self::NoPreset(preset, now) => undefined(preset.as_str(), now.as_ref()),
+            Self::NoPreset(preset) => undefined(preset.as_str()),
             Self::Refused(refused) => refused.to_string(),
             Self::Create(err) => err.to_string(),
             Self::Send(err) => err.to_string(),
@@ -899,8 +899,7 @@ fn check_preset(book: &PresetBook, preset: &Preset) -> Result<(), Granting> {
     if book.get(preset).is_some() {
         return Ok(());
     }
-    let now = book.renamed(preset).map(|r| r.key.clone());
-    Err(Granting::NoPreset(preset.clone(), now))
+    Err(Granting::NoPreset(preset.clone()))
 }
 
 /// Refuses `body` when it holds `key`, which named the agent a task went to: a client of an older

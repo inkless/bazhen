@@ -117,7 +117,7 @@ const MODELS = [
   fleetLine("LK-207", { model: "gpt-5.3-codex-spark", contextUsedPercent: 50 }),
   fleetLine("LK-209", { model: null, contextUsedPercent: 90 }),
   fleetLine("LK-211", { model: "claude-opus-5-6", contextUsedPercent: null }),
-  fleetLine("LK-212", { labels: { role: "reviewer" }, needsYou: true }),
+  fleetLine("LK-212", { labels: { preset: "reviewer" }, needsYou: true }),
   fleetLine("LK-213", { model: "bedrock/anthropic.claude-opus-5-6-v1:0-l" }),
 ];
 
@@ -129,13 +129,13 @@ export const Presets = () => (
   <Rail
     lines={[
       fleetLine("lark-lead", {
-        labels: { role: "lead" },
+        labels: { preset: "lead" },
         headline: {
           text: "Watching five tasks. One pull request is green and approved.",
           at: ago(12),
         },
       }),
-      fleetLine("lark-rev", { labels: { role: "reviewer" } }),
+      fleetLine("lark-rev", { labels: { preset: "reviewer" } }),
       fleetLine("scratch", { labels: {} }),
       fleetLine("nameless", { name: "", label: "lark (3f9a2c)" }),
       fleetLine("an-agent-whose-name-was-typed-by-somebody-with-a-lot-to-say", {
@@ -169,7 +169,7 @@ export const PresetIcons = () => (
   <Rail
     presets={new Map(ICONS.map((preset) => [preset.key, preset]))}
     lines={ICONS.map(({ key }) =>
-      fleetLine(`lark-${key}`, { labels: { role: key }, headline: null }),
+      fleetLine(`lark-${key}`, { labels: { preset: key }, headline: null }),
     )}
   />
 );

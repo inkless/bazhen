@@ -2,7 +2,6 @@
 //! file of the same name replaces one whole.
 
 use crate::preset_file::{PresetSource, parse_preset};
-use bazhen_protocol::names::Preset;
 use bazhen_protocol::presets::PresetDefinition;
 
 use crate::template::{Kind, Template};
@@ -13,10 +12,6 @@ const PRESETS: [(&str, &str); 3] = [
     ("worker", include_str!("../config/presets/worker.md")),
     ("reviewer", include_str!("../config/presets/reviewer.md")),
 ];
-
-/// The presets Bazhen shipped once under another key, each with its key now: whoever was given one
-/// then holds the preset it became.
-const RENAMES: [(&str, &str); 1] = [("coordinator", "lead")];
 
 const PROMPTS: [(Kind, &str); 4] = [
     (Kind::Bazhen, include_str!("../config/prompts/bazhen.md")),
@@ -39,14 +34,6 @@ pub(crate) fn presets() -> Vec<PresetDefinition> {
                 .ok()
                 .map(|file| file.preset)
         })
-        .collect()
-}
-
-/// Bazhen's renamed presets, as a preset book takes them.
-pub(crate) fn renames() -> Vec<(Preset, Preset)> {
-    RENAMES
-        .iter()
-        .filter_map(|(old, now)| Some((Preset::parse(old)?, Preset::parse(now)?)))
         .collect()
 }
 
@@ -81,20 +68,6 @@ mod tests {
         for (key, text) in PRESETS {
             let file = parse_preset(key, text.as_bytes(), PresetSource::Builtin).unwrap();
             assert_eq!(file.notices, Vec::<String>::new(), "{key}");
-        }
-    }
-
-    #[test]
-    fn renames_only_keys_it_no_longer_ships_each_to_a_role_it_does() {
-        let shipped = bazhen_protocol::presets::BUILTIN_PRESETS;
-        let renames = renames();
-        assert_eq!(renames.len(), RENAMES.len());
-        for (old, now) in renames {
-            assert_eq!(
-                [&old, &now].map(|key| shipped.contains(&key.as_str())),
-                [false, true],
-                "{old} to {now}"
-            );
         }
     }
 

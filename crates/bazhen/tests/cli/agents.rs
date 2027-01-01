@@ -351,7 +351,7 @@ fn whoami_reports_to_a_tasks_maker_where_no_one_is_above_and_says_a_launch_role(
         json!({
             "tasks": [task(TASK, "t", json!({}))],
             "assignments": [assigned(TASK, AGENT, json!({}))],
-            "agents": [agent(AGENT, "dev-27", json!({ "labels": { "role": "reviewer" } }))],
+            "agents": [agent(AGENT, "dev-27", json!({ "labels": { "preset": "reviewer" } }))],
         }),
     )?;
     let human = s.bazhen_with(&["agents", "whoami"], AS_AGENT)?;

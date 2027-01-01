@@ -25,7 +25,7 @@ interface OverProps {
 
 function Over({ told, preset = "release-writer", size }: OverProps) {
   const here = useSizeClass();
-  const labels: Record<string, string> = preset === null ? {} : { role: preset };
+  const labels: Record<string, string> = preset === null ? {} : { preset };
   const body = agentBody({ card: wireCard({ name: "ada", labels }) });
   return (
     <FakeApp

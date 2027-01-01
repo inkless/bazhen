@@ -135,7 +135,7 @@ impl Snapshot {
     /// The parts that come of the templates and the preset.
     fn parts_of_templates(&self, preset: Option<&Preset>) -> Vec<(PartOf, String)> {
         let bazhen = self.shared();
-        let Some(definition) = preset.and_then(|preset| self.book.held(preset)) else {
+        let Some(definition) = preset.and_then(|preset| self.book.get(preset)) else {
             return vec![(PartOf::Shared, bazhen)];
         };
         let values = [
@@ -168,7 +168,7 @@ impl Snapshot {
     /// its project's agents, if its preset has it keep any.
     #[must_use]
     pub fn notes_folder(&self, preset: &Preset, name: &AgentName) -> Option<String> {
-        let below = self.book.held(preset)?.notes_folder.as_ref()?;
+        let below = self.book.get(preset)?.notes_folder.as_ref()?;
         Some(below.replace(NAME, name.as_str()))
     }
 

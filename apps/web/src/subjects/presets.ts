@@ -26,7 +26,7 @@ export const NO_PRESET = {
 type Labelled = Pick<AgentListRow, "labels">;
 
 /** The key of the preset an agent was started from, which the daemon labels it with; null for none. */
-export const presetOf = ({ labels }: Labelled): string | null => labels["role"] ?? null;
+export const presetOf = ({ labels }: Labelled): string | null => labels["preset"] ?? null;
 
 /** The definition of an agent's preset; undefined for no preset, and for one there is no more. */
 export const definitionOf = (agent: Labelled, book: PresetBook): PresetDefinition | undefined =>

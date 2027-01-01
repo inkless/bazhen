@@ -51,7 +51,7 @@ const AGENT = {
   contextUsedPercent: null,
   background: null,
   model: null,
-  labels: { role: "worker" },
+  labels: { preset: "worker" },
 };
 const FLEET = {
   fields: { liveCount: 1 },

@@ -56,7 +56,7 @@ pub(super) fn launched(
     sql(f, move |db| {
         db.query_row(
             "SELECT launched_by, cwd, name,
-               (SELECT value FROM agent_labels WHERE agent_id = id AND key = 'role')
+               (SELECT value FROM agent_labels WHERE agent_id = id AND key = 'preset')
              FROM agent_sessions WHERE id = ?",
             [id],
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
@@ -503,7 +503,7 @@ fn starts_a_task_that_names_no_preset_on_an_agent_with_none() {
 }
 
 #[test]
-fn labels_the_agent_it_launches_with_the_role_and_the_task_it_is_started_on() {
+fn labels_the_agent_it_launches_with_the_preset_and_the_task_it_is_started_on() {
     let f = fixture();
     led(&f, "p", &f.to);
     let answer = create_as(&f, Some(&f.to), &launching("d", "reviewer", None));
@@ -514,7 +514,10 @@ fn labels_the_agent_it_launches_with_the_role_and_the_task_it_is_started_on() {
             .collect()
     });
     let task = answer.1["taskId"].as_str().unwrap();
-    assert_eq!(labels, ["role=reviewer".to_owned(), format!("task={task}")]);
+    assert_eq!(
+        labels,
+        ["preset=reviewer".to_owned(), format!("task={task}")]
+    );
 }
 
 #[test]
@@ -1056,7 +1059,7 @@ fn refuses_a_start_in_no_role_or_with_nowhere_to_work() {
         (
             (
                 400,
-                "the preset coordinator is now lead: name lead instead".to_owned()
+                "no preset is defined as coordinator: bazhen presets lists them".to_owned()
             ),
             (
                 400,

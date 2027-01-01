@@ -78,7 +78,7 @@ describe("summaryOf", () => {
     expect([cwd, remote]).toEqual(["/workspace/app", true]);
   });
 
-  it("takes the agent's role from its label", () => {
+  it("takes the agent's preset from its label", () => {
     const rest = {
       live: wireLive(),
       attentionCount: 0,
@@ -86,7 +86,7 @@ describe("summaryOf", () => {
       shellCount: 0,
       messageCount: 0,
     };
-    const presets = [{ role: "lead" }, {}].map(
+    const presets = [{ preset: "lead" }, {}].map(
       (labels) => summaryOf({ ...rest, card: wireCard({ labels }) }, null).preset,
     );
     expect(presets).toEqual(["lead", null]);

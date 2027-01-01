@@ -29,7 +29,7 @@ fn is_sent_its_roles_prompt_by_claude_code_which_read_it_from_its_file() {
     let shown = daemon.shown_agent(&launched.agent_id.to_string()).unwrap();
     assert_eq!(
         (json!(shown.labels), shown.prompt_changed),
-        (json!({ "role": "reviewer" }), false)
+        (json!({ "preset": "reviewer" }), false)
     );
 }
 
@@ -44,7 +44,7 @@ fn leads_in_its_folders_project_or_in_none_when_asked_for_none() -> Res<()> {
         let shown = daemon.shown_agent(&launched.agent_id.to_string())?;
         Ok((json!(shown.labels), shown.project))
     };
-    let lead = json!({ "role": "lead" });
+    let lead = json!({ "preset": "lead" });
     assert_eq!(
         [
             project_of(json!({ "idempotencyKey": "in", "preset": "lead" }))?,

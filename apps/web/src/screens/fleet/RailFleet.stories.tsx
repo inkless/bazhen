@@ -40,7 +40,7 @@ const Surface = ({ children }: { children: ReactNode }) => (
 
 const AGENTS = [
   wireAgent(2, { name: "LK-214", needsYou: true, activity: "needs_approval" }),
-  wireAgent(1, { name: "lark-lead", labels: { role: "lead" } }),
+  wireAgent(1, { name: "lark-lead", labels: { preset: "lead" } }),
   wireAgent(3, { name: "LK-198", activity: "idle", headline: null, stateChangedAt: ago(7200) }),
   wireAgent(4, { name: "fern-1", project: "fernhill", state: "starting", headline: null }),
   wireAgent(5, {
@@ -84,7 +84,7 @@ export const AllProjects = () => (
     <Rail
       serve={serving(
         fleetBody([
-          wireAgent(1, { name: "lark-lead", labels: { role: "lead" }, pinned: true }),
+          wireAgent(1, { name: "lark-lead", labels: { preset: "lead" }, pinned: true }),
           ...AGENTS.filter(({ name }) => name !== "lark-lead"),
           wireAgent(6, { name: "taxes", project: "", activity: "idle", headline: null }),
           wireAgent(7, { name: "receipts", project: "", pinned: true, headline: null }),

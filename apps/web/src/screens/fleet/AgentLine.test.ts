@@ -65,7 +65,7 @@ describe("AgentLine", () => {
     ]);
   });
 
-  it("is described by its role, its headline, its model, then its context in words", () => {
+  it("is described by its preset, its headline, its model, then its context in words", () => {
     const markup = draw(fleetLine("lark-3", { contextUsedPercent: 41.4 }));
     const [preset, headline, model, context] = String(attribute(markup, "aria-describedby")).split(
       " ",
@@ -76,7 +76,7 @@ describe("AgentLine", () => {
     expect(markup).toContain(`<span hidden="" id="${context}">Context 41% used</span>`);
   });
 
-  it("says that it works on another computer after its role, and in its description", () => {
+  it("says that it works on another computer after its preset, and in its description", () => {
     const markup = draw(fleetLine("lark-3", { remote: true }));
     const [, remote] = String(attribute(markup, "aria-describedby")).split(" ");
     expect(markup).toContain(`<span class="remote-tag" id="${remote}">remote</span>`);
@@ -183,7 +183,7 @@ describe("AgentLine", () => {
 
   it("draws an icon by the file and by no role's name, and none for a role that is gone", () => {
     const icons = ["lead", "worker", "reviewer", "coordinator"].flatMap((key) => {
-      const line = fleetLine("a", { labels: { role: key } });
+      const line = fleetLine("a", { labels: { preset: key } });
       const presets = [undefined, presetDefinition(key), presetDefinition(key, { icon: "eye" })];
       return presets.map((preset) =>
         renderToStaticMarkup(createElement(AgentLine, { line, preset, delta: "12s" })).includes(

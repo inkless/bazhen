@@ -367,24 +367,6 @@ fn gives_an_open_task_nobody_is_on_back_to_its_agent_and_says_how_to_start_one_w
 }
 
 #[test]
-fn gives_a_task_held_under_a_role_s_former_name_under_the_name_it_has_now() {
-    let f = fixture();
-    let (task, held) = led(&f, "p", &f.to);
-    let id = held.clone();
-    let changed = sql(&f, move |db| {
-        db.execute(
-            "UPDATE assignments SET role = 'coordinator' WHERE id = ?",
-            [&id],
-        )
-    });
-    assert_eq!(changed, 1);
-    done(&f, &task);
-    let answer = reopen_as(&f, None, &task, "r", json!({}));
-    assert_eq!(answer.0, 200, "{}", answer.1);
-    assert_eq!(on(&f, &task), [(f.to.clone(), "lead".to_owned())]);
-}
-
-#[test]
 fn holds_what_to_change_to_a_task_note_s_rules_or_goes_without_and_never_shows_it() {
     let read = |body: &Value| edge::<ReopenTaskRequest>(body.to_string().as_bytes());
     let taken = |body: &Value| read(body).map(|req| serde_json::to_value(req).unwrap());
@@ -426,7 +408,10 @@ fn gives_a_task_back_on_no_preset_when_nothing_defines_the_one_it_was_held_in() 
     let task = made(&f, "c", "b");
     let id = granted_id(&assign_as(&f, None, &task, "a", f.to.as_str(), "lead"));
     let changed = sql(&f, move |db| {
-        db.execute("UPDATE assignments SET role = 'scribe' WHERE id = ?", [&id])
+        db.execute(
+            "UPDATE assignments SET role = 'coordinator' WHERE id = ?",
+            [&id],
+        )
     });
     assert_eq!(changed, 1);
     done(&f, &task);

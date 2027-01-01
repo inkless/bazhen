@@ -35,7 +35,7 @@ async function open(
   };
   const page = mount((path) => answers[path]?.() ?? PRESETS, null);
   page.render(createElement(AgentText, { id: ID, size }));
-  const labels: Record<string, string> = preset === null ? {} : { role: preset };
+  const labels: Record<string, string> = preset === null ? {} : { preset };
   act(() => page.fake.view(1, agentBody({ card: wireCard({ name: "ada", labels }) })));
   await settle();
   return page;

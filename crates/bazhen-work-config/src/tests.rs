@@ -201,46 +201,15 @@ fn takes_a_role_file_that_still_limits_what_an_agent_in_it_may_do_and_says_which
 }
 
 #[test]
-fn gives_a_holder_of_coordinator_the_lead_s_words_without_defining_it() {
-    let now = Config::new(None).current();
-    let old = preset("coordinator");
-    assert_eq!(now.book().get(&old), None);
-    assert_eq!(now.book().held(&old), now.book().get(&preset("lead")));
-    assert_eq!(
-        now.launch_prompt(Some(&old)),
-        now.launch_prompt(Some(&preset("lead")))
-    );
-}
-
-#[test]
-fn says_a_person_s_own_coordinator_no_longer_limits_a_task_s_owner() {
-    let config = TempDir::new("noticed-coordinator");
-    let read = Config::new(Some(config.path().to_owned()));
-    assert_eq!(read.current().notices(), []);
-    config.write(
-        "presets/coordinator.md",
-        "---\ntitle: Dispatcher\n---\nDispatch it.\n",
-    );
-    let (now, log) = logged(|| read.current());
-    assert_eq!(
-        now.notices(),
-        [problem(
-            "presets/coordinator.md",
-            "Bazhen's own coordinator is now lead; this file is used as written, and changes \
-             nothing of lead: to change that, write presets/lead.md"
-        )]
-    );
-    assert!(log.contains("presets/coordinator.md"), "{log}");
-}
-
-#[test]
 fn keeps_a_person_s_own_coordinator_as_they_wrote_it() {
     let config = TempDir::new("own-coordinator");
+    config.write("roles/dev.md", "Ignored.");
     config.write(
         "presets/coordinator.md",
         "---\ntitle: Dispatcher\n---\nDispatch it.\n",
     );
     let now = Config::new(Some(config.path().to_owned())).current();
+    assert!(now.notices().is_empty());
     let own = preset("coordinator");
     assert_eq!(
         (keys(&now), now.problems()),
@@ -862,36 +831,6 @@ fn reports_no_problem_with_a_prompt_named_approver() {
     folder.write("prompts/approver.md", "Say pass.");
     let config = Config::new(Some(folder.path().to_owned()));
     assert_eq!(config.current().problems(), &[]);
-}
-
-#[test]
-fn says_to_move_the_files_left_in_roles_until_they_are_in_presets_and_reads_them_there() {
-    let dir = TempDir::new("unmoved");
-    dir.write("roles/dev.md", "---\ntitle: Dev\n---\nBuild it.\n");
-    let config = Config::new(Some(dir.path().to_owned()));
-    let read = || {
-        let now = config.current();
-        (
-            now.book().get(&preset("dev")).map(|dev| dev.title.clone()),
-            now.notices().to_vec(),
-        )
-    };
-    let before = read();
-    std::fs::rename(dir.path().join("roles"), dir.path().join("presets")).unwrap();
-    assert_eq!(
-        [before, read()],
-        [
-            (
-                None,
-                vec![problem(
-                    "roles",
-                    "roles are presets now, and nothing reads this folder: move its files to \
-                     presets/",
-                )]
-            ),
-            (Some("Dev".to_owned()), Vec::new()),
-        ]
-    );
 }
 
 /// The parts of what an agent of `key` starts with, or of no preset, by their names.

@@ -444,7 +444,36 @@ fn names_the_config_folder_and_the_user_s_files_in_it_that_change_what_agents_ar
 }
 
 #[test]
-fn launches_an_agent_in_a_role_told_the_fleet_then_the_role_and_labelled_with_it() {
+fn refuses_a_launch_key_saved_with_the_old_preset_label_without_starting_another_agent() {
+    let f = fixture();
+    let socket = router(&f, true);
+    let ask = json!({ "idempotencyKey": "l", "harness": "claude-code", "cwd": "~/repo" });
+    let launch = || send(&f, &socket, "POST", "/v1/presets/worker/agents", Some(&ask));
+    let (status, launched) = launch();
+    assert_eq!(status, 200, "{launched}");
+    let changed = sql(&f, |db| {
+        db.execute(
+            "UPDATE idempotency_keys
+             SET response = json_set(response, '$.request.labels', json_object('role', 'worker'))
+             WHERE key = 'layer:work:l'",
+            (),
+        )
+    });
+    assert_eq!(changed, 1);
+    let agents = || {
+        sql(&f, |db| {
+            db.query_row("SELECT count(*) FROM agent_sessions", (), |row| {
+                row.get::<_, i64>(0)
+            })
+        })
+    };
+    let before = agents();
+    let retry = launch();
+    assert_eq!((retry.0, agents()), (409, before), "{retry:?}");
+}
+
+#[test]
+fn launches_an_agent_told_the_fleet_then_the_preset_and_labelled_with_it() {
     let f = fixture();
     f.preset_file("tester", "---\ntitle: Tester\n---\nTest it.\n");
     let ask = json!({ "idempotencyKey": "l", "harness": "claude-code", "cwd": "~/repo" });
@@ -473,7 +502,7 @@ fn launches_an_agent_in_a_role_told_the_fleet_then_the_role_and_labelled_with_it
         (prompt.strip_prefix(&fleet).map(str::trim), label),
         (
             Some("## You were started as: Tester\n\nTest it."),
-            "role=tester".to_owned()
+            "preset=tester".to_owned()
         )
     );
     assert!(!prompt.contains("{{"), "{prompt}");
@@ -591,7 +620,7 @@ fn refuses_a_launch_in_a_role_none_defines_or_one_its_body_names_launching_nothi
                 400,
                 refusal(
                     "invalid_request",
-                    "the preset coordinator is now lead: name lead instead"
+                    "no preset is defined as coordinator: bazhen presets lists them"
                 )
             ),
             (
