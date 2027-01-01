@@ -37,6 +37,10 @@ fn the_pinned_codex_takes_each_value_its_list_holds_and_no_other() {
     bazhen_test_signal::require_sandbox().unwrap();
     let help = Command::new(CODEX).arg("--help").output().unwrap();
     let help = String::from_utf8_lossy(&help.stdout);
+    assert!(
+        help.contains("-c, --config "),
+        "Bazhen still passes settings through -c. Check the pinned Codex's --help:\n{help}"
+    );
     assert_eq!(
         (
             possible_values(&help, "--ask-for-approval <"),
