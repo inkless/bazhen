@@ -663,7 +663,7 @@ these are ours:
   have user namespaces in `/etc/apparmor.d/dev.bazhen.app`, where AppArmor runs and can read it;
   the other takes it away when the package is removed. No program of the package runs with root's rights,
   and nothing is linked into `/usr/bin`.
-- **The Mac's signature**, by no one, as `make desktop-app` gives it. electron-builder would sign
+- **The Mac's first signature**, by no one, as `make desktop-app` gives it. electron-builder would sign
   Bazhen's programs anew too; so they stay as they were built. The .dmg and the .zip are made of the app
   once it is signed.
 
@@ -685,8 +685,17 @@ helpers that run a page's code may make code as they run (`release/mac/jit.plist
 entitled to anything. Apple then checks the app, whose ticket is stapled to it, and after that the .dmg
 it is packed in. It uses nothing but macOS's own programs, and the certificate lies in a keychain that is
 there only while something is signed. What those programs say goes to a file, as the log is public.
-`.github/workflows/apple.yml` tries the script on a stand-in for the
-app. _(Planned)_ The workflow that makes a release runs it, and then tries the signed files.
+Where Apple hasn't answered within an hour, the script keeps what it sent, and a later start goes on with
+the same file and the same question.
+
+A release's .dmg is signed by a job of `release.yml` that runs nothing else. In the next one, without the
+certificate, `scripts/signed-files.ts` looks that signing changed nothing but signatures, and makes the .zip
+and the archive anew from the signed app: so the same four programs are in all three. A program by itself
+can carry no ticket, so a Mac that got the archive through a browser asks Apple at its first start, and has to
+be online then. The hardened runtime takes variables named `DYLD_…` from Bazhen's programs; a login
+shell that sets them still has them. On a pull request all of that is done with a certificate made in the
+run (`tests/signed/made-up.sh`). `.github/workflows/mac-signing.yml` tries the script alone, on a stand-in
+for the app.
 
 _(Planned)_ electron-updater ships
 with the first build anyone else installs, since the app shows the daemon's pages and keystrokes in

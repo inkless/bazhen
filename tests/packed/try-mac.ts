@@ -6,7 +6,7 @@
 // It sends no signal: the app is asked to quit, and Bazhen ends by its own commands.
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { APP_ID } from "../../apps/electron/src/app-id.ts";
 import {
   addedTo,
@@ -107,6 +107,20 @@ function liesOutside(at: string): void {
   ok(`nothing of Bazhen's lies in ${at}: no program, folder, open file or variable`);
 }
 
+/** Sees that the Bazhen that runs is the app's own, byte for byte, so with its signature too. */
+function isTheApps(): void {
+  const carried = join(APP, "Contents/Resources/bazhen");
+  const its = [...new Set(bazhens().map(({ exe }) => exe))].filter((exe) =>
+    existsSync(join(carried, basename(exe))),
+  );
+  need(its.length > 1, `Of Bazhen runs only ${its.join(" ")}`);
+  for (const exe of its) {
+    const isSame = readFileSync(exe).equals(readFileSync(join(carried, basename(exe))));
+    need(isSame, `${exe} isn't the app's`);
+  }
+  ok("what runs of Bazhen is what the app brought");
+}
+
 /** What a Mac says of an app to all that the app starts, so that it is seen whether Bazhen's has it. */
 const ofAMac = (env: readonly string[]) =>
   env.filter((one) => /^(__CF|XPC_|Malloc|DYLD_)/.test(one)).join(" ") || "nothing";
@@ -152,6 +166,7 @@ await pressesSetUp(port);
 const added = addedTo(main());
 console.log(`of a Mac's own the app has: ${ofAMac(main()?.env ?? [])}`);
 const opened = await works(versionIn(file));
+isTheApps();
 liesOutside(MOUNT);
 liesOutside(APP);
 isNotOfTheApp();
