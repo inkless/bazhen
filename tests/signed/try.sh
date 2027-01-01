@@ -307,6 +307,12 @@ END
 runs 0 "Signed, and checked"
 if tests/signed/look.sh --made-up "$folder/${dmg##*/}" >"$work/looked" 2>&1; then fail "--made-up passes what has no more than a release"; fi
 looks "programs that may do too much" "is entitled to com.apple.security.cs.allow-jit, not to nothing" "$folder/${dmg##*/}"
+breaks_line <<'END'
+      *" (Renderer).app" | *" (GPU).app") signs "$bundle" --options runtime --entitlements "$jit" ;;
+      *" (Renderer).app" | *" (GPU).app") signs "$bundle" --options runtime --entitlements "${jit%/*}/app.plist" ;;
+END
+runs 0 "Signed, and checked"
+looks "a helper that may use the microphone" "audio-input, not to com.apple.security.cs.allow-jit" "$folder/${dmg##*/}"
 
 # Ends nobody planned for, each with the name in what is said of it.
 breaks_line <<'END'
@@ -315,7 +321,7 @@ breaks_line <<'END'
 END
 runs 1 "It stopped while making the .dmg, with 1."
 breaks_line <<'END'
-  signs "$1" --options runtime --entitlements "$jit"
+  signs "$1" --options runtime --entitlements "${jit%/*}/app.plist"
   signs "$1" --options nonsense
 END
 runs 1 "codesign didn't sign"

@@ -184,7 +184,8 @@ signs_app() {
       *) signs "$bundle" --options runtime ;;
     esac
   done <"$work/bundles"
-  signs "$1" --options runtime --entitlements "$jit"
+  # A Mac asks for the microphone in the app's name, also for a program in one of its terminals.
+  signs "$1" --options runtime --entitlements "${jit%/*}/app.plist"
   doing="looking at the signatures"
   codesign --verify --deep --strict "$1"
 }

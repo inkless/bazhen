@@ -56,13 +56,14 @@ while IFS= read -r file; do
   grep -q '^CodeDirectory .*flags=[^ ]*(.*runtime.*)' "$work/one" || fail "$at has no hardened runtime"
   grep -q '^Timestamp=' "$work/one" || fail "$at has no timestamp"
   codesign -d --entitlements - --xml "$file" >"$work/entitled" || fail "$at: its entitlements can't be read"
-  has=$(grep -o '<key>[^<]*</key>' "$work/entitled" | sed 's/<[^>]*>//g' | xargs)
+  has=$(grep -o '<key>[^<]*</key>' "$work/entitled" | sed 's/<[^>]*>//g' | sort | xargs)
   case "$at" in
-    Bazhen.app/Contents/MacOS/* | *" (Renderer).app/"* | *" (GPU).app/"*) due=com.apple.security.cs.allow-jit ;;
+    Bazhen.app/Contents/MacOS/*) due="com.apple.security.cs.allow-jit com.apple.security.device.audio-input" ;;
+    *" (Renderer).app/"* | *" (GPU).app/"*) due=com.apple.security.cs.allow-jit ;;
     *) due= ;;
   esac
   # Each program that loads Electron's framework.
-  case "$at" in *.app/Contents/MacOS/*) due=$(echo "$due" "$more" | xargs) ;; esac
+  case "$at" in *.app/Contents/MacOS/*) due=$(echo "$due" "$more" | xargs -n 1 | sort | xargs) ;; esac
   [ "$has" = "$due" ] || fail "$at is entitled to ${has:-nothing}, not to ${due:-nothing}"
   sed -n 's/^TeamIdentifier=//p' "$work/one" >>"$work/teams"
   count=$((count + 1))

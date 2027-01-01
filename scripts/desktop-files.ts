@@ -180,6 +180,10 @@ function configuration(electronVersion: string, version: string): Configuration 
       minimumSystemVersion: MAC,
       // Of its own accord it leaves out what follows a +.
       bundleShortVersion: version,
+      extendInfo: {
+        NSMicrophoneUsageDescription:
+          "A program in one of Bazhen's terminals wants to use the microphone.",
+      },
       // We sign it ourselves, once it is whole.
       identity: null,
     },

@@ -681,8 +681,9 @@ same app.
 **Signing for people** is a script of its own, `scripts/sign-mac.sh`. It takes the unsigned .dmg and
 signs what is in it from the inside out, with a Developer ID certificate, the hardened runtime and a
 timestamp: Bazhen's four programs, Electron's frameworks and helpers, the app. Only the app and the
-helpers that run a page's code may make code as they run (`release/mac/jit.plist`); nothing else is
-entitled to anything. Apple then checks the app, whose ticket is stapled to it, and after that the .dmg
+helpers that run a page's code may make code as they run (`release/mac/jit.plist`), and only the app may
+ask for the microphone (`release/mac/app.plist`), as a Mac asks in its name for a program in one of its
+terminals too. Bazhen's page is refused it all the same. Nothing else is entitled to anything. Apple then checks the app, whose ticket is stapled to it, and after that the .dmg
 it is packed in. It uses nothing but macOS's own programs, and the certificate lies in a keychain that is
 there only while something is signed. What those programs say goes to a file, as the log is public.
 Where Apple hasn't answered within an hour, the script keeps what it sent, and a later start goes on with
