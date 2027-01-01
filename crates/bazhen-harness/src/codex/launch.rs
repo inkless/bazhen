@@ -261,10 +261,14 @@ fn folders_field(request: &LaunchRequest, params: &mut Map<String, Value>) {
     }
 }
 
-/// `config` as `-c key=value` flags, as a TUI sends them with each thread it loads.
+/// The flags the TUI sends with each new thread. Effort stays on `-c` despite the warning:
+/// only `exec` takes `--effort`, and without the override `/new` uses the server's default.
 fn config_flags(config: &[(&'static str, Setting)]) -> impl Iterator<Item = String> {
     config.iter().flat_map(|(key, value)| {
         let value = match value {
+            Setting::Text(model) if *key == "model" => {
+                return ["--model".to_owned(), model.clone()];
+            }
             Setting::Text(text) => toml_string(text),
             Setting::Number(n) => n.to_string(),
             Setting::Flag(on) => on.to_string(),

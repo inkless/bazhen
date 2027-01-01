@@ -3178,10 +3178,13 @@ fn a_thread_and_its_tui_get_the_model_and_permissions_the_launch_named() {
         let config = &start["params"]["config"];
         assert_eq!(config["model"], "gpt-5.5", "{mode:?}");
         assert!(
-            spec.argv.iter().any(|a| a == r#"model="gpt-5.5""#),
+            spec.argv
+                .windows(2)
+                .any(|pair| pair == ["--model", "gpt-5.5"]),
             "{:?}",
             spec.argv
         );
+        assert!(!spec.argv.iter().any(|a| a.starts_with("model=")));
         assert_eq!(config["approval_policy"], approval, "{mode:?}");
         assert_eq!(config["sandbox_mode"], sandbox, "{mode:?}");
         let flags = [
@@ -3328,7 +3331,7 @@ fn a_launch_that_names_no_model_or_mode_leaves_codexs_own() {
     let request = launch_request(&json!({}));
     let server = Server::new(fixture("starts.json")[0]["answers"].clone());
     let spec = ready(codex.launch(&request, Some(&server))).unwrap();
-    let named = ["model=", "approval_policy=", "sandbox_mode="];
+    let named = ["--model", "model=", "approval_policy=", "sandbox_mode="];
     assert!(
         !spec
             .argv
