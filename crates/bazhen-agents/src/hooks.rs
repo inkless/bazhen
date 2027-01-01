@@ -870,8 +870,8 @@ async fn compacted_by(
     agent: &AgentId,
     sign: CompactedSign,
     hook: Option<CompactedHook>,
+    by_mail: bool,
 ) -> Result<(), String> {
-    let by_mail = hook.is_some() || sign == CompactedSign::OpencodeMessage;
     let id = agent.clone();
     let recorded = write(&shared.store, move |w| w.record_compaction(&id, sign, hook)).await?;
     if by_mail && recorded.is_some() {
@@ -1158,12 +1158,10 @@ impl Hooks {
                     observed::observe(shared, agent, use_id, sent).await?;
                     continue;
                 }
-                Observed::LastSummary(id) => {
-                    if let Some(session) = session
-                        && shared.reminders.new_summary(agent, session, id)
-                    {
-                        compacted_by(shared, agent, CompactedSign::OpencodeMessage, None).await?;
-                    }
+                Observed::LastSummary { id, sign }
+                    if session.is_some_and(|s| shared.reminders.new_summary(agent, s, id)) =>
+                {
+                    compacted_by(shared, agent, *sign, None, true).await?;
                     continue;
                 }
                 Observed::Compacted { sign } => {
@@ -1171,7 +1169,8 @@ impl Hooks {
                         session_id: origin.session.as_ref().map(|s| s.id.clone()),
                         pid,
                     });
-                    compacted_by(shared, agent, *sign, compacted).await?;
+                    let by_mail = compacted.is_some();
+                    compacted_by(shared, agent, *sign, compacted, by_mail).await?;
                     continue;
                 }
                 _ => continue,

@@ -1146,14 +1146,14 @@ fn reports_the_last_measured_step_without_counting_it_as_spending() {
     let memory: Vec<_> = observations
         .iter()
         .filter_map(|k| match &k.fact {
-            Observed::LastSummary(_) | Observed::Usage { .. } | Observed::Filled { .. } => {
+            Observed::LastSummary { .. } | Observed::Usage { .. } | Observed::Filled { .. } => {
                 Some(&k.fact)
             }
             _ => None,
         })
         .collect();
     assert!(matches!(memory.as_slice(), [
-        Observed::LastSummary(id), Observed::Usage { .. }, Observed::Filled {
+        Observed::LastSummary { id, .. }, Observed::Usage { .. }, Observed::Filled {
             tokens: 85_500,
             window: Some(1_000_000),
             share: None

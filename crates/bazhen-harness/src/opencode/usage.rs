@@ -17,7 +17,10 @@ pub(super) fn observed(state: &Js) -> Vec<Observed> {
         .filter(|id| id.is_empty() || bazhen_opencode::is_id(id));
     let mut facts = Vec::new();
     if let Some(id) = summary {
-        facts.push(Observed::LastSummary(id.to_owned()));
+        facts.push(Observed::LastSummary {
+            id: id.to_owned(),
+            sign: bazhen_protocol::agent_events::CompactedSign::OpencodeMessage,
+        });
     }
     if let Some(usage) = usage(report) {
         let filled = usage.context_used_tokens.map(|tokens| Observed::Filled {

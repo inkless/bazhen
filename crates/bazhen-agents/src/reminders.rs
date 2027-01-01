@@ -16,7 +16,7 @@ use std::collections::HashMap;
 use std::sync::{Mutex as StdMutex, MutexGuard, PoisonError};
 
 use bazhen_harness::{ChannelErrorKind, Observed, ServerId};
-use bazhen_protocol::agents::{ExternalRef, HarnessId};
+use bazhen_protocol::agents::ExternalRef;
 use bazhen_protocol::ids::AgentId;
 use bazhen_store::AgentLaunch;
 
@@ -33,7 +33,7 @@ pub struct Reminders {
     live: Live,
     reminds: Reminds,
     gauges: StdMutex<HashMap<AgentId, Gauge>>,
-    summaries: StdMutex<HashMap<AgentId, (String, String)>>,
+    compaction_ids: StdMutex<HashMap<AgentId, (String, String)>>,
 }
 
 /// How full an agent's memory was last seen to be, on the session it was on.
@@ -134,7 +134,7 @@ impl Reminders {
             live,
             reminds,
             gauges: StdMutex::default(),
-            summaries: StdMutex::default(),
+            compaction_ids: StdMutex::default(),
         }
     }
 
@@ -209,11 +209,11 @@ impl Reminders {
 
     /// A first snapshot, including after a restart, only establishes what was already there.
     pub(crate) fn new_summary(&self, agent: &AgentId, session: &str, id: &str) -> bool {
-        let mut summaries = self
-            .summaries
+        let mut compaction_ids = self
+            .compaction_ids
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        let previous = summaries
+        let previous = compaction_ids
             .entry(agent.clone())
             .or_insert_with(|| (session.to_owned(), id.to_owned()));
         if previous.0 != session {
@@ -237,7 +237,7 @@ impl Reminders {
     /// Forgets `agent`, which has closed.
     pub(crate) fn forget(&self, agent: &AgentId) {
         self.gauges().remove(agent);
-        self.summaries
+        self.compaction_ids
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .remove(agent);
@@ -262,7 +262,7 @@ pub(crate) async fn reading(
         (Some(known), _) => known.shortened_at,
         (None, RemindAt::Tokens(_)) => None,
         (None, RemindAt::Percent(_) | RemindAt::Auto) => match launch(shared, agent).await {
-            Ok(Some(launch)) if launch.harness == HarnessId::Opencode => None,
+            Ok(Some(launch)) if !bazhen_harness::takes_compact_window(launch.harness) => None,
             Ok(Some(launch)) => launch.compact_window_tokens.map(u64::from),
             Ok(None) => return Due::Nothing,
             Err(why) => {
