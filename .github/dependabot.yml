@@ -23,6 +23,10 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      # scripts/page-licences.ts wants exactly the tm-grammars version our Shiki was built from,
+      # as its NOTICE names the licences; whoever moves @shikijs/langs moves tm-grammars too, to
+      # the version pnpm-lock.yaml of shikijs/shiki names at our Shiki's tag.
+      - dependency-name: "tm-grammars"
     groups:
       security:
         applies-to: security-updates
