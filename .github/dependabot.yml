@@ -77,6 +77,11 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      # graviola 0.4.6 brings getrandom 0.4 and rand_core 0.10 beside tungstenite's rand_core 0.9,
+      # which deny.toml refuses as two versions. Remove this once tungstenite no longer brings
+      # rand_core 0.9.
+      - dependency-name: "graviola"
+        update-types: ["version-update:semver-patch", "version-update:semver-minor"]
     groups:
       security:
         applies-to: security-updates

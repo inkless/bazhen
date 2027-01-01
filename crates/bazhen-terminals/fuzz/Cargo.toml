@@ -13,7 +13,7 @@ cargo-fuzz = true
 [dependencies]
 bazhen-terminals = { path = ".." }
 libfuzzer-sys = "=0.4.13"
-unicode-segmentation = "=1.13.3"
+unicode-segmentation = "=1.14.0"
 
 [[bin]]
 name = "failure_detail"
