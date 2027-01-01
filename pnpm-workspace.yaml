@@ -12,3 +12,14 @@ allowBuilds:
 overrides:
   # What electron-builder needs for Windows alone: one package of it wants to run a script of its own.
   "electron-builder-squirrel-windows": "-"
+  # Open notices in tar 7, asked for by app-builder-lib and node-gyp 12. Drop when both take tar 8.
+  "tar": "8.2.1"
+  # Open notices in minimatch 9 and 10, asked for by app-builder-lib and @electron/universal.
+  # Drop when both take minimatch 11.
+  "minimatch@>=7.0.0 <11.0.8": "11.0.23"
+  # node-gyp 12 pipes a stream into tar.extract, which tar 8 no longer supports. Drop when
+  # @electron/rebuild takes node-gyp 13.
+  "node-gyp": "13.2.0"
+  # The newest match for minimatch 11's range is younger than 7 days. Drop when a 7-day-old
+  # version of what minimatch asks is current.
+  "@isaacs/nonrecursive-glob-match": "1.1.11"
