@@ -5,6 +5,7 @@ Bazhen runs without a config file. To change something, write `~/.config/bazhen/
 
 ```toml
 [memory]
+remind_at = "80%"
 shorten_at = "400k"
 ```
 
@@ -72,7 +73,7 @@ desktop = true # on Linux, show what needs you on the desktop while no Bazhen pa
 retype_last_command = false # keep each shell's last line to type back; see shell-integration.md
 
 [memory] # see presets.md
-remind_at = "70%" # when an agent is reminded that its memory is nearly full: a share, or tokens as "260k"
+# remind_at: 80% of that size unless set, earlier for a small one
 shorten_at = "400k" # example: when an agent's memory is shortened; the harness's own unless set
 
 [[keep]] # example: keep old versions of a file in the notebook; see notebook.md
