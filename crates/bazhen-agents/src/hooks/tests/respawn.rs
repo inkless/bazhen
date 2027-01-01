@@ -147,3 +147,74 @@ fn refuses_a_caller_under_the_holder_once_its_respawn_is_rejected() {
         (true, 200, refused)
     );
 }
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn takes_the_first_hooks_in_arrival_order_once_the_new_process_is_recorded() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let f = launched_as(
+        DEADLINE,
+        &LaunchAgentRequest {
+            harness: HarnessId::Opencode,
+            ..launch()
+        },
+    );
+    let session = f.session().unwrap();
+    let post = |event, mut payload: Value, token| {
+        payload["session_id"] = json!(session);
+        let hook = f.request(HOOK_PROTOCOL_VERSION, event, &payload);
+        taken(
+            &f.shared,
+            hook,
+            token,
+            Some(tui_at(1)),
+            Connection::default(),
+            Instant::now(),
+        )
+    };
+    runtime().block_on(async {
+        f.starting().await;
+        let mut start = Box::pin(post("SessionStart", json!({}), None));
+        let mut work = Box::pin(post("State", json!({"active":[session]}), None));
+        let mut idle = Box::pin(post("State", json!({"active":[]}), None));
+        let mut invalid = Box::pin(post("State", json!({"active":[session]}), Some("wrong".to_owned())));
+        let mut pending = f.shared.hooks.pending.subscribe();
+        // Identification can finish in the opposite order to arrival.
+        for (n, hook) in [&mut invalid, &mut idle, &mut work, &mut start]
+            .into_iter()
+            .enumerate()
+        {
+            tokio::select! {
+                reply = hook => panic!("answered before the record with {}", reply.status()),
+                result = tokio::time::timeout(DEADLINE, pending.wait_for(|all| all.len() > n)) => {
+                    drop(result.unwrap().unwrap());
+                }
+            }
+        }
+        assert_eq!(f.shared.hooks.turn_claims(&f.agent), None);
+        f.respawned_as(root_at(1)).await;
+        let mut later = Box::pin(post("State", json!({"permissions":["per_1"]}), None));
+        tokio::select! {
+            _ = &mut later => panic!("the new state overtook the waiting hooks"),
+            result = tokio::time::timeout(DEADLINE, pending.wait_for(|all| all.len() == 5)) => drop(result.unwrap().unwrap()),
+        }
+        tokio::time::timeout(DEADLINE, async {
+            tokio::join!(biased; later, invalid, idle, work, start)
+        })
+        .await
+        .unwrap();
+    });
+    let reports: Vec<_> = f
+        .since_launch()
+        .into_iter()
+        .filter_map(|(kind, payload)| match kind.as_str() {
+            "agent.ready" => Some(json!("ready")),
+            "agent.activity" => Some(payload["value"].clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        json!(reports),
+        json!(["ready", "working", "idle", "needs_approval"])
+    );
+}
