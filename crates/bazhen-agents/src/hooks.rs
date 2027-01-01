@@ -1158,10 +1158,10 @@ impl Hooks {
                     observed::observe(shared, agent, use_id, sent).await?;
                     continue;
                 }
-                Observed::LastSummary { id, sign }
-                    if session.is_some_and(|s| shared.reminders.new_summary(agent, s, id)) =>
-                {
-                    compacted_by(shared, agent, *sign, None, true).await?;
+                Observed::LastSummary { id, sign } => {
+                    if session.is_some_and(|s| shared.reminders.new_summary(agent, s, id)) {
+                        compacted_by(shared, agent, *sign, None, true).await?;
+                    }
                     continue;
                 }
                 Observed::Compacted { sign } => {
