@@ -147,3 +147,66 @@ fn refuses_a_caller_under_the_holder_once_its_respawn_is_rejected() {
         (true, 200, refused)
     );
 }
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn takes_the_first_hooks_in_arrival_order_once_the_new_process_is_recorded() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let f = launched_as(
+        DEADLINE,
+        &LaunchAgentRequest {
+            harness: HarnessId::Opencode,
+            ..launch()
+        },
+    );
+    let session = f.session().unwrap();
+    let post = |event, active: Value, token| {
+        let payload = json!({ "session_id": session, "active": active });
+        let hook = f.request(HOOK_PROTOCOL_VERSION, event, &payload);
+        taken(
+            &f.shared,
+            hook,
+            token,
+            Some(tui_at(1)),
+            Connection::default(),
+            Instant::now(),
+        )
+    };
+    runtime().block_on(async {
+        f.starting().await;
+        let mut start = Box::pin(post("SessionStart", json!([]), None));
+        let mut work = Box::pin(post("State", json!([session]), None));
+        let mut idle = Box::pin(post("State", json!([]), None));
+        let mut invalid = Box::pin(post("State", json!([session]), Some("wrong".to_owned())));
+        let mut pending = f.shared.hooks.pending.subscribe();
+        // Identification can finish in the opposite order to arrival.
+        for (n, hook) in [&mut invalid, &mut idle, &mut work, &mut start]
+            .into_iter()
+            .enumerate()
+        {
+            tokio::select! {
+                reply = hook => panic!("answered before the record with {}", reply.status()),
+                result = tokio::time::timeout(DEADLINE, pending.wait_for(|all| all.len() > n)) => {
+                    drop(result.unwrap().unwrap());
+                }
+            }
+        }
+        assert_eq!(f.shared.hooks.turn_claims(&f.agent), None);
+        f.respawned_as(root_at(1)).await;
+        tokio::time::timeout(DEADLINE, async {
+            tokio::join!(biased; invalid, idle, work, start)
+        })
+        .await
+        .unwrap();
+    });
+    let reports: Vec<_> = f
+        .since_launch()
+        .into_iter()
+        .filter_map(|(kind, payload)| match kind.as_str() {
+            "agent.ready" => Some(json!("ready")),
+            "agent.activity" => Some(payload["value"].clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(reports, [json!("ready"), json!("working"), json!("idle")]);
+}

@@ -186,7 +186,7 @@ impl Fixture {
     }
 
     /// The respawn's terminal runs a new process, `root`: its start is recorded.
-    async fn respawned_as(&self, root: i32) {
+    pub(super) async fn respawned_as(&self, root: i32) {
         let moved = format!(
             "UPDATE terminals SET locator = json_set(locator, '$.childPid', '{root}')
                WHERE id = (SELECT terminal_id FROM agent_sessions WHERE id = '{}');",

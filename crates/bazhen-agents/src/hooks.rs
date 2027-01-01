@@ -64,7 +64,7 @@ use crate::promised::MemoryMoment;
 use crate::readiness::{Reports, Sign, Signs, StatusLine};
 use crate::reminders::{self, Filled, Over};
 use crate::writer::Writer;
-use bazhen_access::identity::{Identity, Presented, identified, presented_by};
+use bazhen_access::identity::{Identity, Presented, identified, identified_for_hook, presented_by};
 use bazhen_answers::retry_soon;
 
 /// How long a hook that asks for the agent's owner, from a session the agent isn't on, waits for
@@ -118,6 +118,7 @@ pub struct Hooks {
     pub(crate) releases: Arc<crate::channels::release::Releases>,
     /// Each agent's turn, and the order its hooks came in: see [`Claimed`].
     order: StdMutex<HashMap<AgentId, Claimed>>,
+    pending: PendingHooks,
     start_wait: Duration,
 }
 
@@ -349,7 +350,7 @@ pub async fn hook(
             let shared = shared.clone();
             async move { peer_of(&shared, socket).await }
         };
-        return status_line(&shared, hook, token, reading).await;
+        return status_line(&shared, hook, token, reading, arrived, place.map(|p| p.0)).await;
     }
     let read = peer_of(&shared, socket).await;
     let holdable = holdable.map(|Extension(holdable)| holdable);
@@ -388,13 +389,17 @@ async fn status_line(
     hook: HookRequest,
     token: Option<String>,
     reading: impl Future<Output = Option<PeerRead>> + Send + 'static,
+    arrived: Instant,
+    place: Option<Place>,
 ) -> Response {
     let came = shared.hooks.lines.came();
     let handled = {
         let shared = shared.clone();
         async move {
             let read = reading.await;
-            let Ok((agent, peer)) = caller(&shared, &hook, token, read).await else {
+            let _place = place;
+            let Ok((agent, peer, _pending)) = caller(&shared, &hook, token, read, arrived).await
+            else {
                 return;
             };
             let Some(handling) = shared.hooks.lines.hand(&agent, came, Line { hook, peer }) else {
@@ -438,6 +443,69 @@ impl Unidentified {
     }
 }
 
+// Only requests refused for a pending respawn enter this list. The terminal names
+// the agent, never the request. No agent turn is claimed until identification succeeds.
+type PendingHooks = tokio::sync::watch::Sender<Vec<Arc<(AgentId, Instant)>>>;
+
+struct Pending {
+    hooks: PendingHooks,
+    entry: Arc<(AgentId, Instant)>,
+}
+
+impl Drop for Pending {
+    fn drop(&mut self) {
+        self.hooks
+            .send_modify(|all| all.retain(|e| !Arc::ptr_eq(e, &self.entry)));
+    }
+}
+
+impl Pending {
+    async fn after_start(
+        &self,
+        shared: &AgentsShared,
+        event: &str,
+        read: Option<PeerRead>,
+        presented: Presented,
+    ) -> Option<Result<Identity, String>> {
+        let (agent, arrived) = self.entry.as_ref();
+        let harnesses = shared.agents.as_ref()?.harnesses();
+        let limit = shared.hooks.start_wait;
+        // Until we know the harness, even the binding lookup must fit the shortest deadline.
+        let lookup = harnesses
+            .iter()
+            .filter_map(|(_, h)| h.hook_start_wait(event))
+            .fold(limit, Duration::min)
+            .checked_sub(arrived.elapsed())?;
+        let binding = match tokio::time::timeout(lookup, binding_of(&shared.store, agent))
+            .await
+            .ok()?
+        {
+            Ok(binding) => binding?,
+            Err(why) => return Some(Err(why)),
+        };
+        let harness = crate::mail::harness_of(harnesses, &binding)?;
+        let within = harness.hook_start_wait(event).unwrap_or(limit).min(limit);
+        let remaining = within.checked_sub(arrived.elapsed())?;
+        tokio::time::timeout(remaining, async {
+            shared.hooks.started(&shared.store, agent, None).await?;
+            // Check arrival order after the commit, since identification can finish out of order.
+            let mut queue = self.hooks.subscribe();
+            queue
+                .wait_for(|all| {
+                    all.iter()
+                        .filter(|e| e.0 == *agent)
+                        .min_by_key(|e| e.1)
+                        .is_some_and(|e| Arc::ptr_eq(e, &self.entry))
+                })
+                .await
+                .map_err(|err| err.to_string())?;
+            identified(&shared.store, &shared.peers, read, presented).await
+        })
+        .await
+        .ok()
+    }
+}
+
 /// The agent `hook` comes from, as its caller is identified, and the process it was read as; or,
 /// for a hook that is dropped, how it is answered.
 async fn caller(
@@ -445,7 +513,8 @@ async fn caller(
     hook: &HookRequest,
     token: Option<String>,
     read: Option<PeerRead>,
-) -> Result<(AgentId, Option<Peer>), Unidentified> {
+    arrived: Instant,
+) -> Result<(AgentId, Option<Peer>, Option<Pending>), Unidentified> {
     let (event, said) = (hook.event.as_str(), hook.agent_id.as_str());
     let version = hook.protocol_version.as_str();
     if !compatible(version) {
@@ -466,8 +535,28 @@ async fn caller(
         thread: None,
         thread_agent: None,
     };
-    match identified(&shared.store, &shared.peers, read, presented).await {
-        Ok(Identity::Agent(agent)) => Ok((agent, peer)),
+    let first = identified_for_hook(
+        &shared.store,
+        &shared.peers,
+        read.clone(),
+        presented.clone(),
+    )
+    .await;
+    let mut pending = None;
+    let identity = match first {
+        Ok((refused, Some(agent))) if event != "wait" => {
+            let hooks = shared.hooks.pending.clone();
+            let entry = Arc::new((agent, arrived));
+            hooks.send_modify(|all| all.push(entry.clone()));
+            let waiting = Pending { hooks, entry };
+            let next = waiting.after_start(shared, event, read, presented).await;
+            pending = Some(waiting);
+            next.unwrap_or(Ok(refused))
+        }
+        other => other.map(|(identity, _)| identity),
+    };
+    match identity {
+        Ok(Identity::Agent(agent)) => Ok((agent, peer, pending)),
         Ok(Identity::Refused {
             reason,
             retry: true,
@@ -517,13 +606,13 @@ async fn taken(
     connection: Connection<'_>,
     arrived: Instant,
 ) -> Response {
-    let (agent, peer) = match caller(shared, &hook, token, read).await {
+    let (agent, peer, pending) = match caller(shared, &hook, token, read, arrived).await {
         Ok(caller) => caller,
         Err(unidentified) => return unidentified.answer(),
     };
     let (event, said) = (hook.event.clone(), hook.agent_id.clone());
     let Connection { place, holdable } = connection;
-    match ingested(shared, &agent, hook, peer, place, arrived).await {
+    match ingested(shared, &agent, hook, peer, place, arrived, pending).await {
         Ok(Answering::Held(mut waiting)) => {
             let _holding = holdable.map(Holdable::hold);
             framed(&waiting.answered().await)
@@ -562,6 +651,7 @@ async fn ingested(
     peer: Option<Peer>,
     place: Option<Place>,
     arrived: Instant,
+    pending: Option<Pending>,
 ) -> Result<Answering, String> {
     let Some(agents) = &shared.agents else {
         return Err(NO_AGENTS.to_owned());
@@ -570,6 +660,7 @@ async fn ingested(
     let (shared, agent) = (shared.clone(), agent.clone());
     agents.spawn(async move {
         let _place = place;
+        let _pending = pending;
         let gone = || sent.is_closed();
         let hooks = &shared.hooks;
         let answering = hooks
@@ -909,6 +1000,7 @@ impl Hooks {
             titles: Arc::default(),
             pushers: Arc::default(),
             order: StdMutex::new(HashMap::new()),
+            pending: tokio::sync::watch::Sender::new(Vec::new()),
             start_wait,
         }
     }

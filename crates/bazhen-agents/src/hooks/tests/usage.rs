@@ -78,7 +78,7 @@ impl Fixture {
             &statusline(session, model),
         );
         let token = Some(self.token());
-        let answered = status_line(&self.shared, hook, token, reading);
+        let answered = status_line(&self.shared, hook, token, reading, Instant::now(), None);
         tokio::time::timeout(STATUS_LINE_CLIENT, answered)
             .await
             .is_ok()

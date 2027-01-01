@@ -435,7 +435,9 @@ pub async fn called(
         Some(PeerRead::Read(peer)) => Some(CallerProcess(peer.pid)),
         _ => None,
     };
-    let who = identified_how(store, peers, read, presented, &warned).await;
+    let who = identified_how(store, peers, read, presented, &warned)
+        .await
+        .map(|found| (found.identity, found.how));
     let caller = match &who {
         Ok((Identity::Human, _)) => Some(Caller(None)),
         Ok((Identity::Agent(agent), _)) => Some(Caller(Some(agent.clone()))),
@@ -460,10 +462,30 @@ pub async fn identified(
     read: Option<PeerRead>,
     presented: Presented,
 ) -> Result<Identity, String> {
+    Ok(identified_for_hook(store, peers, read, presented).await?.0)
+}
+
+struct Found {
+    identity: Identity,
+    how: Option<String>,
+    respawning: Option<AgentId>,
+}
+
+/// As [`identified`], also naming the terminal's agent only when its pending respawn
+/// prevented identification. The caller is still refused until identified afresh.
+///
+/// # Errors
+///
+/// The store's, as for [`identified`].
+pub async fn identified_for_hook(
+    store: &Writer,
+    peers: &Peers,
+    read: Option<PeerRead>,
+    presented: Presented,
+) -> Result<(Identity, Option<AgentId>), String> {
     let warned = peers.warned().about(read.as_ref(), None);
-    Ok(identified_how(store, peers, read, presented, &warned)
-        .await?
-        .0)
+    let found = identified_how(store, peers, read, presented, &warned).await?;
+    Ok((found.identity, found.respawning))
 }
 
 /// [`identified`], with how the caller's process is the agent it reads as, where it is one's. The
@@ -478,7 +500,7 @@ async fn identified_how(
     read: Option<PeerRead>,
     presented: Presented,
     warned: &peer::Warned,
-) -> Result<(Identity, Option<String>), String> {
+) -> Result<Found, String> {
     let probes = peers.probes();
     let fresh = {
         let (store, warned, read, presented) = (
@@ -548,7 +570,7 @@ fn identify_from(
     presented: &Presented,
     warned: &peer::Warned,
     probes: peer::Probes<'_>,
-) -> rusqlite::Result<(Identity, Option<String>)> {
+) -> rusqlite::Result<Found> {
     let reading = read
         .map(|read| {
             peer::reading(read, warned, probes, || {
@@ -570,7 +592,15 @@ fn identify_from(
     {
         warned.credentials(reason);
     }
-    Ok((identity, how))
+    let respawning = match reading {
+        Some(Reading::Respawning(agent)) => Some(agent),
+        _ => None,
+    };
+    Ok(Found {
+        identity,
+        how,
+        respawning,
+    })
 }
 
 /// The caller as a route reads it: an agent, or the human as none.
