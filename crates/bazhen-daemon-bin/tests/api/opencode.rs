@@ -17,6 +17,7 @@ use bazhen_protocol::agents::{
 use bazhen_protocol::mail::{
     Attention, AttentionAction, AttentionCloseReason, AttentionState, MailboxState,
 };
+use bazhen_protocol::names::Effort;
 use bazhen_protocol::stream::AttachmentMode;
 use bazhen_testkit::fake_chat::FakeChat;
 use bazhen_testkit::processes;
@@ -99,7 +100,7 @@ fn measured(daemon: &Daemon, it: &LaunchAgentResponse, effort: Option<&str>) -> 
         let usage = daemon.shown_agent(it.agent_id.as_str())?.usage;
         Ok(usage.is_some_and(|u| {
             u.model.as_deref() == Some("fake/one")
-                && u.effort.as_ref().map(|e| e.as_str()) == effort
+                && u.effort.as_ref().map(Effort::as_str) == effort
                 && u.context_window_tokens == Some(100_000)
                 && u.context_used_tokens == Some(12_000)
                 && u.context_used_percent == Some(12.0)
