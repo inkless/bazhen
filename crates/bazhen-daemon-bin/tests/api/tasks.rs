@@ -6,10 +6,9 @@ use bazhen_protocol::tasks::{AssignmentEndReason, CreateTaskResponse};
 use bazhen_protocol::text::TASK_BRIEF_MAX_CHARS;
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
 
-use crate::support::{Daemon, LAUNCHED, Reply, Res, Started, UP, printed_after, ran, wait_within};
-
-/// A line of the instructions every agent Bazhen launches is given.
-const FLEET_LINE: &str = "You are an agent in a Bazhen fleet";
+use crate::support::{
+    Daemon, LAUNCHED, Reply, Res, Started, UP, fleet_line, printed_after, ran, wait_within,
+};
 
 /// A lead the human started on a task, and the worker it started on a part of it.
 fn fleet(daemon: &Daemon) -> Res<(Started, Started)> {
@@ -362,7 +361,7 @@ fn escalates_sends_by_name_renames_and_notes_with_the_fleet_told_in_the_system_p
                 .iter()
                 .any(|r| r.contains(&header) && r.contains("green?")))
         })?;
-        let told = model.requests().iter().any(|r| r.contains(FLEET_LINE));
+        let told = model.requests().iter().any(|r| r.contains(&fleet_line()));
 
         let whoami = daemon.as_agent(&worker, &["agents", "whoami"])?;
         let renamed = daemon.as_agent(&worker, &["agents", "rename", &worker, "api-worker"])?;

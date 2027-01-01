@@ -440,6 +440,7 @@ dependencies = [
  "bazhen-test-signal",
  "bazhen-testkit",
  "bazhen-work",
+ "bazhen-work-config",
  "jiff",
  "libc",
  "rusqlite",

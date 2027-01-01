@@ -14,11 +14,11 @@ test("what a preset tells its agents is read from Settings", async ({ page }) =>
   await expect(main.getByRole("heading", { name: "You were started as: Worker" })).toBeVisible();
   await expect(main.getByText(WORKER)).toBeVisible();
   const shared = main.getByRole("group").filter({ hasText: "Bazhen's text" });
-  const told = shared.getByText("You are an agent in a Bazhen fleet");
-  await expect(told).toBeHidden();
+  const folder = shared.locator("mark").first();
+  await expect(folder).toBeHidden();
   await shared.getByText("Bazhen's text").click();
-  await expect(told).toBeVisible();
-  await expect(shared.locator("mark").first()).toHaveText("the project's folder");
+  await expect(folder).toBeVisible();
+  await expect(folder).toHaveText("the project's folder");
   await main.getByRole("link", { name: "Settings" }).click();
   await expect(page).toHaveURL(/\/settings$/);
 });

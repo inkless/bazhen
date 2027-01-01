@@ -6,10 +6,7 @@ use bazhen_protocol::tasks::AssignmentEndReason;
 use bazhen_testkit::fake_responses::FakeResponses;
 use serde_json::json;
 
-use crate::support::{Daemon, Res, UP, wait_within};
-
-/// A line of the instructions every agent Bazhen launches is given.
-const FLEET_LINE: &str = "You are an agent in a Bazhen fleet";
+use crate::support::{Daemon, Res, UP, fleet_line, wait_within};
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
@@ -21,7 +18,7 @@ fn tells_codex_about_the_fleet_in_its_threads_first_item() {
         let launched = daemon.launch_codex("codex", None)?;
         daemon.mail(launched.agent_id.as_str(), "hello", "Say hello.")?;
         wait_within("the fleet's instructions sent to the model", UP, || {
-            Ok(model.requests().iter().any(|r| r.contains(FLEET_LINE)))
+            Ok(model.requests().iter().any(|r| r.contains(&fleet_line())))
         })
     };
     daemon.explained(run()).unwrap();

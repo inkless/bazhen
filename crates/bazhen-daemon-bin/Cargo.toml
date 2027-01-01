@@ -41,6 +41,7 @@ bazhen-store = { workspace = true, features = ["testing"] }
 bazhen-terminals = { workspace = true, features = ["testing"] }
 bazhen-test-signal = { workspace = true }
 bazhen-testkit = { workspace = true }
+bazhen-work-config = { workspace = true }
 jiff = { workspace = true }
 libc = { workspace = true }
 rusqlite = { workspace = true }

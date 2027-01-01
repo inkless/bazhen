@@ -623,7 +623,7 @@ for (const { device, size } of [
     await page.goto("/gallery.html?frame=start-an-agent--own-preset&scheme=light");
     const dialog = page.getByRole("dialog", { name: "Start an agent" });
     const presets = dialog.locator(".start-agent-preset");
-    await expect(presets).toHaveCount(5);
+    await expect(presets).toHaveCount(6);
     await expect(presets.nth(0)).toBeInViewport({ ratio: 1 });
     await expect(presets.nth(1)).toBeInViewport({ ratio: 1 });
     // The dialog's body is what scrolls, so one scroll reaches the last.
