@@ -1,18 +1,23 @@
 #!/bin/sh
 # Stands in for Apple in tests/signed/try.sh: takes what scripts/sign-mac.sh asks of `xcrun`, and answers
-# as $APPLE_SAYS has it: yes, no or later. A no has $APPLE_WRITES among its reasons. $APPLE_HEARD gets each question, and what else was handed over.
+# as $APPLE_SAYS has it: yes, no, later, later to the .dmg alone (app), or nothing at all (away). A no has $APPLE_WRITES among its reasons. $APPLE_HEARD gets each question, what else was handed
+# over, and when it was asked for its answer.
 set -eu
 echo "$*" >>"$APPLE_HEARD"
 env >>"$APPLE_HEARD.env"
 says=$(cat "$APPLE_SAYS")
 case "$1 $2" in
   "stapler "*) ;;
-  "notarytool submit") echo '{"id": "00000000-0000-4000-8000-000000000001"}' ;;
-  "notarytool wait") [ "$says" != later ] ;;
+  "notarytool submit")
+    case "$3" in *.dmg) which=2 ;; *) which=1 ;; esac
+    echo '{"id": "00000000-0000-4000-8000-00000000000'"$which"'"}'
+    ;;
   "notarytool info")
-    case "$says" in
-      yes) echo '{"status": "Accepted"}' ;;
-      later) echo '{"status": "In Progress"}' ;;
+    date +%s >>"$APPLE_HEARD.times"
+    case "$says-$3" in
+      yes-* | app-*1) echo '{"status": "Accepted"}' ;;
+      away-*) exit 1 ;;
+      later-* | app-*) echo '{"status": "In Progress"}' ;;
       *) echo '{"status": "Invalid"}' ;;
     esac
     ;;

@@ -6,8 +6,11 @@ name: Release
 # <branch>`), that is all: the files go with the machines they were made on, and only the log and a list
 # of them stays. No required check waits for it.
 #
-# On a tag `v<version>` it goes on: the files become a draft of the release, and then the release. Each of
-# the two waits until its reviewer lets it, which the environment `release` sees to. docs/releasing.md.
+# On a tag `v<version>` it goes on: the Mac's files are signed and checked by Apple, all of them become a
+# draft of the release, and then the release. The signing and the release each wait until their reviewer
+# lets them, which the environment `release` sees to. docs/releasing.md.
+#
+# By hand on a tag `vet-<anything>` it is a trial: it signs and has Apple check, and ends before the draft.
 on:
   workflow_dispatch:
   push:
@@ -38,9 +41,12 @@ on:
       - "scripts/page-in-program.ts"
       - "scripts/program-needs.ts"
       - "scripts/release-*"
+      - "scripts/sign-mac.sh"
+      - "scripts/signed-files.ts"
       - "scripts/tar.ts"
       - "tests/archive/**"
       - "tests/packed/**"
+      - "tests/signed/**"
 
 # A newer push ends the same pull request's older run. Any other is left to finish, and one tag has one
 # run at a time, whatever started it.
@@ -53,6 +59,8 @@ permissions:
 
 env:
   HUSKY: 0
+  # A trial's files go at its end. The day is for where that fails.
+  KEPT: ${{ startsWith(github.ref_name, 'vet-') && 1 || 7 }}
 
 jobs:
   checked:
@@ -72,9 +80,13 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-      - run: node scripts/release-check.ts
+      - if: ${{ !startsWith(github.ref_name, 'vet-') }}
+        run: node scripts/release-check.ts
         env:
           GH_TOKEN: ${{ github.token }}
+      - name: See that a trial's commit is on main
+        if: startsWith(github.ref_name, 'vet-')
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
 
   files:
     name: files (${{ matrix.os }})
@@ -85,6 +97,9 @@ jobs:
       (github.ref_type != 'tag' && needs.checked.result == 'skipped')) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    outputs:
+      # Only the Mac has one.
+      dmg: ${{ steps.dmg.outputs.sum }}
     strategy:
       fail-fast: false
       matrix:
@@ -126,6 +141,22 @@ jobs:
       - name: Try the app out of the .dmg
         if: runner.os == 'macOS'
         run: node tests/packed/try-mac.ts target/desktop/*.dmg
+      - id: dmg
+        if: runner.os == 'macOS'
+        run: echo "sum=$(shasum -a 256 target/desktop/*.dmg | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      # As `sign` and `tried` do with a release's. What is made here goes with the machine.
+      - name: Sign the Mac's files with a made-up certificate
+        if: runner.os == 'macOS' && github.ref_type != 'tag'
+        run: |
+          tests/signed/made-up.sh target/desktop/*.dmg target/signed
+          tests/signed/look.sh --made-up target/signed/*.dmg
+          node scripts/signed-files.ts pack target/signed/*.dmg target target/mac
+      - name: Try those, as somebody who has nothing of Bazhen yet
+        if: runner.os == 'macOS' && github.ref_type != 'tag'
+        run: |
+          rm -rf ~/.local ~/.config/bazhen ~/agent-env ~/Library/Application\ Support/Bazhen
+          tests/archive/try.sh target/mac/archive/*.tar.gz
+          node tests/packed/try-mac.ts target/mac/desktop/*.dmg
       - name: List the files
         run: node scripts/release-files.ts list target/archive target/desktop > "$OS.json"
         env:
@@ -134,7 +165,7 @@ jobs:
         with:
           name: list-${{ matrix.os }}
           path: ${{ matrix.os }}.json
-          retention-days: 7
+          retention-days: ${{ env.KEPT }}
           if-no-files-found: error
           # In a job made again, in place of what it handed on before.
           overwrite: true
@@ -148,7 +179,7 @@ jobs:
           # They are packed already.
           compression-level: 0
           # A week for a run made again, or for a press that comes late.
-          retention-days: 7
+          retention-days: ${{ env.KEPT }}
           if-no-files-found: error
           overwrite: true
 
@@ -178,6 +209,10 @@ jobs:
         run: mv target/handed/desktop target/desktop && chmod +x target/desktop/*.AppImage
       - if: github.ref_type != 'tag'
         run: make desktop-files-on-jammy
+      - name: See that the signing will know which .dmg it is to sign
+        run: '[ "${#DMG}" -eq 64 ]'
+        env:
+          DMG: ${{ needs.files.outputs.dmg }}
       - name: Give the machine a desktop, and mark it disposable
         run: tests/packed/desktop.sh
       - name: Try the .deb, which brings its profile
@@ -185,15 +220,128 @@ jobs:
       - name: See the AppImage say that this system needs the .deb
         run: tests/packed/try.sh refused target/desktop/*.AppImage
 
-  # The Mac's files are signed here, once there is a certificate: a job on a Mac, behind the environment
-  # `release`, that needs `restricted`. It takes `built-macos-26`, runs nothing of this repository beside
-  # the secrets, and hands on `signed-macos-26`. A job without secrets then tries and lists those files,
-  # `gathered` and `drafted` take them in place of `built-macos-26`, and `drafted` waits no more.
+  # The one job with the certificate. Beside it runs scripts/sign-mac.sh and nothing else: no install, no
+  # test, no package. Where Apple is slow it ends red, and "Re-run failed jobs" goes on with the same
+  # question (docs/releasing.md).
+  signed:
+    name: sign
+    needs: [files, restricted]
+    if: github.ref_type == 'tag'
+    runs-on: macos-26
+    # Apple is asked twice, and waited for up to an hour each time.
+    timeout-minutes: 180
+    environment: release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            scripts
+            release/mac
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: built-macos-26
+          path: target/handed
+      # A pattern, as it is no fault where nothing waits.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: waiting-for-apple
+          path: target/waiting
+          merge-multiple: true
+      # The only step with the secrets.
+      - name: Sign it, and ask Apple
+        run: scripts/sign-mac.sh target/handed/desktop/*.dmg "$DMG" target/signed target/waiting
+        env:
+          DMG: ${{ needs.files.outputs.dmg }}
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+      # The script does it itself, unless the run was cancelled.
+      - name: Leave no key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP"/sign-mac.*
+      - if: ${{ !success() && !startsWith(github.ref_name, 'vet-') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: waiting-for-apple
+          path: target/waiting
+          compression-level: 0
+          retention-days: ${{ env.KEPT }}
+          if-no-files-found: ignore
+          overwrite: true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-dmg
+          path: target/signed
+          compression-level: 0
+          retention-days: ${{ env.KEPT }}
+          if-no-files-found: error
+          overwrite: true
+
+  # It has no secret. Its list and its files take the place of the Mac's unsigned ones.
+  tried:
+    name: files (signed, on macos-26)
+    needs: signed
+    if: github.ref_type == 'tag'
+    runs-on: macos-26
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # To read the log of `sign`.
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@v8
+        with:
+          name: signed-dmg
+          path: target/signed
+      - uses: actions/download-artifact@v8
+        with:
+          name: built-macos-26
+          path: target/handed
+      - name: See that the public log of the signing names nobody
+        run: node scripts/signed-files.ts heard target/signed/*.dmg
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: tests/signed/look.sh --by-apple target/signed/*.dmg
+      - name: Make the archive and the .zip of what was signed
+        run: node scripts/signed-files.ts pack target/signed/*.dmg target/handed target/mac
+      - name: Mark the machine disposable
+        run: sudo touch /etc/bazhen-disposable-host
+      - run: tests/archive/try.sh target/mac/archive/*.tar.gz
+      - run: node tests/packed/try-mac.ts target/mac/desktop/*.dmg
+      - run: node scripts/release-files.ts list target/mac/archive target/mac/desktop > macos-26.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: list-macos-26
+          path: macos-26.json
+          retention-days: ${{ env.KEPT }}
+          if-no-files-found: error
+          overwrite: true
+      - uses: actions/upload-artifact@v7
+        with:
+          name: signed-macos-26
+          path: target/mac
+          compression-level: 0
+          retention-days: ${{ env.KEPT }}
+          if-no-files-found: error
+          overwrite: true
 
   gathered:
     name: whole
-    needs: [files, restricted]
-    if: ${{ !cancelled() && needs.files.result == 'success' && needs.restricted.result == 'success' }}
+    needs: [files, restricted, tried]
+    # Only a tag's files are signed.
+    if: >-
+      ${{ !cancelled() && needs.files.result == 'success' && needs.restricted.result == 'success' &&
+      (needs.tried.result == 'success' ||
+      (github.ref_type != 'tag' && needs.tried.result == 'skipped')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -239,17 +387,38 @@ jobs:
         with:
           name: said
           path: target/said
-          retention-days: 7
+          retention-days: ${{ env.KEPT }}
           if-no-files-found: error
           overwrite: true
+
+  # Nobody gets a trial's files, however it ended.
+  cleared:
+    name: clear
+    needs: [files, restricted, signed, tried, gathered]
+    if: ${{ always() && github.ref_type == 'tag' && startsWith(github.ref_name, 'vet-') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+    steps:
+      - run: |
+          files() { gh api --paginate "$RUN/artifacts" --jq '.artifacts[].id'; }
+          ids=$(files)
+          for id in $ids; do gh api --method DELETE "$ALL/$id"; done
+          left=$(files)
+          [ -z "$left" ]
+          echo "No file is left. A later start builds and asks Apple anew."
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ALL: repos/${{ github.repository }}/actions/artifacts
 
   drafted:
     name: draft
     needs: gathered
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' && !startsWith(github.ref_name, 'vet-')
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment: release
     permissions:
       contents: write
       id-token: write
@@ -261,9 +430,9 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: "{built-*,said}"
+          pattern: "{built-ubuntu-*,signed-macos-26,said}"
           path: target/handed
-      - run: mkdir target/release && mv target/handed/built-*/*/* target/handed/said/* target/release/
+      - run: mkdir target/release && mv target/handed/{built,signed}-*/*/* target/handed/said/* target/release/
       - name: See that the files are those that were tried
         working-directory: target/release
         # The run's own list takes the place of the one handed on, so that no other is proved.
@@ -283,7 +452,7 @@ jobs:
   published:
     name: publish
     needs: [gathered, drafted]
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' && !startsWith(github.ref_name, 'vet-')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: release

@@ -23,8 +23,10 @@ const START_NONE: Readonly<Record<string, string>> = {
   "tests/packed/try.ts": "starts it as the person of trial.ts, who has the proxy",
   "tests/page/owned-by-root.sh": "its tests start the programs by Daemon::installed_at",
   "tests/signed/look.sh": "looks at the .dmg of stand-in.sh, and starts its one tiny program",
+  "tests/signed/made-up.sh": "signs a finished .dmg, and starts nothing of it",
   "tests/signed/stand-in.sh": "its programs are tiny ones of its own",
   "tests/signed/try.sh": "signs the programs of stand-in.sh",
+  "tests/signed/xcrun.sh": "stands in for Apple, and starts nothing of what it is sent",
 };
 
 export interface Installs {

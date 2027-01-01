@@ -55,9 +55,11 @@ ones too; the Mac's is for macOS 13 and later.
   runs on: the programs in `~/.local/share/bazhen-versions`, the link `~/.local/bin/bazhen`, Bazhen's own data,
   and the app's in `~/.config/Bazhen`.
 - **The .dmg** opens a window with Bazhen and a link to Applications, to drag it to. The .zip holds the
-  same app. Neither is signed by us yet, so a Mac that downloaded one refuses to open it. Deleting the app
-  leaves the same as removing the package, with the app's own data in
-  `~/Library/Application Support/Bazhen`.
+  same app. A release's are signed, and checked by Apple. Those you build yourself aren't, so a Mac that
+  downloaded one refuses to open it. Deleting the app leaves the same as removing the package, with the
+  app's own data in `~/Library/Application Support/Bazhen`.
+- **The microphone on a Mac:** the first time a program in a terminal wants it, such as Claude Code's
+  `/voice`, the Mac asks whether Bazhen may use it. Bazhen's own page never does.
 - **Beside an app of `make desktop-app`** on Linux you see one Bazhen in the launcher, the one you
   built, until `make desktop-app-remove`. Both have the same data, and only one runs at a time.
 

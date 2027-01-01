@@ -1,9 +1,10 @@
 #!/bin/sh
 # Signs the Mac's app, has Apple check it, and packs it in a .dmg that is signed and checked too:
 #
-#   scripts/sign-mac.sh <unsigned .dmg> <its SHA-256> <folder>
+#   scripts/sign-mac.sh <unsigned .dmg> <its SHA-256> <folder> [<folder for what waits>]
 #
-# The folder gets the signed .dmg. Where Apple takes longer than an hour, it exits with 75.
+# The folder gets the signed .dmg. Where Apple takes longer than an hour, it exits with 75, and the other
+# folder has what was sent. Given that, a later start goes on with the same file and the same question.
 #
 # This is all of ours that runs beside the certificate, so it uses nothing but macOS's own programs. What
 # they say goes to a file and never to the log, as most of them name who the certificate is for: only
@@ -13,15 +14,18 @@ SECRETS="CSC_LINK CSC_KEY_PASSWORD APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_I
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
 export PATH
 xcrun=/usr/bin/xcrun
+# How often Apple is asked for its answer, and how many seconds apart. No function may use these names, as
+# in sh it has none of its own.
+tries=120 pause=30
 
-if [ "$#" -ne 3 ]; then
-  echo "usage: scripts/sign-mac.sh <unsigned .dmg> <its SHA-256> <folder>" >&2
+if [ "$#" -ne 3 ] && [ "$#" -ne 4 ]; then
+  echo "usage: scripts/sign-mac.sh <unsigned .dmg> <its SHA-256> <folder> [<folder for what waits>]" >&2
   exit 2
 fi
 unsigned=$1 due=$2 folder=$3
 jit=$(cd "$(dirname "$0")/.." && pwd)/release/mac/jit.plist
 work=$(mktemp -d "${RUNNER_TEMP:-/tmp}/sign-mac.XXXXXX")
-keychain=$work/release.keychain-db
+keychain=$work/release.keychain-db waiting=${4:-$work/waiting}
 exec 3>&1 </dev/null >"$work/said" 2>&1
 
 name='' team='' doing="starting" is_said='' is_done='' signed=0
@@ -148,12 +152,12 @@ signs() {
   shift
   doing="signing ${path#"$work/"}"
   # The time comes from a server of Apple's, which may not answer at once.
-  for pause in 5 20 0; do
+  for rest in 5 20 0; do
     if codesign --force --sign "$identity" --keychain "$keychain" --timestamp "$@" "$path"; then
       signed=$((signed + 1))
       return
     fi
-    sleep "$pause"
+    sleep "$rest"
   done
   stop "codesign didn't sign ${path#"$work/"}."
 }
@@ -180,7 +184,8 @@ signs_app() {
       *) signs "$bundle" --options runtime ;;
     esac
   done <"$work/bundles"
-  signs "$1" --options runtime --entitlements "$jit"
+  # A Mac asks for the microphone in the app's name, also for a program in one of its terminals.
+  signs "$1" --options runtime --entitlements "${jit%/*}/app.plist"
   doing="looking at the signatures"
   codesign --verify --deep --strict "$1"
 }
@@ -193,8 +198,9 @@ answer() {
   plutil -extract "$1" raw -o - "$work/answer"
 }
 
-# `asks <file> <app or .dmg> <what is signed in it>`: has Apple check the file, and waits for an hour.
-asks() {
+# `sends <file> <app or .dmg>`: has Apple check the file, and keeps both it and Apple's number for the
+# question, so that a later start can go on from there.
+sends() {
   doing="sending the $2 to Apple"
   if ! notary submit "$1" >"$work/answer"; then
     if grep -qi agreement "$work/said" "$work/answer"; then
@@ -204,20 +210,47 @@ asks() {
   fi
   id=$(answer id | tr -cd '0-9a-f-')
   say "The $2 is with Apple, as $id."
+  rm -rf "$waiting"
+  mkdir -p "$waiting"
+  cp "$1" "$waiting/file"
+  echo "$2" >"$waiting/what"
+  echo "$id" >"$waiting/id"
+  # Last, as without it nothing of this counts.
+  echo "$due" >"$waiting/of"
+}
+
+# `waits <app or .dmg> <what is signed in it>`: waits for Apple's answer, for an hour.
+waits() {
   doing="waiting for Apple"
-  notary wait "$id" --timeout 1h || true
-  notary info "$id" >"$work/answer"
-  case "$(answer status)" in
-    Accepted) say "Apple said yes to the $2." ;;
+  tried=0 status=
+  while [ "$tried" -lt "$tries" ]; do
+    status=
+    if notary info "$id" >"$work/answer"; then status=$(answer status) || status=; fi
+    case "$status" in
+      "" | "In Progress") sleep "$pause" ;;
+      *) break ;;
+    esac
+    tried=$((tried + 1))
+  done
+  case "$status" in
+    Accepted) say "Apple said yes to the $1." ;;
     "In Progress")
-      say "Apple hasn't answered about the $2 yet. Nothing is wrong. Its ticket will be under" \
-        "$(codesign -d -vvv "$3" 2>&1 | sed -n 's/^CDHash=//p')."
+      say "Apple hasn't answered about the $1 yet. Nothing is wrong. Its ticket will be under" \
+        "$(codesign -d -vvv "$2" 2>&1 | sed -n 's/^CDHash=//p')."
+      exit 75
+      ;;
+    "")
+      say "Apple has the $1, but couldn't be asked about it. Try again later."
       exit 75
       ;;
     *)
+      # Something is left, to take the place of what an earlier start handed on. Without `of` it doesn't count.
+      rm -rf "$waiting"
+      mkdir -p "$waiting"
+      echo "$id" >"$waiting/refused"
       notary log "$id" "$work/reasons"
       mv "$work/reasons" "$work/answer"
-      say "Apple said no to the $2:"
+      say "Apple said no to the $1:"
       at=0
       while why=$(answer "issues.$at.message"); do
         quote "$(answer "issues.$at.path"): $why"
@@ -228,47 +261,75 @@ asks() {
   esac
 }
 
+# Whether it is whole, and signed with this very certificate.
+is_ours() {
+  codesign --verify --deep --strict -R="certificate leaf = H\"$identity\"" "$1"
+}
+
 staples() {
   doing="stapling Apple's ticket"
-  for pause in 10 30 60 0; do
+  for rest in 10 30 60 0; do
     if "$xcrun" stapler staple "$1" && "$xcrun" stapler validate "$1"; then return; fi
-    sleep "$pause"
+    sleep "$rest"
   done
   stop "Apple said yes, but its ticket isn't there yet. Try again later."
 }
 
-printf '%s\n' "$key" >"$work/key.p8"
-doing="unpacking the .dmg"
-# The window's look comes along, in the .dmg's hidden files.
-mkdir "$work/mount"
-hdiutil attach "$unsigned" -readonly -nobrowse -noautoopen -mountpoint "$work/mount"
-ditto "$work/mount" "$work/volume"
-hdiutil detach "$work/mount" -force
-rmdir "$work/mount"
-app=$work/volume/Bazhen.app
-
-opens_keychain
-signs_app "$app"
-closes_keychain
-say "The app is signed, with $signed signatures."
-doing="packing the app"
-ditto -c -k --keepParent "$app" "$work/app.zip"
-asks "$work/app.zip" app "$app"
-staples "$app"
-
-doing="making the .dmg"
-dmg=$work/$(basename "$unsigned")
+unpacks() {
+  doing="unpacking the .dmg"
+  # The window's look comes along, in the .dmg's hidden files.
+  mkdir "$work/mount"
+  hdiutil attach "$unsigned" -readonly -nobrowse -noautoopen -mountpoint "$work/mount"
+  ditto "$work/mount" "$work/volume"
+  hdiutil detach "$work/mount" -force
+  rmdir "$work/mount"
+}
 makes_dmg() {
   hdiutil create -volname Bazhen -fs APFS -format UDZO -srcfolder "$work/volume" -ov "$dmg"
 }
-# It fails at times, while something else looks at the new disk.
-makes_dmg || { sleep 10 && makes_dmg; }
-opens_keychain
-signs "$dmg"
-closes_keychain
-asks "$dmg" .dmg "$dmg"
+
+printf '%s\n' "$key" >"$work/key.p8"
+app=$work/volume/Bazhen.app
+dmg=$work/$(basename "$unsigned")
+doing="looking for what an earlier start left"
+what=
+if [ "$(cat "$waiting/of")" = "$due" ]; then
+  what=$(cat "$waiting/what")
+  id=$(tr -cd '0-9a-f-' <"$waiting/id")
+fi
+
+if [ "$what" = .dmg ] && cp "$waiting/file" "$dmg" && is_ours "$dmg"; then
+  say "The .dmg is with Apple since an earlier start, as $id."
+else
+  unpacks
+  if [ "$what" = app ] && ditto -x -k "$waiting/file" "$work/before" && is_ours "$work/before/Bazhen.app"; then
+    say "The app is with Apple since an earlier start, as $id."
+    rm -rf "$app"
+    mv "$work/before/Bazhen.app" "$app"
+  else
+    opens_keychain
+    signs_app "$app"
+    closes_keychain
+    say "The app is signed, with $signed signatures."
+    doing="packing the app"
+    ditto -c -k --keepParent "$app" "$work/app.zip"
+    sends "$work/app.zip" app
+  fi
+  waits app "$app"
+  staples "$app"
+
+  doing="making the .dmg"
+  # It fails at times, while something else looks at the new disk.
+  makes_dmg || { sleep 10 && makes_dmg; }
+  opens_keychain
+  signs "$dmg"
+  closes_keychain
+  sends "$dmg" .dmg
+fi
+waits .dmg "$dmg"
 staples "$dmg"
 mkdir -p "$folder"
 mv "$dmg" "$folder/"
+rm -rf "$waiting"
 say "Signed, and checked by Apple: ${dmg##*/}, $(shasum -a 256 "$folder/${dmg##*/}" | cut -d ' ' -f 1)"
 is_done=yes

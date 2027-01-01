@@ -19,49 +19,48 @@ ok() {
 
 name="Zoë Quarrystone" team=MADEUP4242
 password="six random words of a person" key=key-of-the-trial key_id=ID-OF-THE-KEY issuer=ISSUER-OF-THE-KEY
-# `certificate <file> <name> <openssl> <option>...`: makes a .p12 as Keychain Access exports one, in base64.
+# `certificate <file> <name> <openssl> <option>...`
 certificate() {
-  to=$1 subject="/CN=Developer ID Application: $2 ($team)/OU=$team/O=$2/C=US" openssl=$3
-  shift 3
-  "$openssl" req -x509 -newkey rsa:2048 -nodes -utf8 -subj "$subject" -keyout "$work/key" \
-    -out "$work/cert" -config "$work/config" -extensions signs "$@" 2>"$work/openssl"
-  /usr/bin/openssl pkcs12 -export -inkey "$work/key" -in "$work/cert" -passout "pass:$password" -out "$work/p12"
-  base64 -i "$work/p12" >"$to"
+  to=$1 who=$2
+  shift 2
+  tests/signed/certificate.sh "$to" "$who" "$team" "$password" "$@"
 }
-cat >"$work/config" <<'END'
-[req]
-distinguished_name = whose
-[whose]
-[signs]
-basicConstraints = critical, CA:false
-keyUsage = critical, digitalSignature
-extendedKeyUsage = critical, codeSigning
-END
 certificate "$work/good" "$name" /usr/bin/openssl -days 365
 certificate "$work/soon" "$name" /usr/bin/openssl -days 30
 certificate "$work/ended" "$name" "$(brew --prefix openssl@3)/bin/openssl" \
   -not_before 20250101000000Z -not_after 20260101000000Z
 
 # The stand-in for Apple takes any option. The real tool has to know those the script gives it.
-for asked in submit wait info log; do
+for asked in submit info log; do
   xcrun notarytool "$asked" --help >"$work/help" 2>&1 || fail "notarytool has no $asked"
   for option in --key --key-id --issuer --output-format; do
     grep -qwF -e "$option" "$work/help" || fail "notarytool $asked doesn't know $option"
   done
-  [ "$asked" != wait ] || grep -qwF -e --timeout "$work/help" || fail "notarytool wait doesn't know --timeout"
 done
 ok "the real notarytool knows what it is asked with"
+
+# How look.sh asks Apple about a program: one that Apple knows, and one it can't know.
+known="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+knows() {
+  codesign --verify --check-notarization -R=notarized "$1" 2>"$work/known"
+}
+cp /bin/echo "$work/echo"
+codesign --force --sign - "$work/echo" 2>"$work/known"
+knows "$known" || fail "Apple doesn't know Chrome: $(cat "$work/known")"
+if knows "$work/echo"; then fail "Apple knows a program that was made here"; fi
+ok "a Mac says whether Apple knows a program"
 
 tests/signed/stand-in.sh "$work/Bazhen-0.0.1-arm64.dmg"
 dmg=$work/Bazhen-0.0.1-arm64.dmg
 sum=$(shasum -a 256 "$dmg" | cut -d ' ' -f 1)
 
-# The script asks the stand-in in place of Apple; all else in it is as a release has it.
+# The script asks the stand-in in place of Apple, twice, and waits for it only where a run says so; all else
+# in it is as a release has it.
 mkdir -p "$work/tree/scripts" "$work/tree/release"
 cp -R release/mac "$work/tree/release/mac"
 sign=$work/tree/scripts/sign-mac.sh
-sed "s|^xcrun=.*|xcrun=$PWD/tests/signed/xcrun.sh|" scripts/sign-mac.sh >"$sign"
-[ "$(diff scripts/sign-mac.sh "$sign" | grep -c '^>')" = 1 ] || fail "the stand-in isn't in the script"
+sed "s|^xcrun=.*|xcrun=$PWD/tests/signed/xcrun.sh|; s/^tries=.*/tries=2 pause=\${PAUSE:-0}/" scripts/sign-mac.sh >"$sign"
+[ "$(diff scripts/sign-mac.sh "$sign" | grep -c '^>')" = 2 ] || fail "the stand-in isn't in the script"
 chmod +x "$sign"
 export APPLE_SAYS="$work/says" APPLE_HEARD="$work/heard"
 
@@ -80,19 +79,20 @@ names_in() {
 
 # `runs <exit> <what it says> [VAR=value]...`: the script, with the good secrets but for those given. It
 # holds for each run: no name, no secret handed on, and no keychain left.
-folder=$work/folder
+folder=$work/folder waiting=$work/waiting
 runs() {
   due=$1 says=$2
   shift 2
   : >"$APPLE_HEARD"
   : >"$APPLE_HEARD.env"
+  : >"$APPLE_HEARD.times"
   : >"$work/summary"
   touch "$work/started"
   code=0
   env CSC_LINK="$(cat "$work/good")" CSC_KEY_PASSWORD="$password" APPLE_API_KEY_P8="$key" \
     APPLE_API_KEY_ID="$key_id" APPLE_API_ISSUER="$issuer" \
     GITHUB_STEP_SUMMARY="$work/summary" "$@" \
-    "$sign" "$dmg" "$sum" "$folder" >"$work/log" 2>&1 || code=$?
+    "$sign" "$dmg" "$sum" "$folder" "$waiting" >"$work/log" 2>&1 || code=$?
   # The log, the run's summary and the files' names are what anyone gets to see.
   if [ -e "$folder" ]; then find "$folder" >>"$work/summary"; fi
   for public in log summary; do
@@ -116,7 +116,7 @@ asked_nothing() {
   [ ! -s "$APPLE_HEARD" ] || fail "Apple was asked: $(cat "$APPLE_HEARD")"
 }
 anew() {
-  rm -rf "$folder"
+  rm -rf "$folder" "$waiting"
 }
 
 echo yes >"$APPLE_SAYS"
@@ -147,6 +147,59 @@ grep -q "Apple hasn't answered about the app yet. Nothing is wrong. Its ticket w
 [ ! -e "$folder" ] || fail "it handed on something that Apple hasn't checked"
 ok "a slow answer is no fault"
 
+# `sent`: what Apple was sent.
+sent() {
+  sed -n 's/^notarytool submit .*\/\([^ ]*\) --key .*/\1/p' "$APPLE_HEARD" | xargs
+}
+# The last two times, as before the .dmg it may have asked about the app. The script rests for other times
+# too, while it signs and staples: 12 is none of those.
+asked_12_apart() {
+  apart=$(awk '{ before = last; last = $1 } END { if (NR > 1) print last - before }' "$APPLE_HEARD.times")
+  if [ "${apart:-0}" -lt 12 ] || [ "$apart" -ge 20 ]; then fail "Apple was asked ${apart:-never} seconds apart, not 12"; fi
+}
+was() {
+  shasum -a 256 "$1" | cut -d ' ' -f 1
+}
+anew
+runs 75 "hasn't answered about the app" PAUSE=12
+asked_12_apart
+[ "$(sent)" = app.zip ] || fail "Apple was sent: $(sent)"
+echo app >"$APPLE_SAYS"
+runs 75 "hasn't answered about the .dmg" PAUSE=12
+asked_12_apart
+grep -q "The app is with Apple since an earlier start, as 0.*1\.$" "$work/log" || fail "it asked about the app anew"
+[ "$(sent)" = "${dmg##*/}" ] || fail "Apple was sent: $(sent)"
+before_it=$(was "$waiting/file")
+echo away >"$APPLE_SAYS"
+runs 75 "Apple has the .dmg, but couldn't be asked about it."
+echo yes >"$APPLE_SAYS"
+runs 0 "The .dmg is with Apple since an earlier start, as 0"
+[ -z "$(sent)" ] || fail "Apple was sent: $(sent)"
+[ "$(was "$folder/${dmg##*/}")" = "$before_it" ] || fail "it isn't the .dmg that Apple was asked about"
+[ ! -e "$waiting" ] || fail "something still waits"
+tests/signed/look.sh "$folder/${dmg##*/}"
+ok "a later start goes on with the same file and the same question"
+
+# What waits counts only for the same unsigned .dmg, and where this certificate signed it.
+leaves() {
+  anew
+  mkdir "$waiting"
+  cp "$1" "$waiting/file"
+  echo .dmg >"$waiting/what"
+  echo 00000000-0000-4000-8000-000000000002 >"$waiting/id"
+  echo "$2" >"$waiting/of"
+}
+cp "$folder/${dmg##*/}" "$work/signed.dmg"
+leaves "$work/signed.dmg" "$(printf '%064d' 0)"
+runs 0 "Signed, and checked by Apple"
+[ "$(sent)" = "app.zip ${dmg##*/}" ] || fail "of another .dmg, Apple was sent: $(sent)"
+cp "$dmg" "$work/strange.dmg"
+codesign --sign - "$work/strange.dmg"
+leaves "$work/strange.dmg" "$sum"
+runs 0 "Signed, and checked by Apple"
+[ "$(sent)" = "app.zip ${dmg##*/}" ] || fail "of a strange .dmg, Apple was sent: $(sent)"
+ok "what was left of another .dmg, or signed by another, is signed anew"
+
 # `refused <name> <what Apple writes of it>`: a no, for a certificate with that name.
 echo no >"$APPLE_SAYS"
 refused() {
@@ -155,6 +208,7 @@ refused() {
   anew
   runs 1 "A line isn't shown, as it may name somebody." CSC_LINK="$(cat "$work/other")"
   if grep -qF -e "$2" "$work/log"; then fail "it shows the name as Apple writes it: $2"; fi
+  [ "$(ls "$waiting")" = refused ] || fail "what Apple said no to still waits: $(ls "$waiting")"
 }
 refused "Zoë Müller" "Signed by Zoe Mueller."
 refused "Eva Quarry-Stone" "Signed by Quarry Stone, E."
@@ -165,15 +219,17 @@ grep -q "Bazhen.app/three: : : :error: :This" "$work/log" || fail "it doesn't sh
 if grep -qE '::|##' "$work/log"; then fail "GitHub would take a line for a command"; fi
 ok "a no is shown with its reasons, but not the one with the name"
 
-anew
+# With what the last no left.
 echo yes >"$APPLE_SAYS"
 line_end="
 "
 runs 0 "Signed, and checked by Apple" CSC_KEY_PASSWORD="$password$line_end" APPLE_API_KEY_ID="$key_id$line_end"
+[ "$(sent)" = "app.zip ${dmg##*/}" ] || fail "after a no, Apple was sent: $(sent)"
+[ ! -e "$waiting" ] || fail "something still waits after a no"
 grep -q -e "--key-id $key_id --issuer $issuer" "$APPLE_HEARD" || fail "the key's id came with the end of a line"
 grep -q "^The Mac's certificate ends on " "$work/summary" || fail "the summary doesn't say when it ends"
 tests/signed/look.sh "$folder/${dmg##*/}"
-ok "signed whole"
+ok "signed whole, and anew after a no"
 cat >"$work/halfway" <<'END'
 s/^count=0$/: "${nothing:?}"/
 END
@@ -220,6 +276,10 @@ codesign --remove-signature "$holder"
 packs
 codesign --sign - "$work/broken.dmg"
 looks "a program whose signature is gone" "the app's signature doesn't hold" "$work/broken.dmg"
+rm "$work/volume/.look"
+packs
+codesign --sign - "$work/broken.dmg"
+looks "a .dmg made without its hidden files" "the .dmg has lost its window's look" "$work/broken.dmg"
 
 # Then by a script that signs one kind of them otherwise.
 breaks_line <<'END'
@@ -245,7 +305,14 @@ breaks_line <<'END'
     signs "$1/Contents/Resources/bazhen/$program" --options runtime --entitlements "$jit"
 END
 runs 0 "Signed, and checked"
+if tests/signed/look.sh --made-up "$folder/${dmg##*/}" >"$work/looked" 2>&1; then fail "--made-up passes what has no more than a release"; fi
 looks "programs that may do too much" "is entitled to com.apple.security.cs.allow-jit, not to nothing" "$folder/${dmg##*/}"
+breaks_line <<'END'
+      *" (Renderer).app" | *" (GPU).app") signs "$bundle" --options runtime --entitlements "$jit" ;;
+      *" (Renderer).app" | *" (GPU).app") signs "$bundle" --options runtime --entitlements "${jit%/*}/app.plist" ;;
+END
+runs 0 "Signed, and checked"
+looks "a helper that may use the microphone" "audio-input, not to com.apple.security.cs.allow-jit" "$folder/${dmg##*/}"
 
 # Ends nobody planned for, each with the name in what is said of it.
 breaks_line <<'END'
@@ -254,13 +321,13 @@ breaks_line <<'END'
 END
 runs 1 "It stopped while making the .dmg, with 1."
 breaks_line <<'END'
-  signs "$1" --options runtime --entitlements "$jit"
+  signs "$1" --options runtime --entitlements "${jit%/*}/app.plist"
   signs "$1" --options nonsense
 END
 runs 1 "codesign didn't sign"
 breaks_line <<'END'
-doing="packing the app"
-doing="packing the app"; : "${nothing:?$subject}"
+    doing="packing the app"
+    doing="packing the app"; : "${nothing:?$subject}"
 END
 runs 1 "It stopped while packing the app"
 ok "whatever fails halfway, no keychain is left, and none of the tools' words is shown"
@@ -283,7 +350,7 @@ exec 3>&1
 END
 cp "$sign" "$work/whole"
 breaks_line <<'END'
-doing="packing the app"
+    doing="packing the app"
 codesign -d -vvv "$app"
 END
 env CSC_LINK="$(cat "$work/good")" CSC_KEY_PASSWORD="$password" APPLE_API_KEY_P8="$key" \
