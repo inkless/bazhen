@@ -366,14 +366,21 @@ const openEfforts = (reply: () => unknown = () => STARTED, own?: object) =>
   );
 
 describe("reading what presets say from the start form", () => {
-  it("goes to every preset's text for one of no preset, and to the chosen one's for any other", async () => {
+  it("goes to every preset's text for Standard and Minimal, and to the chosen one's for any other", async () => {
     open(noAnswer);
+    const chosen = [chosenTitle()];
+    await press("Read what presets say");
+    await press("Back to it");
     pickPreset("/minimal");
+    chosen.push(chosenTitle());
     await press("Read what presets say");
     await press("Back to it");
     chooseWorker();
     await press("Read what this preset says");
-    expect(read).toEqual([undefined, "worker"]);
+    expect([chosen, read]).toEqual([
+      ["Standard", "Minimal"],
+      [undefined, undefined, "worker"],
+    ]);
   });
 
   it("keeps what is filled in while it is away, and gives focus back to the way there", async () => {
@@ -691,17 +698,17 @@ describe("StartAgent", () => {
     expect(seen).toEqual(["Standard", "Standard", "Worker"]);
   });
 
-  it("starts a Minimal agent on no instructions, in a project too", async () => {
-    const { fake, launches } = open(() => STARTED);
+  it("asks for no instructions for Minimal alone, not for Standard, in a project too", async () => {
+    const { fake, launches } = open(() => refused("unavailable", "busy"));
     fleet(fake, [["lark", [1, 2]]]);
     await choose("lark");
+    await press("Start");
     pickPreset("/minimal");
     await press("Start");
+    const standard = { harness: "claude-code", cwd: "/made/lark", project: "lark" };
     expect(launches().map((l) => [l.path, l.body])).toEqual([
-      [
-        "/v1/agents",
-        { harness: "claude-code", cwd: "/made/lark", project: "lark", instructions: "none" },
-      ],
+      ["/v1/agents", standard],
+      ["/v1/agents", { ...standard, instructions: "none" }],
     ]);
   });
 
