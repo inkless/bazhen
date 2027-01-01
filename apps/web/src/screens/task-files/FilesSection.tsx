@@ -1,19 +1,15 @@
 import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import { RouteLink, useGoTo } from "../../shell/router.tsx";
 import type { SizeClass } from "../../shell/Shell.tsx";
-import { WayBackButton } from "../../shell/WayBack.tsx";
 import type { Folder, FolderFile, FolderFiles, Read } from "../../subjects/task-files.ts";
 import { since } from "../fleet/line.ts";
-import { fileName } from "../page-name.ts";
-import { FolderRows } from "../notebook/FolderRows.tsx";
+import { OneFolder } from "../notebook/Beside.tsx";
 import { NotebookTree } from "../notebook/NotebookTree.tsx";
-import { above, isIn } from "../notebook/steps.ts";
 import { useTree } from "../notebook/use-tree.ts";
 import { PinMark } from "../PinMark.tsx";
 import { PageSection, type PageSectionProps } from "../tasks/PageSection.tsx";
 import { kindOf, sizeOf } from "./files.ts";
 import { fileRoute, topOf } from "./folder.ts";
-import "../notebook/beside.css";
 import "./files.css";
 
 export type FilesSectionProps = {
@@ -24,8 +20,6 @@ export type FilesSectionProps = {
   /** The person asked for the page at its files, so it goes there once they are drawn. */
   isSought?: boolean;
 };
-
-const NONE_OPEN: ReadonlySet<string> = new Set();
 
 /** The files in a task's folder as a tree, folders closed until opened; nothing where there are none. */
 export function FilesSection({ read, size, now, isSought = false }: FilesSectionProps) {
@@ -57,43 +51,28 @@ type FilesTreeProps = { top: string; size: SizeClass; now: number };
 
 /** One folder of the task's files at a time on a phone, and the whole tree where there is room. */
 function FilesTree({ top, size, now }: FilesTreeProps) {
-  const isCompact = size === "compact";
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
   const [into, setInto] = useState(top);
-  const at = isCompact ? into : top;
-  const tree = useTree({ top: { at }, open: isCompact ? NONE_OPEN : open, now });
-  if (!isCompact) {
-    return (
-      <div className="task-files-tree">
-        <NotebookTree tree={tree} label="Files" open={open} onOpenChange={setOpen} />
-      </div>
-    );
+  if (size === "compact") {
+    return <OneFolder top={top} into={into} onInto={setInto} now={now} />;
   }
-  return <CompactFolder top={top} into={into} onInto={setInto} tree={tree} />;
+  return <WideTree top={top} open={open} onOpenChange={setOpen} now={now} />;
 }
 
-type CompactFolderProps = {
+type WideTreeProps = {
   top: string;
-  into: string;
-  onInto: (path: string) => void;
-  tree: ReturnType<typeof useTree>;
+  open: ReadonlySet<string>;
+  onOpenChange: (open: ReadonlySet<string>) => void;
+  now: number;
 };
 
-/** A folder gone into on a phone, with the way back up to the task's folder. */
-function CompactFolder({ top, into, onInto, tree }: CompactFolderProps) {
-  const up = above(into);
+/** The task folder's whole tree, where there is room for one. */
+function WideTree({ top, open, onOpenChange, now }: WideTreeProps) {
+  const tree = useTree({ top: { at: top }, open, now });
   return (
-    <>
-      {into !== top && (
-        <div className="beside-into">
-          <WayBackButton onPress={() => onInto(isIn(up, top) ? up : top)}>
-            {fileName(up)}
-          </WayBackButton>
-          <h2>{fileName(into)}</h2>
-        </div>
-      )}
-      <FolderRows tree={tree} onInto={onInto} />
-    </>
+    <div className="task-files-tree">
+      <NotebookTree tree={tree} label="Files" open={open} onOpenChange={onOpenChange} />
+    </div>
   );
 }
 

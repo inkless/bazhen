@@ -88,7 +88,9 @@ export function BesideOnPhone({ now, ...page }: Page & { now: number }) {
     <Above {...page} stands={stands} stand={stand} at={stands.into}>
       <OneFolder
         key={stands.into}
-        stands={stands}
+        top={stands.top}
+        into={stands.into}
+        place={page.place}
         onInto={(into) => stand({ ...stands, into })}
         now={now}
       />
@@ -150,10 +152,19 @@ export function WholeTree({
 
 const NONE_OPEN: ReadonlySet<string> = new Set();
 
-type OneFolderProps = { stands: Standing; onInto: (path: string) => void; now: number };
+type OneFolderProps = {
+  /** The folder the list starts at. */
+  top: string;
+  /** The folder that is listed. */
+  into: string;
+  /** The page that is open, by its path in the notebook. */
+  place?: string;
+  onInto: (path: string) => void;
+  now: number;
+};
 
 /** One folder of the list, the page's own at first, with the way out of it up to where the list starts. */
-export function OneFolder({ stands: { top, place, into: path }, onInto, now }: OneFolderProps) {
+export function OneFolder({ top, into: path, place, onInto, now }: OneFolderProps) {
   const tree = useTree({ top: { at: path }, open: NONE_OPEN, place, now });
   const up = above(path);
   const box = useRef<HTMLDivElement>(null);

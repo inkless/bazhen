@@ -45,7 +45,9 @@ function OnPhone({ top, place, now }: { top: string; place: string; now: number 
       <div className="beside-files">
         <OneFolder
           key={into}
-          stands={stands}
+          top={top}
+          into={into}
+          place={place}
           onInto={(next) => stand({ ...stands, into: next })}
           now={now}
         />
