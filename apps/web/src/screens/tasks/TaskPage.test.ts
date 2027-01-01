@@ -80,6 +80,21 @@ const address = (n: number) => linkRow(n).address;
 const shown = (n: number) => address(n).replace("https://", "");
 const taskPath = (n: number) => `/tasks/${wireId("task", n)}`;
 
+/** A large page `room` px wide, its edge, and how wide the column beside the text is drawn. */
+function edged(room: number) {
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(room);
+  const { element, fake } = page(readTask());
+  const edge = () => element.querySelector("[role=separator]");
+  const tell = (event: Event) => act(() => void edge()?.dispatchEvent(event));
+  const drawn = () =>
+    element.querySelector<HTMLElement>(".task-page-room")?.style.getPropertyValue("--task-side");
+  const says = () =>
+    ["aria-valuemin", "aria-valuenow", "aria-valuemax"].map((name) => edge()?.getAttribute(name));
+  return { tell, drawn, says, fake };
+}
+
+const key = (type: string) => new KeyboardEvent(type, { key: "ArrowLeft", bubbles: true });
+
 /** What the page's bar says of its parent, and where its links go. */
 function bar(over: Partial<TaskPageProps["task"]["card"]>) {
   const { texts, element } = page(readTask({ card: over }));
@@ -294,6 +309,36 @@ describe("TaskPage", () => {
     focus(".bz-way-back");
     draw();
     expect(document.activeElement?.textContent).toBe("Tasks");
+  });
+
+  it("has the column beside the text as wide as its edge is moved, and as at first on a double click", () => {
+    const { tell, drawn, says } = edged(1100);
+    const seen = [says(), drawn()];
+    tell(key("keydown"));
+    tell(key("keyup"));
+    seen.push(says(), drawn());
+    tell(new MouseEvent("dblclick", { bubbles: true }));
+    expect([...seen, says(), drawn()]).toEqual([
+      ["280", "340", "620"],
+      "340px",
+      ["280", "356", "620"],
+      "356px",
+      ["280", "340", "620"],
+      "340px",
+    ]);
+    unmount();
+    // All is in one column there.
+    page(readTask(), { size: "expanded" });
+    expect(document.querySelector("[role=separator]")).toBeNull();
+  });
+
+  it("cuts a width kept from a wider window to what leaves the text its own", () => {
+    const { says, fake } = edged(900);
+    act(() => fake.stores.panels.sizeTask(700));
+    expect([says(), fake.stores.panels.current().widths.task]).toEqual([
+      ["280", "420", "420"],
+      700,
+    ]);
   });
 
   it("leads back to the tasks and up to its parent, by its short id and title or what it has", () => {

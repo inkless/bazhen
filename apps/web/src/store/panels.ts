@@ -4,14 +4,18 @@ export type Panel = "details" | "changes" | "shells";
 /** Where a panel stands: Details and Changes at the right alone, Shells in either. */
 export type Place = "right" | "bottom";
 
-/** How large a panel was made, in px; null for as large as it is until someone does. */
-export type PanelWidths = Readonly<Record<Panel, number | null>>;
+/** What has a width of its own: each panel, and the column beside the text on a task's page. */
+type Column = Panel | "task";
+
+/** How wide each was made, in px; null for as wide as it is until someone does. */
+export type PanelWidths = Readonly<Record<Column, number | null>>;
 
 /** The least width each can have, in px. */
-export const LEAST_WIDTH: Readonly<Record<Panel, number>> = {
+export const LEAST_WIDTH: Readonly<Record<Column, number>> = {
   details: 320,
   changes: 400,
   shells: 320,
+  task: 280,
 };
 
 /** Where Shells stand, and how they stand at the bottom. */
@@ -55,6 +59,8 @@ export interface PanelsStore {
   readonly fill: (panel: Panel) => void;
   /** Makes the open one `px` wide, or high at the bottom, or null as it was at first. */
   readonly size: (panel: Panel, px: number | null) => void;
+  /** Makes the column beside a task's text `px` wide, or null as it was at first. */
+  readonly sizeTask: (px: number | null) => void;
   /** Moves Shells to `place`, open there. */
   readonly move: (place: Place, hasRoom: boolean) => void;
   /** Brings the terminal back in view: what is open goes beside it, or isn't seen without the room. */
@@ -137,6 +143,7 @@ export function parseKept({ panels, oldWidth, oldShells: before }: Stored): Kept
       details: sizeOf(details === undefined ? read(oldWidth) : details, LEAST_WIDTH.details),
       changes: sizeOf(part(widths, "changes"), LEAST_WIDTH.changes),
       shells: sizeOf(part(widths, "shells"), LEAST_WIDTH.shells),
+      task: sizeOf(part(widths, "task"), LEAST_WIDTH.task),
     },
   };
 }
@@ -208,6 +215,7 @@ export function createPanels(storage: PanelsStorage): PanelsStore {
           ? { shells: { ...state.shells, isOpen: true, height: px } }
           : { right: panel, widths: { ...state.widths, [panel]: px } },
       ),
+    sizeTask: (px) => change(state.over, { widths: { ...state.widths, task: px } }),
     move: (place, hasRoom) =>
       change(coverIf("shells", hasRoom), {
         shells: { ...state.shells, place, isOpen: true },

@@ -1,5 +1,6 @@
 import type { AgentListRow } from "@bazhen/protocol/web";
-import { type ReactNode, useId } from "react";
+import { type ReactNode, useId, useState } from "react";
+import { useTaskSide } from "../../shell/right-panel.tsx";
 import { RouteLink } from "../../shell/router.tsx";
 import { taskRoute } from "../../shell/routes.ts";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
@@ -80,6 +81,8 @@ export function TaskPage({
   const { card } = task;
   const fleet = agents && new Map(agents.map((agent) => [agent.id, agent]));
   const focus = useFocusKept(menuOf);
+  const [room, setRoom] = useState<HTMLElement | null>(null);
+  const side = useTaskSide(room);
   const parts = {
     task,
     agents: { fleet, names },
@@ -92,18 +95,21 @@ export function TaskPage({
       <Bar card={card}>{commands && <TaskActs task={task} commands={commands} />}</Bar>
       <Texts task={task} files={files}>
         {size === "large" ? (
-          <div className="task-page-room">
+          <div ref={setRoom} className="task-page-room" style={side.style}>
             <ScrollPane label="The task">
               <div className="task-page-column">
                 {children}
                 <TaskParts {...parts} only="text" />
               </div>
             </ScrollPane>
-            <ScrollPane label="About the task">
-              <div className="task-page-side">
-                <TaskParts {...parts} only="side" />
-              </div>
-            </ScrollPane>
+            <div className="task-page-beside">
+              {side.edge}
+              <ScrollPane label="About the task">
+                <div className="task-page-side">
+                  <TaskParts {...parts} only="side" />
+                </div>
+              </ScrollPane>
+            </div>
           </div>
         ) : (
           <ScrollPane label="The task">
