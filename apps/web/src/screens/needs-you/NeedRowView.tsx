@@ -44,7 +44,8 @@ const POINTED: ReadonlySet<string> = new Set(["mouse", "touch", "pen"]);
  * too, so nobody sends it twice.
  *
  * Where a question offers answers, one is picked above that box and sent by Send, with what is
- * written there below it as one text. A pick is kept as words are. Several that a harness asks at once
+ * written there below it as one text. A pick is kept as words are, but goes with its question where no
+ * words are beside it: it was one of those offered. Several that a harness asks at once
  * have a list and a box each and are sent as one, once each has an answer.
  *
  * A question about a page is answered there: it has what the page asks and the way to it, and a box

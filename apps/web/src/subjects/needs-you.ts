@@ -16,12 +16,19 @@ import {
 } from "@bazhen/protocol/web";
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import type { Async } from "../store/async.ts";
+import type { HeldRow } from "../store/drafts.ts";
 import { useStores, useView, useViewAt } from "../store/hooks.ts";
 import { type ViewRef, topics, viewRef } from "../store/views.ts";
 import { type Read, fieldsReader, rowReader } from "./rows.ts";
 
 export type { NeedRow, TryApproverResponse };
-export { type Answered, DISMISSED_MS, type Outcome, UNANSWERED } from "../store/drafts.ts";
+export {
+  type Answered,
+  DISMISSED_MS,
+  type HeldRow,
+  type Outcome,
+  UNANSWERED,
+} from "../store/drafts.ts";
 
 /** Whether the person's approver is switched on, and the rules it answers by. */
 export interface ApproverState {
@@ -177,7 +184,10 @@ export function useDraft(id: string) {
  */
 export const useCarryWords = (): (() => boolean) => useStores().drafts.carry;
 
-/** Tells the drafts what is open, so the words of a dismissal since undone are kept. */
+/**
+ * Tells the drafts what is open, so the words of a dismissal since undone are kept, and an answer only
+ * picked goes with its question.
+ */
 export function useDraftsSeeOpen(needs: NeedsYou | undefined): void {
   const { drafts } = useStores();
   useEffect(() => {
@@ -187,8 +197,8 @@ export function useDraftsSeeOpen(needs: NeedsYou | undefined): void {
   }, [drafts, needs]);
 }
 
-/** The rows whose cards stay though they close, as someone's unsent words are in them. */
-export function useHeldRows(): readonly NeedRow[] {
+/** The rows someone has begun to answer, each with whether its card stays though it closes. */
+export function useHeldRows(): readonly HeldRow[] {
   const { drafts } = useStores();
   return useSyncExternalStore(drafts.watch, drafts.held);
 }
