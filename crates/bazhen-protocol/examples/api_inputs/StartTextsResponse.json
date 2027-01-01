@@ -12,7 +12,7 @@
           "with": "folder"
         }
       ],
-      "plain": "A few words.",
+      "minimal": "A few words.",
       "own": "Be brief.",
       "presets": [
         {
@@ -165,7 +165,7 @@
           "with": "folder"
         }
       ],
-      "plain": "",
+      "minimal": "",
       "own": "",
       "presets": [
         {
@@ -326,7 +326,7 @@
           "with": "start"
         }
       ],
-      "plain": "",
+      "minimal": "",
       "own": "",
       "presets": [
         {
@@ -450,7 +450,7 @@
           }
         }
       ],
-      "plain": "",
+      "minimal": "",
       "own": "",
       "presets": [
         {
@@ -690,7 +690,7 @@
           }
         }
       ],
-      "plain": "",
+      "minimal": "",
       "own": "",
       "presets": [
         {
@@ -959,7 +959,7 @@
           }
         }
       ],
-      "plain": "",
+      "minimal": "",
       "own": "",
       "presets": [
         {
@@ -1165,7 +1165,7 @@
           "with": "start"
         }
       ],
-      "plain": "",
+      "minimal": "",
       "own": "",
       "presets": [
         {

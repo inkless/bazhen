@@ -42,7 +42,7 @@ export const harnessName = (harness: HarnessId): string => HARNESSES[harness] ??
  */
 export function presetName(preset: string | null, told?: AgentToldResponse): string {
   if (preset !== null) return preset.charAt(0).toUpperCase() + preset.slice(1);
-  const isMinimal = told?.kind === "nothing" || (told?.kind === "told" && told.plain);
+  const isMinimal = told?.kind === "nothing" || (told?.kind === "told" && told.minimal);
   return (isMinimal ? NO_PRESET.minimal : NO_PRESET.standard).title;
 }
 

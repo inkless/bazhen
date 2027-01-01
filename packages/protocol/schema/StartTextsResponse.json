@@ -2,10 +2,10 @@
   "$id": "StartTextsResponse",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
-    "own": {
+    "minimal": {
       "type": "string"
     },
-    "plain": {
+    "own": {
       "type": "string"
     },
     "presets": {
@@ -339,7 +339,7 @@
   },
   "required": [
     "shared",
-    "plain",
+    "minimal",
     "own",
     "presets",
     "worktree",

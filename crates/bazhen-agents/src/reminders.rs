@@ -389,7 +389,7 @@ async fn reminder(
     if !launch.is_some_and(|launch| over.reaches(launch.external_ref.as_ref())) {
         return Ok(None);
     }
-    // The words speak of Bazhen's own, so a Plain agent, told none of those, is reminded of nothing.
+    // The words speak of Bazhen's own, so a Minimal agent, told none of those, is reminded of nothing.
     if !told_words(shared, agent).await? {
         return Ok(None);
     }

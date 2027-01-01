@@ -93,14 +93,14 @@ fn shows_the_human_alone_the_text_an_agent_was_given_at_its_launch() -> Res<()> 
     let AgentToldResponse::Told {
         parts,
         today,
-        plain,
+        minimal,
     } = shown.json()?
     else {
         return Err(shown.text().into());
     };
     let of: Vec<_> = parts.iter().map(|part| part.of).collect();
     assert_eq!(
-        (shown.status, of, today, plain),
+        (shown.status, of, today, minimal),
         (200, vec![ToldOf::Shared], TodaysText::Same, false)
     );
     let token = daemon.token_of(&agent)?;

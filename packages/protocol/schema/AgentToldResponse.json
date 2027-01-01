@@ -8,6 +8,9 @@
           "const": "told",
           "type": "string"
         },
+        "minimal": {
+          "type": "boolean"
+        },
         "parts": {
           "items": {
             "properties": {
@@ -17,7 +20,7 @@
                   "shared",
                   "preset",
                   "folder",
-                  "plain",
+                  "minimal",
                   "own",
                   "worktree"
                 ],
@@ -34,9 +37,6 @@
             "type": "object"
           },
           "type": "array"
-        },
-        "plain": {
-          "type": "boolean"
         },
         "today": {
           "oneOf": [
@@ -66,7 +66,7 @@
         "kind",
         "parts",
         "today",
-        "plain"
+        "minimal"
       ],
       "type": "object"
     },

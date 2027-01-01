@@ -429,7 +429,7 @@ fn names_the_config_folder_and_the_user_s_files_in_it_that_change_what_agents_ar
     for file in [
         "reminders/shortened.md",
         "prompts/preset.md",
-        "prompts/plain.md",
+        "prompts/minimal.md",
         "AGENTS.md",
     ] {
         super::texts::write(&f.config().join(file), "{{");
@@ -438,7 +438,7 @@ fn names_the_config_folder_and_the_user_s_files_in_it_that_change_what_agents_ar
         [before, answered()],
         [
             json!([]),
-            json!(["AGENTS.md", "prompts/plain.md", "reminders/shortened.md"])
+            json!(["AGENTS.md", "prompts/minimal.md", "reminders/shortened.md"])
         ]
     );
 }

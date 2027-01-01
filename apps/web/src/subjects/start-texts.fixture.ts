@@ -19,7 +19,7 @@ const SHARED: TextPiece[] = [
 /** What agents start with: a built-in preset, and one of the person's own that names a folder. */
 export const START_TEXTS: StartTextsResponse = {
   shared: SHARED,
-  plain: "You run in Bazhen, beside other agents. `bazhen --help` says how to reach them.",
+  minimal: "You run in Bazhen, beside other agents. `bazhen --help` says how to reach them.",
   own: "",
   presets: [
     {

@@ -43,7 +43,7 @@ function Part({ part: { of, text }, isAll, name, preset }: PartProps) {
       </div>
     );
   }
-  if (of === "plain") {
+  if (of === "minimal") {
     const { title, says } = NO_PRESET.minimal;
     return <Fold title={title} says={says} pieces={pieces(text)} isOpen />;
   }
@@ -172,7 +172,7 @@ export function AgentText({ id, size }: AgentTextProps) {
               <Today
                 texts={texts}
                 of={key}
-                isPlain={told.kind === "told" && told.plain}
+                isMinimal={told.kind === "told" && told.minimal}
                 isGone={told.kind === "told" && told.today === "gone"}
                 presets={presets}
               />
@@ -189,14 +189,14 @@ export function AgentText({ id, size }: AgentTextProps) {
 interface TodayProps {
   readonly texts: ReturnType<typeof useStartTexts>;
   readonly of: string | null;
-  readonly isPlain: boolean;
+  readonly isMinimal: boolean;
   readonly isGone: boolean;
   readonly presets: readonly PresetDefinition[];
 }
 
-function Today({ texts, of: key, isPlain, isGone, presets }: TodayProps) {
+function Today({ texts, of: key, isMinimal, isGone, presets }: TodayProps) {
   if (isGone) return <p>Its preset is no longer there, so it has no text today.</p>;
-  const ofNone = { of: isPlain ? "plain" : "text" } as const;
+  const ofNone = { of: isMinimal ? "minimal" : "text" } as const;
   const own = key === null && texts.read.status === "ready" && texts.read.answer.own !== "";
   return (
     <>

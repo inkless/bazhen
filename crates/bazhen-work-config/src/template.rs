@@ -8,18 +8,18 @@ use bazhen_protocol::text::{is_js_space, trim};
 /// names it fills in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
-    /// What every agent is told of Bazhen, but a Plain one.
+    /// What every agent is told of Bazhen, but a Minimal one.
     Bazhen,
     /// What an agent launched from a preset is told: Bazhen's text, then its preset.
     Preset,
-    /// What a Plain agent is told of Bazhen in place of that, the same words for each.
-    Plain,
+    /// What a Minimal agent is told of Bazhen in place of that, the same words for each.
+    Minimal,
     /// What an agent is sent when another sends it a message: the sender, then its words.
     AgentMail,
 }
 
 impl Kind {
-    pub const ALL: [Self; 4] = [Self::Bazhen, Self::Preset, Self::Plain, Self::AgentMail];
+    pub const ALL: [Self; 4] = [Self::Bazhen, Self::Preset, Self::Minimal, Self::AgentMail];
 
     /// Its file's name in the config folder's `prompts/`, less `.md`.
     #[must_use]
@@ -27,7 +27,7 @@ impl Kind {
         match self {
             Self::Bazhen => "bazhen",
             Self::Preset => "preset",
-            Self::Plain => "plain",
+            Self::Minimal => "minimal",
             Self::AgentMail => "agent-mail",
         }
     }
@@ -38,7 +38,7 @@ impl Kind {
         match self {
             Self::Bazhen => &["folder"],
             Self::Preset => &["bazhen", "title", "prompt"],
-            Self::Plain => &[],
+            Self::Minimal => &[],
             Self::AgentMail => &["sender", "from", "message"],
         }
     }
@@ -48,7 +48,7 @@ impl Kind {
     #[must_use]
     pub const fn required(self) -> &'static [&'static str] {
         match self {
-            Self::Bazhen | Self::Preset | Self::Plain => &[],
+            Self::Bazhen | Self::Preset | Self::Minimal => &[],
             Self::AgentMail => &["sender", "message"],
         }
     }

@@ -15,7 +15,7 @@ pub struct Snapshot {
     pub(crate) notices: Vec<PresetProblem>,
     pub(crate) bazhen: Template,
     pub(crate) preset: Template,
-    pub(crate) plain: Template,
+    pub(crate) minimal: Template,
     pub(crate) agent_mail: Template,
     /// The user's own words for every agent, trimmed, as they wrote them; empty where there are none.
     pub(crate) own: String,
@@ -31,7 +31,7 @@ impl std::fmt::Debug for Snapshot {
             .field("notices", &self.notices)
             .field("bazhen", &self.bazhen)
             .field("preset", &self.preset)
-            .field("plain", &self.plain)
+            .field("minimal", &self.minimal)
             .field("agent_mail", &self.agent_mail)
             .field("own", &self.own.len())
             .finish()
@@ -76,10 +76,10 @@ impl Snapshot {
         self.bazhen.render(&[("folder", FOLDER)])
     }
 
-    /// Bazhen's few words for a Plain agent; empty where they say nothing.
+    /// Bazhen's few words for a Minimal agent; empty where they say nothing.
     #[must_use]
-    pub fn plain(&self) -> String {
-        self.plain.render(&[])
+    pub fn minimal(&self) -> String {
+        self.minimal.render(&[])
     }
 
     /// The user's own words for every agent, told last and as they wrote them; empty for none.
@@ -112,13 +112,13 @@ impl Snapshot {
         parts
     }
 
-    /// The parts of what a Plain agent starts with: a few words on Bazhen, then the user's own for
+    /// The parts of what a Minimal agent starts with: a few words on Bazhen, then the user's own for
     /// every agent; none where neither says anything.
     #[must_use]
-    pub fn plain_parts(&self) -> Vec<(ToldOf, String)> {
-        let words = Some(self.plain()).filter(|text| !text.is_empty());
+    pub fn minimal_parts(&self) -> Vec<(ToldOf, String)> {
+        let words = Some(self.minimal()).filter(|text| !text.is_empty());
         let own = self.own_after(words.is_none());
-        let words = words.map(|text| (ToldOf::Plain, text));
+        let words = words.map(|text| (ToldOf::Minimal, text));
         words
             .into_iter()
             .chain(own.map(|text| (ToldOf::Own, text)))

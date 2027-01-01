@@ -110,7 +110,7 @@ describe("the text an agent got", () => {
 
   it("is named by what an agent without a preset was told: Minimal for nothing", async () => {
     const names = [];
-    for (const told of [TOLD.noPreset, TOLD.unkept, TOLD.nothing, TOLD.plain]) {
+    for (const told of [TOLD.noPreset, TOLD.unkept, TOLD.nothing, TOLD.minimal]) {
       await open(told, null);
       names.push(words("h2.starts-title"));
       unmount();
@@ -120,7 +120,7 @@ describe("the text an agent got", () => {
 
   it("has a Minimal agent's few words and the person's own, and today's of both a press away", async () => {
     const own = "Never push on a Friday.";
-    await open(TOLD.plain, null, "large", { ...START_TEXTS, plain: "Other words.", own });
+    await open(TOLD.minimal, null, "large", { ...START_TEXTS, minimal: "Other words.", own });
     const got = folds();
     await toToday();
     expect([got, words("[role=tabpanel] .starts-told")]).toEqual([

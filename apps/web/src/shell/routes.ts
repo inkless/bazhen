@@ -30,7 +30,7 @@ export type StartsPage =
   | { readonly of: "preset"; readonly key: string }
   | { readonly of: "text" }
   /** What a Minimal agent, one of no preset, gets in place of them all. */
-  | { readonly of: "plain" }
+  | { readonly of: "minimal" }
   /** The person's own words for every agent. */
   | { readonly of: "own" }
   | { readonly of: "reminders" }
@@ -134,7 +134,7 @@ export function parseRoute(path: string): Route | undefined {
 }
 
 /** The pages below `/presets/all`. */
-const FOR_ALL = ["text", "plain", "own", "reminders"] as const;
+const FOR_ALL = ["text", "minimal", "own", "reminders"] as const;
 
 /** The page below `/presets` that isn't a preset's own: two segments, so no preset's key is one. */
 function startsPage(group: string, [page = "", ...rest]: readonly string[]): Route | undefined {

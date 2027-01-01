@@ -23,6 +23,7 @@ use bazhen_protocol::names::Preset;
 use bazhen_protocol::presets::{
     FilledIn, PartOf, PresetsResponse, StartText, StartTextsResponse, TextPart, TextPiece, pieces,
 };
+use bazhen_protocol::told::ToldOf;
 use bazhen_work_config::Snapshot;
 
 use crate::task_verbs::{Granting, granting};
@@ -61,7 +62,7 @@ pub(crate) fn undefined(preset: &str, now: Option<&Preset>) -> String {
 /// started again if that was before the core kept it.
 pub(crate) fn told(config: &Path) -> Told {
     let config = crate::config::at(config);
-    let of_plain = config.clone();
+    let of_minimal = config.clone();
     Told::new(move |labels| {
         let (now, preset) = (config.current(), preset_of(labels));
         ToldNow {
@@ -69,14 +70,20 @@ pub(crate) fn told(config: &Path) -> Told {
             gone: preset.is_some_and(|preset| now.book().held(&preset).is_none()),
         }
     })
-    .and_plain(move || plain_prompt(&of_plain.current()))
+    .and_minimal(move || minimal_prompt(&of_minimal.current()))
 }
 
-/// The prompt a Plain agent starts with, in its parts, none of which a launch fills in.
-fn plain_prompt(now: &Snapshot) -> Prompt {
-    let parts = now.plain_parts().into_iter();
+/// The prompt a Minimal agent starts with, in its parts, none of which a launch fills in.
+fn minimal_prompt(now: &Snapshot) -> Prompt {
+    let parts = now.minimal_parts().into_iter();
     parts.fold(Prompt::default(), |prompt, (of, text)| {
-        prompt.with_as_written(of.name(), &text)
+        // Keep the original part name so old and new launches share one storage format.
+        let key = if of == ToldOf::Minimal {
+            "plain"
+        } else {
+            of.name()
+        };
+        prompt.with_as_written(key, &text)
     })
 }
 
@@ -115,7 +122,7 @@ pub(crate) async fn presets(State(core): State<RouteCore>) -> Response {
 const FILES: [&str; 5] = [
     "AGENTS.md",
     "prompts/bazhen.md",
-    "prompts/plain.md",
+    "prompts/minimal.md",
     crate::reminders::NEARLY_FULL,
     crate::reminders::SHORTENED,
 ];
@@ -134,7 +141,7 @@ pub(crate) async fn texts(State(core): State<RouteCore>) -> Response {
     match core.blocking(read).await {
         Ok((now, reminders)) => axum::Json(StartTextsResponse {
             shared: pieces(&now.shared(), &FilledIn::AT_LAUNCH),
-            plain: now.plain(),
+            minimal: now.minimal(),
             own: now.own().to_owned(),
             presets: now
                 .book()

@@ -145,7 +145,7 @@ describe("AgentFacts", () => {
       [TOLD.same, "worker"],
       [TOLD.gone, "worker"],
       [TOLD.noPreset, null],
-      [TOLD.plain, null],
+      [TOLD.minimal, null],
       [TOLD.unkept, "worker"],
       [TOLD.unkept, null],
       [TOLD.worktreeOnly, null],

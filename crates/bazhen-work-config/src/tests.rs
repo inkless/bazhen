@@ -294,7 +294,7 @@ fn names_a_prompt_placeholder_it_doesn_t_take_and_keeps_the_last_good_or_bazhen_
             ),
             problem(
                 "prompts/greeting.md",
-                "Bazhen has no prompt named greeting; it has bazhen, preset, plain, agent-mail, approver"
+                "Bazhen has no prompt named greeting; it has bazhen, preset, minimal, agent-mail, approver"
             ),
         ]
     );
@@ -429,7 +429,7 @@ fn says_nothing_a_person_typed_in_a_role_or_prompt_file_to_agents_or_the_log() {
 }
 
 /// Each prompt Bazhen's own files compose, by the SHA-256 of its text, so none changes unnoticed:
-/// for no preset, each built-in preset and a Plain agent at launch.
+/// for no preset, each built-in preset and a Minimal agent at launch.
 #[test]
 fn composes_each_shipped_prompt_byte_for_byte_as_it_is_recorded_here() {
     use sha2::Digest as _;
@@ -450,8 +450,11 @@ fn composes_each_shipped_prompt_byte_for_byte_as_it_is_recorded_here() {
             hash(&now.launch_prompt(Some(&preset(key)))),
         ));
     }
-    let plain: String = told_plain(&now).into_iter().map(|(_, text)| text).collect();
-    composed.push(("plain".to_owned(), hash(&plain)));
+    let minimal: String = told_minimal(&now)
+        .into_iter()
+        .map(|(_, text)| text)
+        .collect();
+    composed.push(("minimal".to_owned(), hash(&minimal)));
     let recorded = [
         (
             "launch",
@@ -470,7 +473,7 @@ fn composes_each_shipped_prompt_byte_for_byte_as_it_is_recorded_here() {
             "ec30137b7d521ccf7c02f26c49ad31dd142e9427286a4a2c765b663329c920a3",
         ),
         (
-            "plain",
+            "minimal",
             "90fe28d69bfe020a33d150e0235c5683de5f4143d34387eda2e2cd125b4cb9b9",
         ),
     ]
@@ -945,58 +948,64 @@ fn tells_an_agent_the_user_s_own_words_alone_where_bazhen_s_text_is_blank() {
     );
 }
 
-/// The parts of what a Plain agent starts with, by their names.
-fn told_plain(now: &Snapshot) -> Vec<(&'static str, String)> {
-    let parts = now.plain_parts().into_iter();
+/// The parts of what a Minimal agent starts with, by their names.
+fn told_minimal(now: &Snapshot) -> Vec<(&'static str, String)> {
+    let parts = now.minimal_parts().into_iter();
     parts.map(|(of, text)| (of.name(), text)).collect()
 }
 
 #[test]
-fn tells_a_plain_agent_its_short_text_and_then_the_user_s_own_words_and_nothing_else() {
-    let config = TempDir::new("plain");
+fn tells_a_minimal_agent_its_short_text_and_then_the_user_s_own_words_and_nothing_else() {
+    let config = TempDir::new("minimal");
     config.write("prompts/bazhen.md", "Bazhen's, in {{folder}}.");
     let read = Config::new(Some(config.path().to_owned()));
-    let shipped = include_str!("../config/prompts/plain.md").trim_end();
-    assert_eq!(told_plain(&read.current()), [("plain", shipped.to_owned())]);
+    let shipped = include_str!("../config/prompts/minimal.md").trim_end();
+    assert_eq!(
+        told_minimal(&read.current()),
+        [("minimal", shipped.to_owned())]
+    );
     config.write("AGENTS.md", "Be brief, {{name}}.\n");
-    config.write("prompts/plain.md", "\nYou run in Bazhen.\n");
+    config.write("prompts/minimal.md", "\nYou run in Bazhen.\n");
     let now = read.current();
     assert_eq!((now.problems(), now.notices()), (&[][..], &[][..]));
     assert_eq!(
-        told_plain(&now),
+        told_minimal(&now),
         [
-            ("plain", "You run in Bazhen.".to_owned()),
+            ("minimal", "You run in Bazhen.".to_owned()),
             ("own", "\n\nBe brief, {{name}}.".to_owned()),
         ]
     );
 }
 
 #[test]
-fn tells_a_plain_agent_the_user_s_own_words_alone_or_nothing_where_its_text_is_blank() {
-    let config = TempDir::new("plain-blank");
-    config.write("prompts/plain.md", " \n");
+fn tells_a_minimal_agent_the_user_s_own_words_alone_or_nothing_where_its_text_is_blank() {
+    let config = TempDir::new("minimal-blank");
+    config.write("prompts/minimal.md", " \n");
     let read = Config::new(Some(config.path().to_owned()));
-    let nothing = told_plain(&read.current());
+    let nothing = told_minimal(&read.current());
     config.write("AGENTS.md", "Be brief.");
     assert_eq!(
-        [nothing, told_plain(&read.current())],
+        [nothing, told_minimal(&read.current())],
         [vec![], vec![("own", "Be brief.".to_owned())]]
     );
 }
 
 #[test]
-fn takes_no_placeholder_in_a_plain_agent_s_text_and_says_so() {
-    let config = TempDir::new("plain-placeholder");
-    config.write("prompts/plain.md", "Look in {{folder}}.");
+fn takes_no_placeholder_in_a_minimal_agent_s_text_and_says_so() {
+    let config = TempDir::new("minimal-placeholder");
+    config.write("prompts/minimal.md", "Look in {{folder}}.");
     let now = Config::new(Some(config.path().to_owned())).current();
     assert_eq!(
         now.problems(),
         [problem(
-            "prompts/plain.md",
+            "prompts/minimal.md",
             "line 1: a placeholder this template doesn't take; it takes none; Bazhen's own stands"
         )]
     );
-    assert_eq!(told_plain(&now), told_plain(&Config::new(None).current()));
+    assert_eq!(
+        told_minimal(&now),
+        told_minimal(&Config::new(None).current())
+    );
 }
 
 #[test]
