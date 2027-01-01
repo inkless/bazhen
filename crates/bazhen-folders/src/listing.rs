@@ -7,6 +7,7 @@
 //! isn't UTF-8 and what is in a folder the layers leave out aren't. One that route refuses for who may write to it is listed all the same,
 //! as it tells the human why.
 
+use std::cmp::Reverse;
 use std::collections::VecDeque;
 use std::fmt::Write as _;
 use std::fs::File;
@@ -110,6 +111,14 @@ pub(crate) struct By<'a> {
     pub(crate) skips: &'a Skips,
 }
 
+/// A file found by a list that keeps the newest, with when it was written.
+struct Found {
+    file: FolderFile,
+    time: i128,
+    /// Named in `first`, so always kept.
+    pinned: bool,
+}
+
 /// A list as it is made.
 struct Listing<'a> {
     /// The folder listed, below the one served.
@@ -122,13 +131,20 @@ struct Listing<'a> {
     /// Asked before each folder in it.
     goes_on: &'a dyn Fn() -> bool,
     looked: usize,
+    /// Whether those written to last are kept where the folder holds more than `most` names.
+    newest: bool,
+    /// The files found for such a list, in the order they are found.
+    found: Vec<Found>,
     listed: FolderFiles,
 }
 
 /// The files in the folder at `below`, plain names under `root`, or in `root` itself where it is
 /// empty, as far as `reach` says; `root` is by its canonical path. Those in its top named in `first`
 /// come before the rest, by name, and those that hold old versions are marked, both `by` what is
-/// given. None where the folder isn't there, or something else is in its place.
+/// given. Where a folder holds more files than the list may name, those written to last are the
+/// ones kept, and those named in `first` always come; the files are still listed in the order they
+/// are found. Of a folder with more entries than are looked at (5,000), the newest may be missing.
+/// None where the folder isn't there, or something else is in its place.
 ///
 /// # Errors
 ///
@@ -142,7 +158,9 @@ pub(crate) fn list(
     by: By<'_>,
 ) -> io::Result<FolderFiles> {
     let mut listing = Listing::of(below, reach, first, by);
+    listing.newest = true;
     listing.look(root)?;
+    listing.finish();
     Ok(listing.listed)
 }
 
@@ -483,6 +501,8 @@ impl<'a> Listing<'a> {
             depth: DEPTH,
             goes_on: &|| true,
             looked: 0,
+            newest: false,
+            found: Vec::new(),
             listed: FolderFiles::default(),
         }
     }
@@ -537,7 +557,8 @@ impl<'a> Listing<'a> {
 
     /// Whether no more is to be looked at.
     fn full(&self) -> bool {
-        self.looked >= self.most.looked || self.listed.files.len() >= self.most.files
+        self.looked >= self.most.looked
+            || (!self.newest && self.listed.files.len() >= self.most.files)
     }
 
     /// What `name` is in the folder `at`, a link as itself. One that is there and can't be told may
@@ -632,22 +653,58 @@ impl<'a> Listing<'a> {
         if !self.holds(path, original.as_deref()) {
             return;
         }
-        if self.listed.files.len() >= self.most.files {
+        if !self.newest && self.listed.files.len() >= self.most.files {
             self.listed.more = true;
             return;
         }
+        let pinned = self.newest
+            && path.components().count() == 1
+            && path.to_str().is_some_and(|name| self.first.contains(&name));
         let Some((path, address)) = path.to_str().zip(address(&whole)) else {
             return;
         };
         let (bytes, modified_at) = size_and_time(stat);
-        self.listed.files.push(FolderFile {
+        let file = FolderFile {
             path: path.to_owned(),
             address,
             bytes,
             modified_at,
             kept: original.is_some(),
-        });
+        };
+        if self.newest {
+            self.found.push(Found {
+                file,
+                time: written(stat),
+                pinned,
+            });
+        } else {
+            self.listed.files.push(file);
+        }
     }
+
+    /// Keeps in `listed` the newest of those `found`, where there are more than `most` names, in the
+    /// order they were found; all of them otherwise.
+    fn finish(&mut self) {
+        if !self.newest {
+            return;
+        }
+        let found = std::mem::take(&mut self.found);
+        if found.len() <= self.most.files {
+            self.listed.files = found.into_iter().map(|found| found.file).collect();
+            return;
+        }
+        self.listed.more = true;
+        let mut kept: Vec<(usize, Found)> = found.into_iter().enumerate().collect();
+        kept.sort_unstable_by_key(|(at, found)| (!found.pinned, Reverse(found.time), *at));
+        kept.truncate(self.most.files);
+        kept.sort_unstable_by_key(|(at, _)| *at);
+        self.listed.files = kept.into_iter().map(|(_, found)| found.file).collect();
+    }
+}
+
+/// When a file of `stat` was written, in nanoseconds since the start of 1970, as it tells the time.
+fn written(stat: &Stat) -> i128 {
+    i128::from(stat.st_mtime.clamp(0, LATEST)) * 1_000_000_000 + i128::from(stat.st_mtime_nsec)
 }
 
 fn iso(ms: i64) -> String {
@@ -736,6 +793,15 @@ mod tests {
                 .into_iter()
                 .map(|file| file.path)
                 .collect()
+        }
+
+        /// Sets when the file at `path` of the task's folder was written.
+        fn wrote_at(&self, path: &str, at: SystemTime) {
+            let file = File::options()
+                .write(true)
+                .open(self.root.join("t").join(path))
+                .unwrap();
+            file.set_modified(at).unwrap();
         }
     }
 
@@ -985,6 +1051,62 @@ mod tests {
         served.write(&["z/one-more"]);
         let listed = served.list();
         assert_eq!((listed.files.len(), listed.more), (FOLDER.files, true));
+    }
+
+    #[test]
+    fn a_folder_past_its_limit_keeps_the_files_written_to_last_in_a_late_subfolder() {
+        let served = Served::new();
+        let many: Vec<String> = (0..FOLDER.files).map(|n| format!("a{n:04}")).collect();
+        let many: Vec<&str> = many.iter().map(String::as_str).collect();
+        served.write(&many);
+        served.write(&["z/newest.md"]);
+        let base = SystemTime::UNIX_EPOCH + Duration::from_hours(24);
+        for (n, name) in many.iter().enumerate() {
+            served.wrote_at(name, base + Duration::from_secs(u64::try_from(n).unwrap()));
+        }
+        served.wrote_at("z/newest.md", base + Duration::from_secs(1_000));
+        let listed = served.list();
+        let paths: Vec<&str> = listed.files.iter().map(|file| file.path.as_str()).collect();
+        assert_eq!((paths.len(), listed.more), (FOLDER.files, true));
+        assert_eq!(paths.first().copied(), Some("a0001"));
+        assert_eq!(paths.last().copied(), Some("z/newest.md"));
+    }
+
+    #[test]
+    fn a_pinned_file_written_long_ago_still_comes_in_a_folder_past_its_limit() {
+        let served = Served::new();
+        let many: Vec<String> = (0..FOLDER.files).map(|n| format!("a{n:04}")).collect();
+        let many: Vec<&str> = many.iter().map(String::as_str).collect();
+        served.write(&many);
+        served.write(&["z/newest.md", "plan.md"]);
+        let base = SystemTime::UNIX_EPOCH + Duration::from_hours(24);
+        served.wrote_at("plan.md", base - Duration::from_hours(1));
+        for (n, name) in many.iter().enumerate() {
+            served.wrote_at(name, base + Duration::from_secs(u64::try_from(n).unwrap()));
+        }
+        served.wrote_at("z/newest.md", base + Duration::from_secs(1_000));
+        let listed = served.list();
+        let paths: Vec<&str> = listed.files.iter().map(|file| file.path.as_str()).collect();
+        assert_eq!((paths.len(), listed.more), (FOLDER.files, true));
+        assert_eq!(paths.first().copied(), Some("plan.md"));
+        assert_eq!(paths.last().copied(), Some("z/newest.md"));
+        assert!(!paths.contains(&"a0000"));
+    }
+
+    #[test]
+    fn a_folder_under_its_limit_lists_as_before_whatever_the_times_are() {
+        let served = Served::new();
+        served.write(&["plan.md", "a.md", "b.md", "dir/c.md"]);
+        let base = SystemTime::UNIX_EPOCH + Duration::from_hours(24);
+        for (path, hours) in [("plan.md", 1), ("a.md", 2), ("b.md", 4), ("dir/c.md", 3)] {
+            served.wrote_at(path, base + Duration::from_hours(hours));
+        }
+        let listed = served.list();
+        let paths: Vec<&str> = listed.files.iter().map(|file| file.path.as_str()).collect();
+        assert_eq!(
+            (paths, listed.more),
+            (vec!["plan.md", "a.md", "b.md", "dir/c.md"], false)
+        );
     }
 
     #[test]
