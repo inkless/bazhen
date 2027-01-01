@@ -23,6 +23,7 @@ use bazhen_testkit::fake_chat::FakeChat;
 use bazhen_testkit::processes;
 use serde_json::{Value, json};
 
+use crate::reminders::{NEARLY_FULL, SHORTENED, mailed, write_reminders};
 use crate::support::{Daemon, Res, UP, terminal, wait_within};
 
 /// The opencode that `make test-opencode` installs.
@@ -306,8 +307,6 @@ fn comes_back_in_the_folder_it_moved_its_session_to() {
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn is_told_who_it_is_once_still_after_its_conversation_is_compacted() {
     bazhen_test_signal::require_sandbox().unwrap();
-    use crate::reminders::{NEARLY_FULL, SHORTENED, mailed, write_reminders};
-
     let model = FakeChat::start().unwrap();
     let daemon = daemon(&model).unwrap();
     let run = || -> Res<_> {
