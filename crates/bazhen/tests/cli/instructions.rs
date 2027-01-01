@@ -11,11 +11,12 @@ use crate::support::{Res, Scene};
 const LITERALS: [&str; 6] = ["86400", "TERM", "claude-code", "done", "idle", "worker"];
 
 /// What each placeholder stands for in a run. One in quotes, such as `"<question>"`, is any text.
-const PLACEHOLDERS: [(&str, &str); 12] = [
+const PLACEHOLDERS: [(&str, &str); 13] = [
     ("<address>", "https://example.com/12"),
     ("<agent>", "LK-2"),
     ("<brief>", "a brief"),
     ("<folder>", "size"),
+    ("<harness or launcher>", "codex"),
     ("<its folder>", "/tmp"),
     ("<project>", "notes"),
     ("<question's id>", "attn_1"),
@@ -136,6 +137,6 @@ fn takes_every_command_line_and_has_every_flag_the_instructions_name() -> Res<()
         }
     }
     assert_eq!(refused, []);
-    assert_eq!(without, ["prompts/preset.md"]);
+    assert_eq!(without, ["prompts/preset.md", "reminders/nearly-full.md"]);
     Ok(())
 }

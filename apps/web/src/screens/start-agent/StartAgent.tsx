@@ -26,7 +26,7 @@ import { useRecentFolders } from "../../subjects/folders.ts";
 import { useLaunchers } from "../../subjects/launchers.ts";
 import { useProjectRows } from "../../subjects/projects.ts";
 import { failureOf, refusalOf } from "../../subjects/refusal.ts";
-import { usePresets } from "../../subjects/presets.ts";
+import { NO_PRESET, usePresets } from "../../subjects/presets.ts";
 import { useLastRoom } from "../../terminal/last-room.ts";
 import { harnessName, MAY_WAIT_FOR_SIGN_IN } from "../agent/agent.ts";
 import { checkAgentName } from "../agent/RenameAgent.tsx";
@@ -182,22 +182,33 @@ function useStart({ onStarted, onGone, onLauncherChanged, onNotConnected }: Star
   return { start, pending, refused, forgetRefusal: () => setRefused(null) };
 }
 
-/** The choice of no preset, which no preset's key can be. */
-const PLAIN: Pick<PresetDefinition, "key" | "title" | "description" | "icon" | "color"> = {
-  key: "",
-  title: "Plain",
-  description:
-    "No preset, and only a few words about Bazhen. For a quick question or another repo.",
+type Choice = Pick<PresetDefinition, "key" | "title" | "description" | "icon" | "color">;
+
+/** The choices of no preset, whose keys no preset's can be. */
+const without = (key: string, { title, says }: { title: string; says: string }): Choice => ({
+  key,
+  title,
+  description: says,
   icon: null,
   color: null,
-};
+});
+const STANDARD = without("", NO_PRESET.standard);
+const MINIMAL = without("/minimal", NO_PRESET.minimal);
 
-/** The preset picked, or else Plain, which also stands in for one that has gone. */
+/** What a launch says of the choice of `key`: its preset, or how much an agent of none is told. */
+function startedAs(key: string): Pick<AgentLaunch, "instructions" | "preset"> {
+  if (key === STANDARD.key) return {};
+  return key === MINIMAL.key ? { instructions: "none" } : { preset: key };
+}
+
+const isPreset = ({ key }: Choice) => key !== STANDARD.key && key !== MINIMAL.key;
+
+/** The preset picked, or else Standard, which also stands in for one that has gone. */
 function usePresetChoice(isOpen: boolean) {
   const { read, readAgain } = usePresets(isOpen);
-  const [picked, pick] = useState(PLAIN.key);
-  const presets = [PLAIN, ...(read.status === "ready" ? read.presets : [])];
-  const preset = presets.find((one) => one.key === picked) ?? PLAIN;
+  const [picked, pick] = useState(STANDARD.key);
+  const presets: Choice[] = [STANDARD, MINIMAL, ...(read.status === "ready" ? read.presets : [])];
+  const preset = presets.find((one) => one.key === picked) ?? STANDARD;
   const why =
     read.status === "failed" ? `Couldn't read the presets: ${failureOf(read.error)}` : null;
   const isReading = read.status === "loading";
@@ -244,7 +255,7 @@ function PresetField({ id, isDisabled, hasRead, onRead, ...choice }: PresetField
             isDisabled={isDisabled}
             onPress={onRead}
           >
-            {preset.key === PLAIN.key ? "Read what presets say" : "Read what this preset says"}
+            {isPreset(preset) ? "Read what this preset says" : "Read what presets say"}
           </Button>
         </div>
       </fieldset>
@@ -403,7 +414,7 @@ function StartForm({
     }
     const launch = {
       ...asked,
-      ...(preset.key === PLAIN.key ? { instructions: "none" as const } : { preset: preset.key }),
+      ...startedAs(preset.key),
       ...(model === null ? {} : { model: model.id }),
       ...(effort === null ? {} : { effort }),
       ...(mode === null ? {} : { permissionMode: mode }),
@@ -551,7 +562,7 @@ function StartForm({
             hasRead={hasRead}
             onRead={() => {
               setHasRead(true);
-              onRead(preset.key === PLAIN.key ? undefined : preset.key);
+              onRead(isPreset(preset) ? preset.key : undefined);
             }}
           />
         ) : (

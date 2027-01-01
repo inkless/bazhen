@@ -49,7 +49,7 @@ Settings in the app lists the same under **Skills**. Press **Read** beside one t
 
 ## Who gets them, and when
 
-Every agent Bazhen starts gets them, but a Plain one and one that works on another computer.
+Every agent Bazhen starts gets them, but a Minimal one and one that works on another computer.
 
 - **A skill you change**: an agent reads the new text the next time it uses the skill.
 - **One you add or remove**: agents get the list as it is when they start, or are started again. A running

@@ -1,6 +1,6 @@
 import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
 import { PageLink } from "../../shell/PageMessage.tsx";
-import type { usePresets } from "../../subjects/presets.ts";
+import { NO_PRESET, type usePresets } from "../../subjects/presets.ts";
 import { PresetIcon } from "../fleet/PresetIcon.tsx";
 import { failureOf } from "../../subjects/refusal.ts";
 import { DocsLink } from "../presets/WhichFile.tsx";
@@ -9,18 +9,14 @@ import "./parts.css";
 
 /** What is told besides the presets, and the person's file for each. */
 const FOR_ALL = [
-  {
-    of: "plain",
-    title: "Plain",
-    says: "No preset: only a few words about Bazhen.",
-    file: "prompts/plain.md",
-  },
+  { of: "text", ...NO_PRESET.standard },
+  { of: "plain", ...NO_PRESET.minimal },
   { of: "own", title: "All agents", says: "What you tell every agent.", file: "AGENTS.md" },
 ] as const;
 
 /**
- * What agents are told: each preset, a Plain agent's few words, and the person's own words for all,
- * each with the way to read it.
+ * What agents are told: each preset, what one without a preset is told, and the person's own words for
+ * all, each with the way to read it.
  */
 export function PresetList({ read }: Pick<ReturnType<typeof usePresets>, "read">) {
   if (read.status === "loading") return null;

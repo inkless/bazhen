@@ -233,6 +233,10 @@ const choose = (name: string) => chooseOf("Project", name);
 
 const presets = () => [...document.querySelectorAll<HTMLInputElement>(".start-agent-preset input")];
 const preset = () => presets().find((input) => input.checked)?.value;
+const chosenTitle = () =>
+  presets()
+    .find((input) => input.checked)
+    ?.parentElement?.querySelector(".start-agent-preset-title")?.textContent;
 const pickPreset = (key: string) =>
   act(() =>
     presets()
@@ -362,8 +366,9 @@ const openEfforts = (reply: () => unknown = () => STARTED, own?: object) =>
   );
 
 describe("reading what presets say from the start form", () => {
-  it("goes to every preset's text for Plain, and to the chosen one's for any other", async () => {
+  it("goes to every preset's text for one of no preset, and to the chosen one's for any other", async () => {
     open(noAnswer);
+    pickPreset("/minimal");
     await press("Read what presets say");
     await press("Back to it");
     chooseWorker();
@@ -402,7 +407,7 @@ describe("StartAgent", () => {
     await pickHarness("Codex");
     await press("Start");
     expect(launches().map((l) => l.body)).toEqual([
-      { harness: "codex", cwd: "~/src/lark", project: { none: true }, instructions: "none" },
+      { harness: "codex", cwd: "~/src/lark", project: { none: true } },
     ]);
   });
 
@@ -608,12 +613,7 @@ describe("StartAgent", () => {
     await press("Start");
     expect([where, launches().map((l) => [l.path, l.body])]).toEqual([
       "Starts in /made/lark",
-      [
-        [
-          "/v1/agents",
-          { harness: "claude-code", cwd: "/made/lark", project: "lark", instructions: "none" },
-        ],
-      ],
+      [["/v1/agents", { harness: "claude-code", cwd: "/made/lark", project: "lark" }]],
     ]);
   });
 
@@ -658,7 +658,7 @@ describe("StartAgent", () => {
     ]);
   });
 
-  it("draws the icon and color a role's file gives it, whichever role that is, and none for Plain", async () => {
+  it("draws the icon and color a role's file gives it, whichever role that is, and none for no preset", async () => {
     const marked = { icon: "flask", color: "cyan" } as const;
     open(
       () => STARTED,
@@ -672,29 +672,30 @@ describe("StartAgent", () => {
     });
     expect(icons).toEqual([
       ["", undefined],
+      ["/minimal", undefined],
       ["lead", undefined],
       ["worker", "cyan"],
     ]);
   });
 
-  it("opens with Plain in a project as in No project, and keeps the preset picked", async () => {
+  it("opens with Standard in a project as in No project, and keeps the preset picked", async () => {
     const { fake } = open(() => STARTED);
     await settled();
     fleet(fake, [["lark", [1]]]);
-    const seen = [preset()];
+    const seen = [chosenTitle()];
     await choose("lark");
-    seen.push(preset());
+    seen.push(chosenTitle());
     pickPreset("worker");
     await choose("No project");
-    seen.push(preset());
-    expect(seen).toEqual(["", "", "worker"]);
+    seen.push(chosenTitle());
+    expect(seen).toEqual(["Standard", "Standard", "Worker"]);
   });
 
-  it("starts a Plain agent on no instructions, in a project too", async () => {
+  it("starts a Minimal agent on no instructions, in a project too", async () => {
     const { fake, launches } = open(() => STARTED);
     fleet(fake, [["lark", [1, 2]]]);
     await choose("lark");
-    pickPreset("");
+    pickPreset("/minimal");
     await press("Start");
     expect(launches().map((l) => [l.path, l.body])).toEqual([
       [
@@ -716,7 +717,7 @@ describe("StartAgent", () => {
     await press("Start");
     expect([offered, said, launches().map((l) => [l.path, l.body])]).toEqual([
       ["Default", "Ask first", "Accept edits", "Auto", "Plan only"],
-      expect.stringContaining("Plain · permissions: Plan only"),
+      expect.stringContaining("Standard · permissions: Plan only"),
       [
         ["/v1/agents", expect.objectContaining({ permissionMode: "plan" })],
         ["/v1/presets/worker/agents", expect.objectContaining({ permissionMode: "plan" })],
@@ -734,7 +735,7 @@ describe("StartAgent", () => {
     const said = [summary(), notice()];
     await press("Start");
     expect([said, launches().map((l) => l.body)]).toEqual([
-      [expect.stringContaining("Codex · Plain · permissions: Ask ·"), ""],
+      [expect.stringContaining("Codex · Standard · permissions: Ask ·"), ""],
       [expect.objectContaining({ harness: "codex", permissionMode: "ask" })],
     ]);
   });
@@ -803,7 +804,7 @@ describe("StartAgent", () => {
     const shown = selectButton("Model")?.textContent;
     await press("Start");
     expect([said, shown, launches().map((l) => [l.path, l.body])]).toEqual([
-      expect.stringContaining("Plain · model: Opus ·"),
+      expect.stringContaining("Standard · model: Opus ·"),
       "Model: Opus",
       [
         ["/v1/agents", expect.objectContaining({ model: "opus" })],
@@ -847,7 +848,7 @@ describe("StartAgent", () => {
     const said = summary();
     await press("Start");
     expect([said, launches().map((l) => l.body)]).toEqual([
-      expect.stringContaining("claude-gateway · Plain · model: some-model"),
+      expect.stringContaining("claude-gateway · Standard · model: some-model"),
       [
         expect.objectContaining({
           harness: "claude-code",
@@ -1150,7 +1151,7 @@ describe("StartAgent", () => {
     expect([launches().length, alerts(), summary(), conversationWords()]).toEqual([
       1,
       ["claude-code lists no such session"],
-      "wren · Claude Code · Plain · ~/src/lark",
+      "wren · Claude Code · Standard · ~/src/lark",
       expect.stringContaining("The last one: Older"),
     ]);
   });
@@ -1193,7 +1194,7 @@ describe("StartAgent", () => {
     await press("Start");
     expect([...said, launches().map((l) => l.path)]).toEqual([
       [expect.stringContaining("no config folder")],
-      1,
+      2,
       ["/v1/agents"],
     ]);
   });
@@ -1230,8 +1231,8 @@ describe("StartAgent", () => {
     expect([failed, again, focused, presets().map(({ value }) => value), presetsWait()]).toEqual([
       [["Couldn't read the presets: Bazhen is too busy to answer right now."], undefined],
       [[], "Reading the presets…", undefined],
-      expect.stringContaining("Plain"),
-      ["", "lead", "worker"],
+      expect.stringContaining("Standard"),
+      ["", "/minimal", "lead", "worker"],
       undefined,
     ]);
   });
@@ -1259,7 +1260,7 @@ describe("StartAgent", () => {
     const before = preset();
     pickPreset("");
     await act(async () => late.resolve(PRESETS));
-    expect([before, presets().length, preset()]).toEqual(["", 3, ""]);
+    expect([before, presets().length, preset()]).toEqual(["", 4, ""]);
   });
 
   it("starts an agent at the room the page last gave a terminal, a try again under its key", async () => {
@@ -1441,7 +1442,7 @@ describe("the effort in the start form", () => {
     const said = summary();
     await press("Start");
     expect([said, launches().map((l) => l.body)]).toEqual([
-      expect.stringContaining("Plain · model: Opus · effort: max ·"),
+      expect.stringContaining("Standard · model: Opus · effort: max ·"),
       [expect.objectContaining({ model: "opus", effort: "max" })],
     ]);
   });

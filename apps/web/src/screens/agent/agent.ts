@@ -8,7 +8,7 @@ import type {
 } from "@bazhen/protocol/web";
 import { agentLabel } from "../../subjects/agent-name.tsx";
 import type { AgentDetail } from "../../subjects/agent.ts";
-import { presetOf } from "../../subjects/presets.ts";
+import { NO_PRESET, presetOf } from "../../subjects/presets.ts";
 import type { FleetLine } from "../fleet/line.ts";
 
 /** What the head says of an agent: its lamp's facts, what it is called, and where and as what it works. */
@@ -37,14 +37,13 @@ const HARNESSES: Readonly<Record<string, string>> = {
 export const harnessName = (harness: HarnessId): string => HARNESSES[harness] ?? harness;
 
 /**
- * What an agent was started as: its preset by name, or without one Plain where it is known to be one
- * of the start form's, which Bazhen tells a few words, and once told nothing. One started by command
- * is told Bazhen's text.
+ * What an agent was started as: its preset by name, or without one Minimal where it is known to be
+ * told only a few words, or, as once, nothing; else Standard, which is told Bazhen's text.
  */
 export function presetName(preset: string | null, told?: AgentToldResponse): string {
   if (preset !== null) return preset.charAt(0).toUpperCase() + preset.slice(1);
-  const isPlain = told?.kind === "nothing" || (told?.kind === "told" && told.plain);
-  return isPlain ? "Plain" : "No preset";
+  const isMinimal = told?.kind === "nothing" || (told?.kind === "told" && told.plain);
+  return (isMinimal ? NO_PRESET.minimal : NO_PRESET.standard).title;
 }
 
 /**

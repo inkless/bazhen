@@ -17,7 +17,7 @@ import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import type { SizeClass } from "../../shell/Shell.tsx";
 import { useStartForm } from "../../shell/start-form.ts";
 import { WayBack, WayBackButton } from "../../shell/WayBack.tsx";
-import { usePresets } from "../../subjects/presets.ts";
+import { NO_PRESET, usePresets } from "../../subjects/presets.ts";
 import { useSkill, useSkills } from "../../subjects/skills.ts";
 import { useStartTexts } from "../../subjects/start-texts.ts";
 import { harnessName } from "../agent/agent.ts";
@@ -39,8 +39,8 @@ type Titled = Pick<PresetDefinition, "key" | "title">;
 
 /** What the page `show` is called. */
 function titleOf(show: TodaysPage, presets: readonly Titled[]): string {
-  if (show.of === "text") return "Bazhen's text";
-  if (show.of === "plain") return "Plain";
+  if (show.of === "text") return NO_PRESET.standard.title;
+  if (show.of === "plain") return NO_PRESET.minimal.title;
   if (show.of === "own") return "All agents";
   if (show.of === "reminders") return "Reminders";
   if (show.of === "skill") return show.name;
@@ -67,9 +67,13 @@ function List({ at, presets, tools, skills }: ListProps) {
     [
       "Presets",
       // Beside them, as in the start form.
-      [...presets.map(({ key }) => ({ of: "preset", key }) as const), { of: "plain" }],
+      [
+        ...presets.map(({ key }) => ({ of: "preset", key }) as const),
+        { of: "text" },
+        { of: "plain" },
+      ],
     ],
-    ["Shared", [{ of: "own" }, { of: "text" }, { of: "reminders" }]],
+    ["Shared", [{ of: "own" }, { of: "reminders" }]],
     ["Skills", skills.map((name) => ({ of: "skill", name }))],
     ["Bazhen's tools", tools.map(({ harness }) => ({ of: "tools", harness }))],
   ];
@@ -187,16 +191,13 @@ function OwnPage({ own }: { readonly own: string }) {
   );
 }
 
-/** The few words on Bazhen that a Plain agent starts with. */
-function PlainPage({ plain }: { readonly plain: string }) {
+/** The few words on Bazhen that a Minimal agent starts with. */
+function MinimalPage({ plain }: { readonly plain: string }) {
   const name = "prompts/plain.md";
   const { isThere } = useOwnFile(name);
   return (
     <>
-      <Says>
-        For an agent started as Plain: no preset, and only a few words about Bazhen. It gets no
-        reminders.
-      </Says>
+      <Says>{NO_PRESET.minimal.says} It gets no reminders.</Says>
       <WhichFile name={name}>
         {isThere === true && plain === "" && "It says nothing. "}
         What you write in <code>AGENTS.md</code> is added after it.{" "}
@@ -305,7 +306,8 @@ function Body({ show, texts, presets, missing }: BodyProps) {
     return (
       <>
         <Says>
-          How to work with Bazhen, for every agent but a Plain one. <Marked />
+          Every agent gets this but a {NO_PRESET.minimal.title} one; a preset adds its own.{" "}
+          <Marked />
         </Says>
         <WhichFile name="prompts/bazhen.md">
           What you write in <code>AGENTS.md</code> is added after it.{" "}
@@ -317,7 +319,7 @@ function Body({ show, texts, presets, missing }: BodyProps) {
       </>
     );
   }
-  if (show.of === "plain") return <PlainPage plain={texts.plain} />;
+  if (show.of === "plain") return <MinimalPage plain={texts.plain} />;
   if (show.of === "own") return <OwnPage own={texts.own} />;
   if (show.of === "reminders") {
     return (

@@ -100,11 +100,11 @@ test("an agent is started in a project, as a Worker, in the project's folder", a
   // The button is beside the project's agents, so the dialog opens on it.
   const chosen = dialog.getByRole("button", { name: /^Project:/ });
   await expect(chosen).toContainText(project);
-  const plain = dialog.getByRole("radio", { name: /^Plain/ });
-  await expect(plain).toBeChecked();
-  await expectWholeInView(dialog, "Plain", "Lead");
+  const standard = dialog.getByRole("radio", { name: /^Standard/ });
+  await expect(standard).toBeChecked();
+  await expectWholeInView(dialog, "Standard", "Lead");
   await chooseProject(page, dialog, "No project");
-  await expect(dialog.getByRole("radio", { name: /^Plain/ })).toBeChecked();
+  await expect(dialog.getByRole("radio", { name: /^Standard/ })).toBeChecked();
   await expect(dialog.getByRole("radio", { name: /^Lead/ })).toBeEnabled();
 
   await chosen.click();
@@ -113,7 +113,7 @@ test("an agent is started in a project, as a Worker, in the project's folder", a
   await expect(chosen).toBeFocused();
   await chooseProject(page, dialog, project);
   await expect(dialog.getByText(`Starts in ${folder}`)).toBeVisible();
-  await expect(plain).toBeChecked();
+  await expect(standard).toBeChecked();
   await dialog.getByText("Worker", { exact: true }).click();
   await expect(dialog.getByRole("radio", { name: /^Worker/ })).toBeChecked();
 
@@ -196,8 +196,8 @@ test("the chosen role and Start show as the start dialog opens, and Name is a sc
   const dialog = page.getByRole("dialog", { name: "Start an agent" });
   await chooseProject(page, dialog, "No project");
   await expect(dialog.getByRole("radio", { name: /^Worker/ })).toBeAttached();
-  const plain = dialog.getByRole("radio", { name: /^Plain/ });
-  await expect(plain).toBeChecked();
+  const standard = dialog.getByRole("radio", { name: /^Standard/ });
+  await expect(standard).toBeChecked();
 
   for (const size of [
     { width: 1280, height: 800 },
@@ -205,7 +205,7 @@ test("the chosen role and Start show as the start dialog opens, and Name is a sc
   ]) {
     await page.setViewportSize(size);
     await dialog.locator(".dialog-body").evaluate((body) => body.scrollTo(0, 0));
-    await expect(plain).toBeInViewport({ ratio: 1 });
+    await expect(standard).toBeInViewport({ ratio: 1 });
     await expect(dialog.getByRole("button", { name: "Start", exact: true })).toBeInViewport({
       ratio: 1,
     });

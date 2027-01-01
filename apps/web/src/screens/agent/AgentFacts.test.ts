@@ -159,12 +159,12 @@ describe("AgentFacts", () => {
       ["Worker changed since", "Worker", to],
       ["Worker", "Worker", to],
       ["Worker", "Worker", to],
-      ["No preset", "No preset", to],
-      ["Plain", "Plain", to],
+      ["Standard", "Standard", to],
+      ["Minimal", "Minimal", to],
       ["Worker", "Worker", to],
-      ["No preset", "No preset", to],
-      ["Plain", "Plain", to],
-      ["Plain Bazhen told it nothing", undefined, undefined],
+      ["Standard", "Standard", to],
+      ["Minimal", "Minimal", to],
+      ["Minimal Bazhen told it nothing", undefined, undefined],
     ]);
   });
 

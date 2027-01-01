@@ -125,9 +125,9 @@ and prints who replied and the reply's id; the reply arrives as mail. An agent m
 as a note for later, but not with --wait or --reply. To be woken at a later time, it leaves
 sleep 7200; bazhen agents send <its id> \"check the build\" running in the background and ends its turn.
 Between two claude-code agents, their own SendMessage comes first, by name, and send is for when that
-doesn't reach the agent, for --wait and --reply, and to answer what came by send. No wait here sees a
-message sent with SendMessage, so wait idle may exit before the agent has begun on it; SendMessage's
-own notify_when_idle tells when the agent is done with it.
+doesn't reach the agent or says the message is held, for --wait and --reply, and to answer what came by
+send. No wait here sees a message sent with SendMessage, so wait idle may exit before the agent has
+begun on it; SendMessage's own notify_when_idle tells when the agent is done with it.
 notes shows the folder an agent keeps its own notes in, or sets it, as notes/printer-setup: a project,
 then a folder in it, which need not be there yet. It takes the place of the one the agent's preset
 names, and --none gives that one back. No file is moved, and the agent is told.

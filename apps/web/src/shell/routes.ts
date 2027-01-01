@@ -29,7 +29,7 @@ export type Route =
 export type StartsPage =
   | { readonly of: "preset"; readonly key: string }
   | { readonly of: "text" }
-  /** What a Plain agent, one of no preset, gets in place of them all. */
+  /** What a Minimal agent, one of no preset, gets in place of them all. */
   | { readonly of: "plain" }
   /** The person's own words for every agent. */
   | { readonly of: "own" }

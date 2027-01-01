@@ -51,7 +51,7 @@ export const NoPreset = () => <Over told={TOLD.noPreset} preset={null} />;
 
 export const Plain = () => <Over told={TOLD.plain} preset={null} />;
 
-/** A Plain agent from before there were words for one. */
+/** A Minimal agent from before there were words for one. */
 export const ToldNothing = () => <Over told={TOLD.nothing} preset={null} />;
 
 /** From before the parts of a text were kept. */

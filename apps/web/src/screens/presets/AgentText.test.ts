@@ -98,7 +98,7 @@ describe("the text an agent got", () => {
       ofPreset.length,
       words("h2.starts-title"),
       words("mark").length > 0,
-    ]).toEqual(["Release writer Your own preset", 4, ["No preset"], true]);
+    ]).toEqual(["Release writer Your own preset", 4, ["Standard"], true]);
   });
 
   it("has the person's own words for all below the shared text of today, for no preset", async () => {
@@ -108,24 +108,24 @@ describe("the text an agent got", () => {
     expect(words("[role=tabpanel] .starts-opening .starts-told")).toEqual([own]);
   });
 
-  it("is named by what an agent without a preset was told: Plain for nothing", async () => {
+  it("is named by what an agent without a preset was told: Minimal for nothing", async () => {
     const names = [];
     for (const told of [TOLD.noPreset, TOLD.unkept, TOLD.nothing, TOLD.plain]) {
       await open(told, null);
       names.push(words("h2.starts-title"));
       unmount();
     }
-    expect(names).toEqual([["No preset"], ["No preset"], ["Plain"], ["Plain"]]);
+    expect(names).toEqual([["Standard"], ["Standard"], ["Minimal"], ["Minimal"]]);
   });
 
-  it("has a Plain agent's few words and the person's own, and today's of both a press away", async () => {
+  it("has a Minimal agent's few words and the person's own, and today's of both a press away", async () => {
     const own = "Never push on a Friday.";
     await open(TOLD.plain, null, "large", { ...START_TEXTS, plain: "Other words.", own });
     const got = folds();
     await toToday();
     expect([got, words("[role=tabpanel] .starts-told")]).toEqual([
       [
-        ["Plain A few words about Bazhen", true],
+        ["Minimal A few words about Bazhen, nothing more.", true],
         ["All agents What you tell them, in AGENTS.md", true],
       ],
       ["Other words.", own],
