@@ -16,7 +16,7 @@ use crate::api::{Api, ApiError};
 use crate::children;
 use crate::mail;
 use crate::state::State;
-use crate::usage::Reader;
+use crate::usage::UsageCache;
 
 /// How long an answer that says no more is read on before it is seen whether its client has ended.
 const QUIET: Duration = Duration::from_secs(2);
@@ -101,7 +101,7 @@ pub(crate) struct Teller {
     /// Where each state goes that is another than the one before, for its permission requests.
     asks: Sender<State>,
     /// Held while the state is read, so an older one is never kept over a newer one.
-    reading: Mutex<Reader>,
+    reading: Mutex<UsageCache>,
     /// The messages opencode took that the daemon wasn't told of yet. Held while a state is told,
     /// so an older one never lands after a newer one.
     took: Mutex<Vec<String>>,
@@ -153,7 +153,7 @@ impl Teller {
     /// else is read meanwhile.
     pub(crate) fn put_read(
         &self,
-        read: impl FnOnce(&mut Reader) -> Result<State, ApiError>,
+        read: impl FnOnce(&mut UsageCache) -> Result<State, ApiError>,
     ) -> Result<bool, ApiError> {
         let mut reading = self.reading.lock().unwrap_or_else(PoisonError::into_inner);
         Ok(self.put(read(&mut reading)?))

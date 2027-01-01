@@ -16,7 +16,7 @@ use crate::api::{Api, ApiError};
 use crate::events::{Followed, is_id, watch};
 use crate::report::{Hook, Teller};
 use crate::screen::{active, is_root};
-use crate::usage::Reader;
+use crate::usage::UsageCache;
 
 /// The events after which another state may be read.
 pub(crate) const EVENTS: &str = "/api/event?types=session.execution.started\
@@ -86,23 +86,23 @@ impl State {
         api: &Api,
         session: &str,
         (root, active): (Value, Vec<String>),
-        reader: Option<&mut Reader>,
+        cache: Option<&mut UsageCache>,
     ) -> Result<Self, ApiError> {
         let mut state = Self::idle(session);
         state.active = active;
         state.read_waiting(api)?;
         // Others' jobs are on that server too.
         state.background = background(api, &format!("?sessionID={session}&descendants=true"))?;
-        if let Some(reader) = reader {
-            state.measure(api, reader, &root);
+        if let Some(cache) = cache {
+            state.measure(api, cache, &root);
         }
         Ok(state)
     }
 
-    fn measure(&mut self, api: &Api, reader: &mut Reader, root: &Value) {
+    fn measure(&mut self, api: &Api, cache: &mut UsageCache, root: &Value) {
         self.usage = root
             .get("data")
-            .and_then(|data| reader.read(&self.session, data, |path| api.get(path).ok()));
+            .and_then(|data| cache.report(&self.session, data, |path| api.get(path).ok()));
     }
 
     /// This state of an agent whose server was found `on` that computer, and `there`.
@@ -137,7 +137,7 @@ impl State {
         &self,
         api: &Api,
         started: &[String],
-        reader: &mut Reader,
+        cache: &mut UsageCache,
     ) -> Result<Self, ApiError> {
         let mut next = Self::idle(&self.session);
         next.active = active(api)?;
@@ -151,7 +151,7 @@ impl State {
         next.read_waiting(api)?;
         next.background = background(api, "")?;
         if let Ok(root) = api.get(&format!("/api/session/{}", next.session)) {
-            next.measure(api, reader, &root);
+            next.measure(api, cache, &root);
         }
         Ok(next)
     }

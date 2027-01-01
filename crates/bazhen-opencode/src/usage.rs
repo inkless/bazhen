@@ -10,14 +10,14 @@ use crate::plain::is_plain;
 
 /// Shared by event and mail reads. Keep only the small report and model limits, never message text.
 #[derive(Default)]
-pub(crate) struct Reader {
+pub(crate) struct UsageCache {
     last: Option<(String, u64, Option<Value>)>,
     windows: Option<(String, HashMap<String, u64>)>,
 }
 
-impl Reader {
+impl UsageCache {
     /// A failure costs only this reading. Even then, don't ask again at the same revision.
-    pub(crate) fn read(
+    pub(crate) fn report(
         &mut self,
         session: &str,
         root: &Value,
@@ -60,7 +60,7 @@ impl Reader {
             .and_then(|dir| {
                 let (folder, windows) = self.windows.get_or_insert_with(|| {
                     let path = format!("/api/model?location[directory]={}", encoded(dir));
-                    (dir.to_owned(), limits(get(&path)))
+                    (dir.to_owned(), limits(get(&path).as_ref()))
                 });
                 if folder == dir {
                     windows.get(&name).copied()
@@ -80,8 +80,8 @@ fn name_of(model: &Value) -> Option<String> {
         .then_some(name)
 }
 
-fn limits(reply: Option<Value>) -> HashMap<String, u64> {
-    let models = reply.as_ref().and_then(|r| r.get("data")?.as_array());
+fn limits(reply: Option<&Value>) -> HashMap<String, u64> {
+    let models = reply.and_then(|r| r.get("data")?.as_array());
     models
         .into_iter()
         .flatten()
@@ -135,11 +135,11 @@ mod tests {
         let mut root = json!({"model":model,"time":{"updated":1},"location":{"directory":"/a b"}});
         let step = json!({"type":"assistant","id":"m1","model":model,"content":"private",
             "tokens":{"input":10,"output":5,"reasoning":1,"cache":{"read":20,"write":3}}});
-        let mut reader = Reader::default();
+        let mut cache = UsageCache::default();
         let offered = json!({"providerID":"fake","id":"one","limit":{"context":100000}});
         let mut paths = Vec::new();
         let mut read = |root: &Value, messages: Value| {
-            reader.read("ses_one", root, |path| {
+            cache.report("ses_one", root, |path| {
                 paths.push(path.to_owned());
                 if path == "/api/model?location[directory]=/a%20b" {
                     return Some(json!({"data":[offered]}));
@@ -171,11 +171,11 @@ mod tests {
         assert!(switched["used"].is_null() && switched["window"].is_null());
         assert_eq!(paths.len(), 6);
 
-        let mut fresh = Reader::default();
-        let partial = fresh.read("ses_one", &root, |_| None).unwrap();
+        let mut fresh = UsageCache::default();
+        let partial = fresh.report("ses_one", &root, |_| None).unwrap();
         assert_eq!(partial, switched);
         assert_eq!(
-            fresh.read("ses_one", &root, |_| panic!("asked again")),
+            fresh.report("ses_one", &root, |_| panic!("asked again")),
             Some(partial)
         );
     }
