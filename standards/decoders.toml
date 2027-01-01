@@ -9,12 +9,12 @@
 
 [FOREIGN_MACROS."tracing::debug"]
 reason = """\
-  read tracing@0.1.44 src/macros.rs and tracing-core@0.1.36 src/lib.rs (metadata!, \
+  read tracing@0.1.45 src/macros.rs and tracing-core@0.1.36 src/lib.rs (metadata!, \
   identify_callsite!): expansion writes no impl"""
 
 [FOREIGN_MACROS."tracing::debug".read.tracing]
-version = "0.1.44"
-checksum = "63e71662fa4b2a2c3a26f570f037eb95bb1f85397f3cd8076caed2f026a6d100"
+version = "0.1.45"
+checksum = "9261c4c33832b1ab2d4467efefbcb48b616461db0bc85dbbb398ef8058d71e77"
 
 [FOREIGN_MACROS."tracing::debug".read.tracing-core]
 version = "0.1.36"
@@ -22,12 +22,12 @@ checksum = "db97caf9d906fbde555dd62fa95ddba9eecfd14cb388e4f491a66d74cd5fb79a"
 
 [FOREIGN_MACROS."tracing::error"]
 reason = """\
-  read tracing@0.1.44 src/macros.rs and tracing-core@0.1.36 src/lib.rs (metadata!, \
+  read tracing@0.1.45 src/macros.rs and tracing-core@0.1.36 src/lib.rs (metadata!, \
   identify_callsite!): expansion writes no impl"""
 
 [FOREIGN_MACROS."tracing::error".read.tracing]
-version = "0.1.44"
-checksum = "63e71662fa4b2a2c3a26f570f037eb95bb1f85397f3cd8076caed2f026a6d100"
+version = "0.1.45"
+checksum = "9261c4c33832b1ab2d4467efefbcb48b616461db0bc85dbbb398ef8058d71e77"
 
 [FOREIGN_MACROS."tracing::error".read.tracing-core]
 version = "0.1.36"
@@ -35,12 +35,12 @@ checksum = "db97caf9d906fbde555dd62fa95ddba9eecfd14cb388e4f491a66d74cd5fb79a"
 
 [FOREIGN_MACROS."tracing::info"]
 reason = """\
-  read tracing@0.1.44 src/macros.rs and tracing-core@0.1.36 src/lib.rs (metadata!, \
+  read tracing@0.1.45 src/macros.rs and tracing-core@0.1.36 src/lib.rs (metadata!, \
   identify_callsite!): expansion writes no impl"""
 
 [FOREIGN_MACROS."tracing::info".read.tracing]
-version = "0.1.44"
-checksum = "63e71662fa4b2a2c3a26f570f037eb95bb1f85397f3cd8076caed2f026a6d100"
+version = "0.1.45"
+checksum = "9261c4c33832b1ab2d4467efefbcb48b616461db0bc85dbbb398ef8058d71e77"
 
 [FOREIGN_MACROS."tracing::info".read.tracing-core]
 version = "0.1.36"
@@ -48,12 +48,12 @@ checksum = "db97caf9d906fbde555dd62fa95ddba9eecfd14cb388e4f491a66d74cd5fb79a"
 
 [FOREIGN_MACROS."tracing::warn"]
 reason = """\
-  read tracing@0.1.44 src/macros.rs and tracing-core@0.1.36 src/lib.rs (metadata!, \
+  read tracing@0.1.45 src/macros.rs and tracing-core@0.1.36 src/lib.rs (metadata!, \
   identify_callsite!): expansion writes no impl"""
 
 [FOREIGN_MACROS."tracing::warn".read.tracing]
-version = "0.1.44"
-checksum = "63e71662fa4b2a2c3a26f570f037eb95bb1f85397f3cd8076caed2f026a6d100"
+version = "0.1.45"
+checksum = "9261c4c33832b1ab2d4467efefbcb48b616461db0bc85dbbb398ef8058d71e77"
 
 [FOREIGN_MACROS."tracing::warn".read.tracing-core]
 version = "0.1.36"
