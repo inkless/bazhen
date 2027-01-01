@@ -418,7 +418,8 @@ impl Settled {
                 app: Nullable::Absent,
                 app_refused: None,
             },
-            bundle: crate::web::Bundle::of(settings.exe, rustix::process::getuid().as_raw()),
+            bundle: crate::web::Bundle::of(settings.exe, rustix::process::getuid().as_raw())
+                .with_dev_port(config.web_port),
             install: settings.install,
             current: Arc::new(Current::of(
                 capture,

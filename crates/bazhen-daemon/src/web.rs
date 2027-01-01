@@ -12,6 +12,7 @@
 //! A daemon may carry the build in its own program instead, packed (`packed`). It then serves that
 //! one and looks at no folder, by the same rules for a path and with the same answers.
 
+mod gzip;
 mod packed;
 
 use std::path::{Path, PathBuf};
@@ -19,13 +20,14 @@ use std::sync::Arc;
 
 use axum::body::Body;
 use axum::extract::Request;
-use axum::http::{Method, StatusCode, header};
+use axum::http::{HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use bazhen_client::layout::Layout;
 use bazhen_folders::plain_name;
 use bazhen_fs_trust::{Refused, Untrusted, Writers, ancestry_refusal, untrusted};
 use bazhen_protocol::nullable::Nullable;
 
+use gzip::accepts_gzip;
 use packed::Packed;
 
 /// What the page answers when there is no bundle to serve.
@@ -68,6 +70,8 @@ const HEADERS: [(&str, &str); 3] = [
 /// directories up from it, and serves nothing another user could have put there.
 #[derive(Debug, Clone)]
 pub(crate) struct Bundle {
+    cache: Arc<dyn gzip::Cache>,
+    development: bool,
     checkout: PathBuf,
     dist: PathBuf,
     uid: u32,
@@ -98,7 +102,20 @@ pub(crate) enum State {
     Broken(String),
 }
 
+/// Only build assets vary, including when development always picks the plain copy.
+fn varies(request: &str, path: &Path) -> bool {
+    first(request) == ASSETS
+        && path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("js") || ext.eq_ignore_ascii_case("css"))
+}
+
 impl Bundle {
+    pub(crate) fn with_dev_port(mut self, port: Option<u16>) -> Self {
+        self.development = port.is_some();
+        self
+    }
+
     pub(crate) fn of(exe: &Path, uid: u32) -> Self {
         if let Some(pack) = packed::in_program() {
             return Self::carried(exe, pack);
@@ -124,14 +141,15 @@ impl Bundle {
             dist,
             checkout,
             uid,
-            carried: None,
-            pageless: None,
+            ..Self::nowhere()
         }
     }
 
     /// A bundle of no folder.
     fn nowhere() -> Self {
         Self {
+            cache: gzip::cache(),
+            development: false,
             checkout: PathBuf::new(),
             dist: PathBuf::new(),
             uid: 0,
@@ -217,12 +235,24 @@ impl Bundle {
     }
 
     /// The build's file at a request's path, and its type. It blocks, reading the file.
-    fn file(&self, path: &str) -> Option<(&'static str, Body)> {
+    fn file(&self, path: &str, gzip: bool) -> Option<File> {
         if let Some(carried) = &self.carried {
-            return carried.pack.file(path);
+            return carried.pack.file(path, gzip);
         }
         let (file, body) = bundled(&self.dist, path)?;
-        Some((content_type(&file), Body::from(body)))
+        let kind = content_type(&file);
+        let vary = varies(path, &file);
+        let packed = if vary && gzip {
+            self.cache.packed(&file, &body)
+        } else {
+            None
+        };
+        Some(File {
+            kind,
+            vary,
+            gzip: packed.is_some(),
+            body: packed.map_or_else(|| Body::from(body), Body::from),
+        })
     }
 
     /// The first entry in `dist`, itself included, that isn't the user's alone to change. A
@@ -291,19 +321,31 @@ pub(crate) async fn page(bundle: Arc<Bundle>, request: Request) -> Response {
         return crate::routes::not_found();
     }
     let no_page = bundle.no_page();
-    match tokio::task::spawn_blocking(move || look(&bundle, &path)).await {
-        Ok(Page::File { body, kind, asset }) => {
+    let gzip = !bundle.development && accepts_gzip(request.headers());
+    match tokio::task::spawn_blocking(move || look(&bundle, &path, gzip)).await {
+        Ok(Page::File(file, asset)) => {
             let cache = if asset {
                 "public, max-age=31536000, immutable"
             } else {
                 "no-cache"
             };
-            (
+            let mut response = (
                 HEADERS,
-                [(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, cache)],
-                body,
+                [
+                    (header::CONTENT_TYPE, file.kind),
+                    (header::CACHE_CONTROL, cache),
+                ],
+                file.body,
             )
-                .into_response()
+                .into_response();
+            let headers = response.headers_mut();
+            if file.vary {
+                headers.insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
+            }
+            if file.gzip {
+                headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+            }
+            response
         }
         Ok(Page::Missing) => crate::routes::not_found(),
         Ok(Page::NotBuilt) => (
@@ -317,34 +359,38 @@ pub(crate) async fn page(bundle: Arc<Bundle>, request: Request) -> Response {
     }
 }
 
+#[derive(Debug)]
+pub(crate) struct File {
+    kind: &'static str,
+    vary: bool,
+    gzip: bool,
+    body: Body,
+}
+
 /// What the bundle has for a path.
 #[derive(Debug)]
 enum Page {
-    File {
-        body: Body,
-        kind: &'static str,
-        asset: bool,
-    },
+    File(File, bool),
     /// The bundle is built, but has nothing at the path.
     Missing,
     NotBuilt,
 }
 
-fn look(bundle: &Bundle, path: &str) -> Page {
+fn look(bundle: &Bundle, path: &str, gzip: bool) -> Page {
     // A build refused is served as none: its page could be anyone's.
     if bundle.state() != State::Served {
         return Page::NotBuilt;
     }
     let asset = first(path) == ASSETS;
-    let file = bundle.file(path).or_else(|| {
+    let file = bundle.file(path, gzip).or_else(|| {
         if asset {
             None
         } else {
-            bundle.file("/index.html")
+            bundle.file("/index.html", false)
         }
     });
     match file {
-        Some((kind, body)) => Page::File { body, kind, asset },
+        Some(file) => Page::File(file, asset),
         None => Page::Missing,
     }
 }
@@ -608,6 +654,25 @@ mod tests {
         headers: &[(&str, &str)],
         read: &[&str],
     ) -> Answer {
+        let (parts, body) = transfer(router, method, path, headers);
+        let value = |v: &HeaderValue| v.to_str().unwrap().to_owned();
+        let headers = read
+            .iter()
+            .map(|name| parts.headers.get(*name).map(value))
+            .collect();
+        Answer {
+            status: parts.status.as_u16(),
+            headers,
+            body: String::from_utf8_lossy(&body).into_owned(),
+        }
+    }
+
+    fn transfer(
+        router: &Router,
+        method: &str,
+        path: &str,
+        headers: &[(&str, &str)],
+    ) -> (axum::http::response::Parts, axum::body::Bytes) {
         let mut request = Request::builder().method(method).uri(path);
         // The daemon's own Host, unless the test names another in its place.
         if !headers
@@ -622,25 +687,121 @@ mod tests {
         let request = request.body(Body::empty()).unwrap();
         crate::testing::runtime().block_on(async {
             let response = router.clone().oneshot(request).await.unwrap();
-            let headers = read
-                .iter()
-                .map(|name| {
-                    response
-                        .headers()
-                        .get(*name)
-                        .map(|v| v.to_str().unwrap().to_owned())
-                })
-                .collect();
-            let status = response.status().as_u16();
-            let body = axum::body::to_bytes(response.into_body(), 1 << 20)
-                .await
-                .unwrap();
-            Answer {
-                status,
-                headers,
-                body: String::from_utf8_lossy(&body).into_owned(),
-            }
+            let (parts, body) = response.into_parts();
+            (parts, axum::body::to_bytes(body, 1 << 20).await.unwrap())
         })
+    }
+
+    #[test]
+    fn gzip_requires_a_readable_offer_and_explicit_refusal_beats_a_wildcard() {
+        for (offer, expected) in [
+            ("br, GZip ; Q=0.01", true),
+            ("x-gzip", true),
+            ("*", true),
+            ("gzip;q=1.000", true),
+            ("gzip;q=0, x-gzip", false),
+            ("gzip;q=0.000, *", false),
+            ("gzip;q=bad", false),
+            ("gzip;q=1.1", false),
+            ("gzip;q=0.0001", false),
+            ("br", false),
+            ("", false),
+        ] {
+            let request = Request::builder()
+                .header(header::ACCEPT_ENCODING, "deflate")
+                .header(header::ACCEPT_ENCODING, offer)
+                .body(())
+                .unwrap();
+            assert_eq!(accepts_gzip(request.headers()), expected, "{offer}");
+        }
+    }
+
+    const GZIP: &[(&str, &str)] = &[("accept-encoding", "gzip")];
+
+    #[test]
+    fn gzip_only_for_build_scripts_and_styles_outside_development() {
+        use std::io::Read as _;
+        let dir = TempDir::new("web");
+        let root = bundle(&dir);
+        for file in [
+            "assets/a.css",
+            "assets/a.woff2",
+            "assets/a.png",
+            "outside.js",
+        ] {
+            std::fs::write(root.join(file), "body{}").unwrap();
+            chmod(&root.join(file), 0o644);
+        }
+        for build in [at(&root), carried(&root)] {
+            let router = serving(build.clone());
+            let dev = serving(build.with_dev_port(Some(6227)));
+            for path in ["/assets/index-abc123.js", "/assets/a.css"] {
+                let plain = std::fs::read(root.join(path.trim_start_matches('/'))).unwrap();
+                for (app, offer, gzip) in [
+                    (&router, Some("gzip"), true),
+                    (&router, None, false),
+                    (&router, Some("gzip;q=0"), false),
+                    (&dev, Some("gzip"), false),
+                ] {
+                    let offer = offer.map(|v| ("accept-encoding", v));
+                    let (get, body) = transfer(app, "GET", path, offer.as_slice());
+                    let (head, empty) = transfer(app, "HEAD", path, offer.as_slice());
+                    assert!(empty.is_empty());
+                    for part in [get, head] {
+                        assert_eq!(part.status, 200);
+                        let h = part.headers;
+                        assert_eq!(h.get(header::VARY).unwrap(), "Accept-Encoding");
+                        assert_eq!(h[header::CONTENT_LENGTH], body.len().to_string());
+                        assert_eq!(
+                            h.get(header::CONTENT_ENCODING).map(HeaderValue::as_bytes),
+                            gzip.then_some(&b"gzip"[..])
+                        );
+                    }
+                    let mut decoded = Vec::new();
+                    if gzip {
+                        flate2::read::GzDecoder::new(&body[..])
+                            .read_to_end(&mut decoded)
+                            .unwrap();
+                    } else {
+                        decoded = body.to_vec();
+                    }
+                    assert_eq!(decoded, plain);
+                }
+            }
+            for path in [
+                "/",
+                "/outside.js",
+                "/assets/a.png",
+                "/assets/a.woff2",
+                "/assets/gone.js",
+                "/v1/health",
+                "/files/private.js",
+            ] {
+                let (parts, _) = transfer(&router, "GET", path, GZIP);
+                assert!(
+                    !parts.headers.contains_key(header::CONTENT_ENCODING),
+                    "{path}"
+                );
+                assert!(!parts.headers.contains_key(header::VARY), "{path}");
+            }
+        }
+    }
+
+    #[test]
+    fn gzip_tracks_same_size_rewrites_and_checks_permissions_again() {
+        let dir = TempDir::new("web");
+        let root = bundle(&dir);
+        let router = daemon(&root);
+        let path = "/assets/index-abc123.js";
+        let get = || transfer(&router, "GET", path, GZIP).1;
+        let first = get();
+        assert!(first.starts_with(&[31, 139]));
+        assert_eq!(first.as_ptr(), get().as_ptr());
+        let file = root.join(path.trim_start_matches('/'));
+        std::fs::write(&file, SCRIPT.replace("app", "new")).unwrap();
+        assert_ne!(first, get());
+        chmod(&file, 0o666);
+        assert_eq!(ask(&router, "GET", path, GZIP).status, 404);
     }
 
     fn unbuilt(dir: &TempDir) -> PathBuf {
@@ -1393,7 +1554,7 @@ mod tests {
             "/assets/up\\secret.txt",
             "icon.svg",
         ]
-        .map(|path| program.file(path).is_some());
+        .map(|path| program.file(path, false).is_some());
         assert_eq!(found, [true, false, false, false, false]);
     }
 
