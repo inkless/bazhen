@@ -184,12 +184,30 @@ pub enum RemindAt {
     Tokens(u64),
     /// This many hundredths, 1 to 99, of what it may hold before it is shortened.
     Percent(u8),
+    /// 80% of what it may hold, or 60,000 tokens before its end where that is earlier, never
+    /// below half.
+    Auto,
+}
+
+impl RemindAt {
+    /// The tokens at which a memory that may hold `whole` is nearly full.
+    pub fn tokens(self, whole: u64) -> u64 {
+        match self {
+            Self::Tokens(at) => at,
+            Self::Percent(percent) => whole.saturating_mul(percent.into()) / 100,
+            Self::Auto => {
+                let share = whole.saturating_mul(80) / 100;
+                let early = whole.saturating_sub(60_000);
+                share.min(early).max(whole / 2)
+            }
+        }
+    }
 }
 
 impl Default for RemindAt {
     /// Leaves an agent room to act on the reminder.
     fn default() -> Self {
-        Self::Percent(70)
+        Self::Auto
     }
 }
 
@@ -1077,7 +1095,18 @@ mod tests {
             ]
         );
         let unset = resolve_config(&FileConfig::default(), NO_ENV).unwrap();
-        assert_eq!(unset.remind_at, RemindAt::Percent(70));
+        assert_eq!(unset.remind_at, RemindAt::Auto);
+    }
+
+    #[test]
+    fn reminds_by_default_at_80_percent_or_60k_before_the_end_but_never_below_half() {
+        let sizes = [
+            400_000, 1_000_000, 300_000, 200_000, 150_000, 100_000, 32_000,
+        ];
+        assert_eq!(
+            sizes.map(|whole| RemindAt::Auto.tokens(whole)),
+            [320_000, 800_000, 240_000, 140_000, 90_000, 50_000, 16_000]
+        );
     }
 
     #[test]

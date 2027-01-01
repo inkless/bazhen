@@ -144,14 +144,17 @@ Bazhen sends two reminders:
 
 ```toml
 [memory]
-remind_at = "70%" # 1% to 99%, or tokens as "260k"
+remind_at = "70%" # optional: 1% to 99% of what shorten_at says, or tokens as "260k"
 shorten_at = "400k" # 100k to 10000k; the harness's own size unless set
 ```
 
 `shorten_at` counts for agents launched from then on; `--compact-window` at a launch wins over it. Leave
 room between the two sizes: a harness may shorten some tens of thousands of tokens early, and the agent
-needs some to act on the reminder. With a small size, such as 100k, set a lower `remind_at`, such as
-`"50%"`.
+needs some to act on the reminder.
+
+Unless set, `remind_at` comes at 80%, and earlier where the memory is under 300k so that 60,000 tokens
+remain, but never before it is half full. It is a share of the size the memory is shortened at, not of
+the model's window: 80% of 400k is 320k, also where the window is a million.
 
 - A share is of `shorten_at`, or of the model's window where that is smaller. With no size set, it is of
   the size the harness shortens at by itself where that is known, and else of the window. Claude Code says

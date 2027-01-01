@@ -62,9 +62,9 @@ impl Measure {
     fn size(self, window: Option<u64>) -> Option<u64> {
         match self.at {
             RemindAt::Tokens(at) => Some(at),
-            RemindAt::Percent(percent) => {
+            RemindAt::Percent(_) | RemindAt::Auto => {
                 let whole = self.shortened_at.into_iter().chain(window).min()?;
-                Some(whole.saturating_mul(percent.into()) / 100)
+                Some(self.at.tokens(whole))
             }
         }
     }
@@ -155,6 +155,16 @@ impl Reminders {
                 at: RemindAt::Percent(percent),
                 shortened_at: None,
             } => share.map(|share| share >= percent),
+            Measure {
+                at: RemindAt::Auto,
+                shortened_at: None,
+            } => share.map(|share| {
+                share > 0
+                    && tokens
+                        >= measure
+                            .at
+                            .tokens(tokens.saturating_mul(100) / u64::from(share))
+            }),
             _ => None,
         };
         let at = measure.size(window);
@@ -225,7 +235,7 @@ pub(crate) async fn reading(
     let shortened_at = match (known, at) {
         (Some(known), _) => known.shortened_at,
         (None, RemindAt::Tokens(_)) => None,
-        (None, RemindAt::Percent(_)) => match launch(shared, agent).await {
+        (None, RemindAt::Percent(_) | RemindAt::Auto) => match launch(shared, agent).await {
             Ok(Some(launch)) => launch.compact_window_tokens.map(u64::from),
             Ok(None) => return Due::Nothing,
             Err(why) => {
@@ -595,6 +605,31 @@ mod tests {
                 [false, true, false, false, false, false, false],
                 [false, false, true, false]
             )
+        );
+    }
+
+    #[test]
+    fn reminds_by_default_from_a_share_told_with_no_size_known() {
+        let read = |tokens: u64, share: u8| {
+            let r = reminders(RemindAt::Auto);
+            let below = r.reading(&agent(), "s", measure(&r), of(0, WINDOW));
+            assert_eq!(below, Due::Nothing);
+            let filled = Filled {
+                share: Some(share),
+                ..of(tokens, WINDOW)
+            };
+            r.reading(&agent(), "s", measure(&r), filled) == Due::NearlyFull
+        };
+        assert_eq!(
+            [
+                read(316_000, 79),
+                read(320_000, 80),
+                read(138_000, 69),
+                read(140_000, 70),
+                read(0, 0),
+                read(400_000, 0),
+            ],
+            [false, true, false, true, false, false]
         );
     }
 
