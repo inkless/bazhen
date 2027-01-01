@@ -97,7 +97,7 @@ function room(
   resizeWindow(size);
   list(shells, count);
   const posts = () => page.fake.sent.flatMap((s) => (s.type === "act" ? [s] : []));
-  return { list, posts, resizeWindow, streams };
+  return { list, posts, resizeWindow, streams, theme: page.fake.stores.theme };
 }
 
 const press = (name: string) =>
@@ -157,6 +157,29 @@ const corner = () =>
   );
 
 describe("AgentRoom", () => {
+  it.each([
+    ["large", "light", "dark"],
+    ["compact", "dark", "light"],
+  ] as const)(
+    "follows the page in a %s room after a %s terminal closes",
+    async (size, saved, current) => {
+      const { list, theme } = room([], { size });
+      list([], 0, wireCard({ state: "closed", theme: saved }));
+      const shown = async (look: typeof saved) => {
+        await act(async () => theme.told({ theme: look, look, colours: "bazhen" }));
+        return [
+          ...document.querySelectorAll<HTMLElement>(
+            ".agent-well, .agent-tabs, [data-terminal]:has(> .terminal-head)",
+          ),
+        ].map((part) => part.dataset.terminal);
+      };
+      expect([await shown(current), await shown(saved)]).toEqual([
+        [current, current],
+        [saved, saved],
+      ]);
+    },
+  );
+
   it("opens one shell however often it is asked", async () => {
     const { promise, resolve } = Promise.withResolvers<unknown>();
     const { posts } = room([], { answer: () => promise });

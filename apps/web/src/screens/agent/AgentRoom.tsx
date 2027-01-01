@@ -1,4 +1,4 @@
-import { use, useCallback, useEffect, useRef, useState } from "react";
+import { use, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { DetailsButton } from "../../shell/DetailsButton.tsx";
 import { useAppKey } from "../../shell/keys/AppKeys.tsx";
@@ -20,6 +20,7 @@ import { useChanges } from "../../subjects/changes.ts";
 import { useAwaitShell, useDock } from "../../subjects/dock.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
 import { type HowOpened, useShellActions } from "../../subjects/shells.ts";
+import { useThemeChoice } from "../../subjects/theme.ts";
 import { inTerminal, terminalInput } from "../../terminal/focus.ts";
 import { useWantsKeyBar } from "../../terminal/KeyBar.tsx";
 import { useLastRoom } from "../../terminal/last-room.ts";
@@ -28,7 +29,7 @@ import { useShellAttempts, useShellClose } from "../shells/close.ts";
 import { useOffers } from "../shells/offers.ts";
 import { AgentHead } from "./AgentHead.tsx";
 import { AgentTabs } from "./AgentTabs.tsx";
-import { AgentWell } from "./AgentWell.tsx";
+import { AgentWell, terminalToDraw } from "./AgentWell.tsx";
 import { type ReadAgent, openTerminal, summaryOf } from "./agent.ts";
 import { ChangesButton, changesLabel } from "./changes/ChangesButton.tsx";
 import { ChangesPanel } from "./changes/ChangesPanel.tsx";
@@ -184,6 +185,10 @@ export const AgentRoom = (props: AgentRoomProps) => (
 /** The room at one kind of size: `useDockFit` hands one kind's on to the other's. */
 function SizedRoom({ agent, size, now }: AgentRoomProps) {
   const { card, shells } = agent;
+  const terminal = openTerminal(card);
+  const { choice } = useThemeChoice();
+  const scheme = useSyncExternalStore(choice.subscribe, choice.scheme);
+  const theme = terminalToDraw(card.state, terminal) === null ? scheme : card.theme;
   const count = Math.max(agent.shellCount ?? 0, shells.length);
   const unlisted = count - shells.length;
   const { picked, pick, opens } = usePicked(agent);
@@ -241,7 +246,7 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
     : undefined;
   const focusIn = (shell: string | null) => {
     if (shell !== null) return focusShell(shell);
-    const id = openTerminal(card)?.id;
+    const id = terminal?.id;
     if (id !== undefined) focusTerminal(() => inputOf(id));
   };
   const shellsButton = useRef<HTMLButtonElement>(null);
@@ -309,8 +314,8 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
   const [drivenAt, setDrivenAt] = useState<HTMLElement | null>(null);
   const well = {
     agent: summary,
-    theme: card.theme,
-    terminal: openTerminal(card),
+    theme,
+    terminal,
     ...(!compact && { drivenAt }),
   };
   const isRight = dock.place === "right";
@@ -320,7 +325,7 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
     <ChangesPanel
       agentId={card.id}
       agent={summary}
-      terminalId={openTerminal(card)?.id ?? null}
+      terminalId={terminal?.id ?? null}
       onTerminal={() => {
         uncover();
         if (compact) pick(null);
@@ -342,7 +347,7 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
     <AgentTabs
       {...ofShells}
       agent={summary}
-      theme={card.theme}
+      theme={theme}
       opening={opening}
       onPick={(id) => {
         uncover();
@@ -372,7 +377,7 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
       {dock.isShown && (
         <ShellDock
           {...ofShells}
-          theme={card.theme}
+          theme={theme}
           opening={opening}
           onPick={pick}
           onOpen={focusIn}
@@ -392,7 +397,7 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
     </>
   );
   const line = (
-    <ScreenLine theme={card.theme}>
+    <ScreenLine theme={theme}>
       <AgentHead
         agent={summary}
         drivenRef={setDrivenAt}

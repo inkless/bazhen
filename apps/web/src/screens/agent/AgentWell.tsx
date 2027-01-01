@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { TuiTheme } from "@bazhen/protocol/web";
+import type { AgentState, TuiTheme } from "@bazhen/protocol/web";
 import { saidAgent } from "../../subjects/agent-name.tsx";
 import { Terminal } from "../../terminal/Terminal.tsx";
 import { AgentHead, type AgentHeadProps } from "./AgentHead.tsx";
@@ -18,19 +18,23 @@ export type AgentWellProps = Pick<AgentHeadProps, "agent"> & {
   drivenAt?: HTMLElement | null;
 };
 
+/** A closed agent can still have its terminal's id and generation. */
+export function terminalToDraw(state: AgentState, terminal: AgentWellProps["terminal"]) {
+  return withoutTerminal(state) === null ? terminal : null;
+}
+
 /** An agent's live terminal, or why there is none to show, under its head if that is its own. */
 export function AgentWell({ agent, theme, terminal, drivenAt }: AgentWellProps) {
-  const never = withoutTerminal(agent.state);
-  const without = never ?? noTerminalYet(agent);
   const head = (driven: ReactNode) => {
     if (drivenAt === undefined) return <AgentHead agent={agent} driven={driven} />;
     return drivenAt && createPortal(driven, drivenAt);
   };
-  if (terminal !== null && never === null) {
+  const shown = terminalToDraw(agent.state, terminal);
+  if (shown !== null) {
     return (
       <Terminal
-        terminalId={terminal.id}
-        generation={terminal.generation}
+        terminalId={shown.id}
+        generation={shown.generation}
         kind="agent"
         theme={theme}
         label={saidAgent(agent.label)}
@@ -38,6 +42,7 @@ export function AgentWell({ agent, theme, terminal, drivenAt }: AgentWellProps) 
       />
     );
   }
+  const without = withoutTerminal(agent.state) ?? noTerminalYet(agent);
   return (
     <div className="agent-well" data-terminal={theme}>
       {drivenAt === undefined && <AgentHead agent={agent} />}
