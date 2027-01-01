@@ -231,7 +231,9 @@ pub(crate) fn whoami(s: &StateSnapshot, agent: &str) -> Result<String, NoSuchAge
             me.harness.as_str(),
             me.state.as_str(),
             named(&me.project),
-            me.cwd
+            me.remote
+                .as_ref()
+                .map_or(me.cwd.as_str(), |remote| remote.folder.as_str())
         ),
         format!("launched by {launcher}{preset}"),
     ];

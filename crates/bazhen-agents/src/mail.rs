@@ -485,7 +485,7 @@ pub(crate) fn send_in(
             name: &sender.name,
             place: PeerPlace::Here {
                 harness: &sender.harness,
-                cwd: &sender.cwd,
+                cwd: &sender.folder,
             },
             body: said.body,
         })
