@@ -22,6 +22,7 @@ import {
   Result,
   ResultText,
   Subtask,
+  subtasksDone,
 } from "../tasks/TaskSections.tsx";
 import { type Known, agentOf, agentsIn } from "../tasks/known.ts";
 import { chipOf } from "../tasks/stands.tsx";
@@ -298,16 +299,16 @@ function Links({ task: { links, linkCount }, to, now }: PartProps & { now: numbe
 }
 
 /** Those still open first, and each of the two in the order they were made. */
-function Subtasks({ task: { subtasks, subtaskCount }, to }: PartProps) {
+function Subtasks({ task, to }: PartProps) {
+  const { subtasks, subtaskCount } = task;
   if (subtasks.length === 0) return null;
   const count = subtaskCount ?? subtasks.length;
   const open = subtasks.filter(({ state }) => state === "open");
   const ended = subtasks.filter(({ state }) => state !== "open");
-  const done = ended.filter(({ state }) => state === "done").length;
   return (
     <PageSection
       title="Subtasks"
-      count={count > subtasks.length ? undefined : `${done} of ${count} done`}
+      count={subtasksDone(task)}
       more={count > MOST.subtasks && <More to={to}>{`All ${count} subtasks`}</More>}
       level={4}
     >

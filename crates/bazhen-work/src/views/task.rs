@@ -21,8 +21,13 @@ use crate::store::task_reads::LAST_ON;
 /// The view of one task.
 pub const TASK: &str = "work.task";
 
-/// The most rows each of the view's lists shows; its count has them all.
+/// The most rows each of the view's lists but the subtasks and the links shows; its count has them
+/// all.
 pub const TASK_ROWS_SHOWN: usize = 20;
+
+/// The most subtasks the view shows: those past [`TASK_ROWS_SHOWN`] only as far as all else on the
+/// page leaves room for them.
+pub const SUBTASKS_SHOWN: usize = 100;
 
 /// How long the page's own title may be, in bytes as JSON writes it: whole, for any title the
 /// protocol takes that has no control characters.
@@ -73,6 +78,8 @@ pub struct TaskPageFields {
     pub holder_count: u64,
     pub past_count: u64,
     pub subtask_count: u64,
+    /// How many of its subtasks are done, and not cancelled.
+    pub subtask_done_count: u64,
     pub open_below_count: u64,
     pub note_count: u64,
     /// How many open tasks it waits for.
@@ -97,8 +104,8 @@ pub struct TaskPageLists {
     /// Its assignments that ended, the latest to end first.
     #[cfg_attr(feature = "schema", schemars(length(max = TASK_ROWS_SHOWN)))]
     pub past: Vec<TaskPastRow>,
-    /// The tasks made under it, the oldest first.
-    #[cfg_attr(feature = "schema", schemars(length(max = TASK_ROWS_SHOWN)))]
+    /// The tasks made under it, the open ones first, and of each kind the oldest first.
+    #[cfg_attr(feature = "schema", schemars(length(max = SUBTASKS_SHOWN)))]
     pub subtasks: Vec<SubtaskRow>,
     /// The open tasks under it, however deep, which cancelling it cancels too: the oldest first.
     #[cfg_attr(feature = "schema", schemars(length(max = TASK_ROWS_SHOWN)))]
@@ -536,14 +543,15 @@ fn past(gated: ViewReads<'_, '_>, id: &TaskId) -> rusqlite::Result<Vec<TaskPastR
     )
 }
 
+/// The tasks made under `id`, the open ones first, as only those may need someone.
 fn subtasks(gated: ViewReads<'_, '_>, id: &TaskId) -> rusqlite::Result<Vec<SubtaskRow>> {
     gated.query_map(
         &format!(
             "SELECT t.id, t.title, t.state, t.short_prefix, t.short_number, {HELD}, t.put_off
                FROM tasks t WHERE t.parent_task_id = ?
-              ORDER BY t.created_event_id, t.id LIMIT ?"
+              ORDER BY t.state <> 'open', t.created_event_id, t.id LIMIT ?"
         ),
-        (id.as_str(), limit(TASK_ROWS_SHOWN)),
+        (id.as_str(), limit(SUBTASKS_SHOWN)),
         |row| {
             let state = state_at(row, 2)?;
             Ok(SubtaskRow {
@@ -607,6 +615,11 @@ fn count(gated: ViewReads<'_, '_>, sql: &str, id: &TaskId) -> rusqlite::Result<u
     Ok(u64::try_from(count).unwrap_or(0))
 }
 
+/// How many bytes more `view` may have.
+fn room_in(view: &TaskPage) -> serde_json::Result<usize> {
+    Ok(VIEW_BUDGET_BYTES.saturating_sub(serde_json::to_string(view)?.len()))
+}
+
 /// The task the args name, read through the layer's gate; none when there is no such task.
 fn task(
     gated: ViewReads<'_, '_>,
@@ -637,6 +650,8 @@ fn task(
     let links = links_of(gated, "?", [id.as_str()])?
         .remove(&id)
         .unwrap_or_default();
+    let mut first = subtasks(gated, &id)?;
+    let more = first.split_off(first.len().min(TASK_ROWS_SHOWN));
     let mut view = TaskPage {
         fields: TaskPageFields {
             holder_count: count(gated, &format!("{assigned} 'active'"), &id)?,
@@ -644,6 +659,11 @@ fn task(
             subtask_count: count(
                 gated,
                 "SELECT count(*) FROM tasks WHERE parent_task_id = ?",
+                &id,
+            )?,
+            subtask_done_count: count(
+                gated,
+                "SELECT count(*) FROM tasks WHERE parent_task_id = ? AND state = 'done'",
                 &id,
             )?,
             open_below_count: count(
@@ -667,14 +687,15 @@ fn task(
             links: Vec::new(),
             holders: holders(gated, &id)?,
             past: past(gated, &id)?,
-            subtasks: subtasks(gated, &id)?,
+            subtasks: first,
             open_below: open_below(gated, &id)?,
             notes: notes(gated, &id)?,
             waits_on,
         },
     };
-    let room = VIEW_BUDGET_BYTES.saturating_sub(serde_json::to_string(&view)?.len());
-    view.lists.links = fitting(links.into_iter().map(link_row).collect(), room)?;
+    view.lists.links = fitting(links.into_iter().map(link_row).collect(), room_in(&view)?)?;
+    let more = fitting(more, room_in(&view)?)?;
+    view.lists.subtasks.extend(more);
     Ok(Some(serde_json::to_value(view)?))
 }
 

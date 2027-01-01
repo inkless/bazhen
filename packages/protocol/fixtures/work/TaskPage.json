@@ -9,6 +9,7 @@
         "openBelowCount": 2,
         "pastCount": 6,
         "subtaskCount": 5,
+        "subtaskDoneCount": 1,
         "waitsOnCount": 4
       },
       "lists": {
@@ -242,6 +243,7 @@
         "openBelowCount": 2,
         "pastCount": 6,
         "subtaskCount": 5,
+        "subtaskDoneCount": 1,
         "waitsOnCount": 4
       },
       "lists": {
@@ -478,6 +480,7 @@
         "openBelowCount": 0,
         "pastCount": 0,
         "subtaskCount": 0,
+        "subtaskDoneCount": 0,
         "waitsOnCount": 0
       },
       "lists": {
@@ -522,6 +525,7 @@
         "openBelowCount": 0,
         "pastCount": 0,
         "subtaskCount": 0,
+        "subtaskDoneCount": 0,
         "waitsOnCount": 0
       },
       "lists": {
@@ -569,6 +573,7 @@
         "openBelowCount": 0,
         "pastCount": 0,
         "subtaskCount": 0,
+        "subtaskDoneCount": 0,
         "waitsOnCount": 0
       },
       "lists": {
@@ -611,6 +616,7 @@
         "openBelowCount": 0,
         "pastCount": 0,
         "subtaskCount": 0,
+        "subtaskDoneCount": 0,
         "waitsOnCount": 0
       },
       "lists": {
@@ -656,6 +662,7 @@
         "openBelowCount": 0,
         "pastCount": 0,
         "subtaskCount": 0,
+        "subtaskDoneCount": 0,
         "waitsOnCount": 0
       },
       "lists": {
@@ -698,6 +705,7 @@
         "openBelowCount": 0,
         "pastCount": 0,
         "subtaskCount": 0,
+        "subtaskDoneCount": 0,
         "waitsOnCount": 0
       },
       "lists": {
@@ -743,6 +751,7 @@
         "openBelowCount": 0,
         "pastCount": 0,
         "subtaskCount": 0,
+        "subtaskDoneCount": 0,
         "waitsOnCount": 0
       },
       "lists": {
@@ -787,6 +796,7 @@
         "openBelowCount": 0,
         "pastCount": 0,
         "subtaskCount": 0,
+        "subtaskDoneCount": 0,
         "waitsOnCount": 0
       },
       "lists": {
@@ -834,6 +844,7 @@
         "openBelowCount": 2,
         "pastCount": 6,
         "subtaskCount": 5,
+        "subtaskDoneCount": 1,
         "waitsOnCount": 4
       },
       "lists": {
@@ -1072,6 +1083,7 @@
         "openBelowCount": 2,
         "pastCount": 6,
         "subtaskCount": 5,
+        "subtaskDoneCount": 1,
         "waitsOnCount": 4
       },
       "lists": {
@@ -1463,6 +1475,7 @@
         "openBelowCount": 0,
         "pastCount": 0,
         "subtaskCount": 0,
+        "subtaskDoneCount": 0,
         "waitsOnCount": 0
       },
       "lists": {
@@ -1517,6 +1530,7 @@
         "openBelowCount": 0,
         "pastCount": 0,
         "subtaskCount": 0,
+        "subtaskDoneCount": 0,
         "waitsOnCount": 0
       },
       "lists": {
