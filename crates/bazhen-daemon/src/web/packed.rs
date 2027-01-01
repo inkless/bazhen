@@ -6,14 +6,14 @@
 //! response, and the build's name, once it is seen to be a hash. The type that has its bytes is
 //! private to this file.
 
-use std::borrow::Cow;
 use std::fmt;
 use std::io::Read as _;
 use std::ops::Range;
 use std::path::Path;
 use std::sync::Arc;
 
-use axum::body::Body;
+use super::File;
+use axum::body::{Body, Bytes};
 use flate2::read::GzDecoder;
 
 /// The first line of a pack this reads.
@@ -37,7 +37,7 @@ pub(crate) trait Packed: fmt::Debug + Send + Sync {
     /// Whether it holds a page to serve.
     fn has_page(&self) -> bool;
     /// The file at a request's path, and its type.
-    fn file(&self, path: &str) -> Option<(&'static str, Body)>;
+    fn file(&self, path: &str, gzip: bool) -> Option<File>;
     /// The name the build gives itself: a hash in hex.
     fn build(&self) -> Option<String>;
 }
@@ -53,12 +53,12 @@ fn carried(packed: &'static [u8]) -> Option<Arc<dyn Packed>> {
 }
 
 /// The packed build `packed` is.
-pub(crate) fn read(packed: impl Into<Cow<'static, [u8]>>) -> Arc<dyn Packed> {
+pub(crate) fn read(packed: impl Into<Bytes>) -> Arc<dyn Packed> {
     Arc::new(Pack::new(packed.into()))
 }
 
 struct Pack {
-    packed: Cow<'static, [u8]>,
+    packed: Bytes,
     /// Each file's path from the build's root, and where it is in `packed`. None of a pack that
     /// can't be read.
     files: Vec<(String, Range<usize>)>,
@@ -74,18 +74,22 @@ impl fmt::Debug for Pack {
 }
 
 impl Pack {
-    fn new(packed: Cow<'static, [u8]>) -> Self {
+    fn new(packed: Bytes) -> Self {
         let files = files(&packed).unwrap_or_default();
         Self { packed, files }
     }
 
     /// The file a request's path names as it was sent, byte for byte, by the rules of a build in a
     /// folder.
-    fn unpacked(&self, path: &str) -> Option<Vec<u8>> {
+    fn compressed(&self, path: &str) -> Option<Bytes> {
         let path = super::inside(path)?;
         let (_, at) = self.files.iter().find(|(name, _)| name == path)?;
+        Some(self.packed.slice(at.clone()))
+    }
+
+    fn unpacked(&self, path: &str) -> Option<Vec<u8>> {
         let mut file = Vec::new();
-        GzDecoder::new(self.packed.get(at.clone())?)
+        GzDecoder::new(&self.compressed(path)?[..])
             .read_to_end(&mut file)
             .ok()?;
         Some(file)
@@ -97,9 +101,21 @@ impl Packed for Pack {
         self.files.iter().any(|(name, _)| name == "index.html")
     }
 
-    fn file(&self, path: &str) -> Option<(&'static str, Body)> {
+    fn file(&self, path: &str, gzip: bool) -> Option<File> {
         let kind = super::content_type(Path::new(path));
-        Some((kind, Body::from(self.unpacked(path)?)))
+        let vary = super::varies(path, Path::new(path), kind);
+        let gzip = gzip && vary;
+        let body = if gzip {
+            Body::from(self.compressed(path)?)
+        } else {
+            Body::from(self.unpacked(path)?)
+        };
+        Some(File {
+            kind,
+            vary,
+            gzip,
+            body,
+        })
     }
 
     fn build(&self) -> Option<String> {

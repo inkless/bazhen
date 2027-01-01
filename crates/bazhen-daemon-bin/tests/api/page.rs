@@ -82,6 +82,14 @@ fn serves_the_build(daemon: &Daemon, program: &Path) -> Res<()> {
             name.starts_with("assets/") && Path::new(name).extension() == Some("js".as_ref())
         })
         .ok_or("the build has no script")?;
+    let zipped = daemon.browser(
+        "GET",
+        &format!("/{script}"),
+        &[("Accept-Encoding", "gzip")],
+        None::<&()>,
+    )?;
+    assert_eq!(zipped.header("content-encoding"), Some("gzip"));
+    assert!(zipped.body.starts_with(&[31, 139]));
     let asset = get(daemon, "GET", &format!("/{script}"))?;
     assert_eq!(
         head(&asset),

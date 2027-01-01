@@ -777,6 +777,12 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/web.rs::build_name" = """\
   the bytes of the web build's own build-id file, from the folder bundled read it in or from the \
   daemon's pack: taken only as the 64 hex digits of a hash"""
+"crates/bazhen-daemon/src/web/gzip.rs::packed" = """\
+  the checkout cache accepts already read build files for compression only"""
+"crates/bazhen-daemon/src/web/gzip.rs::Copies::packed" = """\
+  hashes and gzip-encodes the checked build bytes without interpreting them"""
+"crates/bazhen-daemon/src/web/packed.rs::Pack::compressed" = """\
+  slices the program's pack using the range already checked by files"""
 "crates/bazhen-daemon/src/web/packed.rs::carried" = """\
   hands the pack the daemon was built with to read, if there is one"""
 "crates/bazhen-daemon/src/web/packed.rs::read" = """\
@@ -790,7 +796,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   unpacks a file of the pack the daemon was built with, no peer's, by flate2, whose error is \
   no file"""
 "crates/bazhen-daemon/src/web/packed.rs::Pack::file" = """\
-  hands a file Pack::unpacked read on as the body of a response"""
+  hands a build file on as the response body, packed or unpacked"""
 "crates/bazhen-daemon/src/web/packed.rs::Pack::build" = """\
   hands the build-id file Pack::unpacked read to web.rs's build_name"""
 "crates/bazhen-daemon/src/web.rs::bundled" = """\
