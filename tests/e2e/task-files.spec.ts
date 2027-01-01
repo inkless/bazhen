@@ -584,7 +584,8 @@ test("floats the files and the outline of a file in Details under their buttons,
   await expect(list.getByRole("link", { name: "33.md" })).toBeInViewport({ ratio: 1 });
   // It is after every file of the folder that is open, so it is scrolled to.
   await list.getByRole("row", { name: "33.md" }).press("End");
-  await list.getByRole("link", { name: "plan.md" }).click();
+  await list.getByRole("row", { name: "plan.md" }).focus();
+  await page.keyboard.press("Enter");
   await expect(list).toHaveCount(0);
   await expect(details.getByRole("region", { name: "plan.md" })).toBeFocused();
 
@@ -944,12 +945,20 @@ test("comes back to the folders at their place, with all that was shown, and mar
       await expect(row(name)).toBeInViewport({ ratio: 1, timeout: 100 });
     }).toPass({ intervals: [0] });
   };
+  // By the keys: a list lets no pointer at its rows for a moment after it was scrolled, and a click
+  // that waits for that scrolls it on.
   // Every other test's projects stand before what is in none.
   await to("tasks");
-  await row("tasks").click();
+  await row("tasks").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(row("tasks")).toHaveAttribute("aria-expanded", "true");
   await to(`${shortId} ${title}`);
-  await row(`${shortId} ${title}`).click();
-  await row("many").click();
+  await row(`${shortId} ${title}`).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(row(`${shortId} ${title}`)).toHaveAttribute("aria-expanded", "true");
+  await row("many").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(row("many")).toHaveAttribute("aria-expanded", "true");
   await expect(row("0.md")).toBeVisible();
   await to("Show 30 more");
   await row("Show 30 more").press("Enter");
@@ -957,8 +966,6 @@ test("comes back to the folders at their place, with all that was shown, and mar
   await expect(row("200.md").locator(":focus")).toHaveCount(1);
   await to("220.md");
   const top = async () => (await row("220.md").boundingBox())?.y;
-  // By the keys: a list lets no pointer at its rows for a moment after it was scrolled, and a click
-  // that waits for that scrolls it on.
   await row("220.md").focus();
   const before = await top();
   await page.keyboard.press("Enter");
