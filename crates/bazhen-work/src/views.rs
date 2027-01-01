@@ -25,9 +25,9 @@ pub use projects::{
     PROJECTS, PROJECTS_SHOWN, ProjectRow, ProjectsArgs, ProjectsFields, ProjectsLists, ProjectsView,
 };
 pub use task::{
-    BRIEF_MAX_BYTES, FINISH_NOTE_MAX_BYTES, NOTE_MAX_BYTES, OpenBelowRow, SubtaskRow, TASK,
-    TASK_ROWS_SHOWN, TASK_TITLE_MAX_BYTES, TaskArgs, TaskCard, TaskHolderRow, TaskNoteRow,
-    TaskPage, TaskPageFields, TaskPageLists, TaskPastRow,
+    BRIEF_MAX_BYTES, FINISH_NOTE_MAX_BYTES, NOTE_MAX_BYTES, OpenBelowRow, SUBTASKS_SHOWN,
+    SubtaskRow, TASK, TASK_ROWS_SHOWN, TASK_TITLE_MAX_BYTES, TaskArgs, TaskCard, TaskHolderRow,
+    TaskNoteRow, TaskPage, TaskPageFields, TaskPageLists, TaskPastRow,
 };
 pub use task_list::{FIND_MAX_CHARS, ListedTask, TASKS_PAGE, TaskList};
 pub(crate) use task_list::{TAKEN, list};

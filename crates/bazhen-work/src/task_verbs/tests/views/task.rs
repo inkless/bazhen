@@ -9,12 +9,12 @@ use super::super::*;
 use super::longest_short_ids;
 use super::tasks::{put_off, waiting};
 use crate::views::{
-    BRIEF_MAX_BYTES, FINISH_NOTE_MAX_BYTES, NOTE_MAX_BYTES, TASK_ROWS_SHOWN, TASK_TITLE_MAX_BYTES,
-    TITLE_MAX_BYTES, WAITS_SHOWN,
+    BRIEF_MAX_BYTES, FINISH_NOTE_MAX_BYTES, NOTE_MAX_BYTES, SUBTASKS_SHOWN, TASK_ROWS_SHOWN,
+    TASK_TITLE_MAX_BYTES, TITLE_MAX_BYTES, WAITS_SHOWN,
 };
 use crate::{LINK_ADDRESS_MAX_CHARS, LINK_LABELS_MAX, LINK_WORDS_MAX_CHARS, LINKS_MAX};
 
-const LISTS: [&str; 5] = ["holders", "past", "subtasks", "openBelow", "notes"];
+const LISTS: [&str; 4] = ["holders", "past", "openBelow", "notes"];
 
 fn asked(f: &Fixture, id: &str) -> (u16, Value) {
     let path = format!("/v1/views/work.task?id={id}");
@@ -75,7 +75,7 @@ fn shows_an_open_task_with_its_brief_as_written() {
         view,
         json!({
             "fields": {
-                "holderCount": 0, "pastCount": 0, "subtaskCount": 0, "openBelowCount": 0,
+                "holderCount": 0, "pastCount": 0, "subtaskCount": 0, "subtaskDoneCount": 0, "openBelowCount": 0,
                 "noteCount": 0, "waitsOnCount": 0, "linkCount": 0,
             },
             "lists": {
@@ -315,12 +315,12 @@ fn lists_a_tasks_own_subtasks_and_every_open_one_below_it_even_under_one_done() 
         (
             &json!([
                 {
-                    "id": build, "shortId": "T-4", "title": "Fix the build", "state": "done",
-                    "stands": null,
-                },
-                {
                     "id": docs, "shortId": "T-5", "title": "Write the docs", "state": "open",
                     "stands": "available",
+                },
+                {
+                    "id": build, "shortId": "T-4", "title": "Fix the build", "state": "done",
+                    "stands": null,
                 },
             ]),
             &json!([
@@ -330,6 +330,46 @@ fn lists_a_tasks_own_subtasks_and_every_open_one_below_it_even_under_one_done() 
             &json!(2),
             &json!(2),
         )
+    );
+}
+
+#[test]
+fn lists_more_subtasks_than_other_rows_the_open_ones_first_and_counts_those_done() {
+    let f = fixture();
+    let task = made(&f, "a", "b");
+    let parent = task.clone();
+    sql(&f, move |db| {
+        for n in 1..=30_usize {
+            let state = match n {
+                1..=24 => "done",
+                25 => "cancelled",
+                _ => "open",
+            };
+            db.execute(
+                "INSERT INTO tasks (id, title, brief, state, parent_task_id, created_event_id,
+                   updated_event_id, created_by) VALUES (?, 't', '', ?, ?, ?, 1, 'human')",
+                (
+                    format!("task_{}", body(n)),
+                    state,
+                    &parent,
+                    i64::try_from(n).unwrap(),
+                ),
+            )?;
+        }
+        Ok(())
+    });
+    let view = page(&f, &task);
+    let listed: Vec<Value> = (26..=30)
+        .chain(1..=25)
+        .map(|n| json!(format!("task_{}", body(n))))
+        .collect();
+    assert_eq!(
+        (
+            each(&view, "subtasks", "id"),
+            &view["fields"]["subtaskCount"],
+            &view["fields"]["subtaskDoneCount"],
+        ),
+        (listed, &json!(30), &json!(24))
     );
 }
 
@@ -502,7 +542,7 @@ fn fill(db: &rusqlite::Connection, task: &str, rows: usize) -> rusqlite::Result<
 #[test]
 fn keeps_its_largest_body_within_a_layer_views_budget_saying_what_it_cut_and_counting_all() {
     let f = fixture();
-    let past = TASK_ROWS_SHOWN + 1;
+    let past = SUBTASKS_SHOWN + 1;
     let id = format!("task_{}", body(0));
     let task = id.clone();
     sql(&f, move |db| {
@@ -553,10 +593,11 @@ fn keeps_its_largest_body_within_a_layer_views_budget_saying_what_it_cut_and_cou
             &view["lists"]["notes"][0]["textCut"],
         ),
         (
-            [TASK_ROWS_SHOWN; 5],
+            [TASK_ROWS_SHOWN; 4],
             WAITS_SHOWN,
             &json!({
                 "holderCount": past, "pastCount": past, "subtaskCount": past,
+                "subtaskDoneCount": 0,
                 "openBelowCount": past, "noteCount": past,
                 "waitsOnCount": WAITS_SHOWN + 1, "linkCount": LINKS_MAX,
             }),
@@ -575,6 +616,12 @@ fn keeps_its_largest_body_within_a_layer_views_budget_saying_what_it_cut_and_cou
     // The newest of links that are each as long as it may be: about as many as before the rest.
     let links = each(&view, "links", "id");
     assert!((6..LINKS_MAX).contains(&links.len()), "{}", links.len());
+    // As many subtasks as any other row, and more only of what the links left.
+    let subtasks = each(&view, "subtasks", "id").len();
+    assert!(
+        (TASK_ROWS_SHOWN..SUBTASKS_SHOWN).contains(&subtasks),
+        "{subtasks}"
+    );
     assert_eq!(links[0], format!("link_{}", body(LINKS_MAX - 1)));
     assert!(bytes <= VIEW_BUDGET_BYTES, "{bytes} bytes");
 }

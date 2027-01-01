@@ -864,7 +864,7 @@ export type TaskNoteText = z.infer<typeof TaskNoteText>;
 export const TaskOutcome = z.enum(["done", "cancelled"]);
 export type TaskOutcome = z.infer<typeof TaskOutcome>;
 
-export const TaskPageFields = z.object({ holderCount: z.number().int().min(0).max(9007199254740991), linkCount: z.number().int().min(0).max(9007199254740991), noteCount: z.number().int().min(0).max(9007199254740991), openBelowCount: z.number().int().min(0).max(9007199254740991), pastCount: z.number().int().min(0).max(9007199254740991), subtaskCount: z.number().int().min(0).max(9007199254740991), waitsOnCount: z.number().int().min(0).max(9007199254740991) });
+export const TaskPageFields = z.object({ holderCount: z.number().int().min(0).max(9007199254740991), linkCount: z.number().int().min(0).max(9007199254740991), noteCount: z.number().int().min(0).max(9007199254740991), openBelowCount: z.number().int().min(0).max(9007199254740991), pastCount: z.number().int().min(0).max(9007199254740991), subtaskCount: z.number().int().min(0).max(9007199254740991), subtaskDoneCount: z.number().int().min(0).max(9007199254740991), waitsOnCount: z.number().int().min(0).max(9007199254740991) });
 export type TaskPageFields = z.infer<typeof TaskPageFields>;
 
 export const TaskPastRow = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), endReason: z.enum(["unassigned", "completed", "task_finished", "agent_closed", "parent_ended"]).nullable(), id: z.string().regex(new RegExp("^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), preset: z.string().nullable() });
@@ -1596,7 +1596,7 @@ export type SkillsResponse = z.infer<typeof SkillsResponse>;
 export const Spending = z.object({ agentCount: z.number().int().min(0).max(4294967295), agents: z.array(SpendingAgent), days: z.array(SpendingDay), projects: z.array(SpendingProject), total: SpendingAmount });
 export type Spending = z.infer<typeof Spending>;
 
-export const TaskPageLists = z.object({ holders: z.array(TaskHolderRow).max(20), links: z.array(TaskLinkRow).max(50), notes: z.array(TaskNoteRow).max(20), openBelow: z.array(OpenBelowRow).max(20), past: z.array(TaskPastRow).max(20), subtasks: z.array(SubtaskRow).max(20), task: z.array(TaskCard).max(1), waitsOn: z.array(TaskWait).max(3) });
+export const TaskPageLists = z.object({ holders: z.array(TaskHolderRow).max(20), links: z.array(TaskLinkRow).max(50), notes: z.array(TaskNoteRow).max(20), openBelow: z.array(OpenBelowRow).max(20), past: z.array(TaskPastRow).max(20), subtasks: z.array(SubtaskRow).max(100), task: z.array(TaskCard).max(1), waitsOn: z.array(TaskWait).max(3) });
 export type TaskPageLists = z.infer<typeof TaskPageLists>;
 
 export const TextPart = z.object({ of: PartOf, pieces: z.array(TextPiece) });

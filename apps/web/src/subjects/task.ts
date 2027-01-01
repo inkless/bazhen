@@ -43,9 +43,11 @@ export interface TaskInFull {
   /** Those that were on it, the latest to leave first, of `pastCount`. */
   readonly past: readonly TaskPastRow[];
   readonly pastCount: number | null;
-  /** The tasks made right under it, the oldest first, of `subtaskCount`. */
+  /** The tasks made right under it, the open ones first, of `subtaskCount`. */
   readonly subtasks: readonly SubtaskRow[];
   readonly subtaskCount: number | null;
+  /** How many of them all are done, and not cancelled. */
+  readonly subtaskDoneCount: number | null;
   /** The open tasks under it at any depth, of `openBelowCount`. */
   readonly openBelow: readonly OpenBelowRow[];
   readonly openBelowCount: number | null;
@@ -94,6 +96,7 @@ export function useTask(id: string): Async<TaskInFull> {
         pastCount: counts?.pastCount ?? null,
         subtasks: subtasks.flatMap((raw) => subtaskReader(stores)(raw) ?? []),
         subtaskCount: counts?.subtaskCount ?? null,
+        subtaskDoneCount: counts?.subtaskDoneCount ?? null,
         openBelow: openBelow.flatMap((raw) => openBelowReader(stores)(raw) ?? []),
         openBelowCount: counts?.openBelowCount ?? null,
         notes: notes.flatMap((raw) => noteReader(stores)(raw) ?? []),

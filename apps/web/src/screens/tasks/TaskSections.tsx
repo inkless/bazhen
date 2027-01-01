@@ -290,16 +290,18 @@ function nameOf(id: string, agents: Known): string {
   return agent?.label ?? "An agent";
 }
 
-export function Subtasks({ task: { subtasks, subtaskCount } }: { task: ReadTask }) {
-  const count = subtaskCount ?? subtasks.length;
-  if (count === 0) return null;
-  const done = subtasks.filter(({ state }) => state === "done").length;
+/** How far its subtasks are, those not shown among them; undefined where that can't be read. */
+export const subtasksDone = ({ subtaskCount, subtaskDoneCount }: ReadTask) =>
+  subtaskCount === null || subtaskDoneCount === null
+    ? undefined
+    : `${subtaskDoneCount} of ${subtaskCount} done`;
+
+export function Subtasks({ task }: { task: ReadTask }) {
+  const { subtasks, subtaskCount } = task;
+  if ((subtaskCount ?? subtasks.length) === 0) return null;
   return (
-    <PageSection
-      title="Subtasks"
-      count={count > subtasks.length ? count : `${done} of ${count} done`}
-    >
-      <Rows rows={subtasks} count={subtaskCount} cut={["oldest", "subtasks"]}>
+    <PageSection title="Subtasks" count={subtasksDone(task)}>
+      <Rows rows={subtasks} count={subtaskCount} cut={["first", "subtasks"]}>
         {(row) => <Subtask row={row} />}
       </Rows>
     </PageSection>

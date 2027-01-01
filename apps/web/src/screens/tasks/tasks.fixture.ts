@@ -166,6 +166,7 @@ export function readTask(
     holderCount: holders.length,
     pastCount: past.length,
     subtaskCount: subtasks.length,
+    subtaskDoneCount: subtasks.filter(({ state }) => state === "done").length,
     openBelow,
     openBelowCount: openBelow.length,
     noteCount: notes.length,

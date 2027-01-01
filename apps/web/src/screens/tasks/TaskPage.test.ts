@@ -553,16 +553,18 @@ describe("TaskPage", () => {
     ]);
   });
 
-  it("counts the subtasks that are done, or all of them where not all are shown", () => {
+  it("counts all its subtasks and those of them that are done, shown or not", () => {
     const subtasks = [
       subtaskRow(2, { state: "done", stands: null }),
       subtaskRow(3),
       subtaskRow(4, { state: "cancelled", stands: null }),
     ];
-    const heads = [subtasks.length, 40].map((subtaskCount) =>
-      page(readTask({ subtasks, subtaskCount })).texts(".task-part-head").at(-1),
+    const heads = [{}, { subtaskCount: 40, subtaskDoneCount: 26 }].map((counts) =>
+      page(readTask({ subtasks, ...counts }))
+        .texts(".task-part-head")
+        .at(-1),
     );
-    expect(heads).toEqual(["Subtasks1 of 3 done", "Subtasks40"]);
+    expect(heads).toEqual(["Subtasks1 of 3 done", "Subtasks26 of 40 done"]);
   });
 
   it("links to each address in a new tab, by its name where it has one, with all its labels", () => {
@@ -654,7 +656,7 @@ describe("TaskPage", () => {
     );
     expect(["Agents", "Subtasks", "Notes"].map((title) => section(title).says.at(-1))).toEqual([
       "Only the first 1 of 21 agents on it are shown.",
-      "Only the oldest 1 of 40 subtasks are shown.",
+      "Only the first 1 of 40 subtasks are shown.",
       "Only the newest 2 of 3 notes are shown.",
     ]);
   });

@@ -38,6 +38,12 @@
       "minimum": 0,
       "type": "integer"
     },
+    "subtaskDoneCount": {
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
     "waitsOnCount": {
       "format": "uint64",
       "maximum": 9007199254740991,
@@ -49,6 +55,7 @@
     "holderCount",
     "pastCount",
     "subtaskCount",
+    "subtaskDoneCount",
     "openBelowCount",
     "noteCount",
     "waitsOnCount",
