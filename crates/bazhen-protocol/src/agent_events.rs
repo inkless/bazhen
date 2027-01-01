@@ -304,6 +304,7 @@ pub struct AgentSignalled {
 pub enum CompactedSign {
     ClaudeHook,
     CodexItem,
+    OpencodeMessage,
 }
 
 /// The Claude Code hook that reported a compaction: its session and process.

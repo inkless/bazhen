@@ -33,6 +33,7 @@ pub struct Reminders {
     live: Live,
     reminds: Reminds,
     gauges: StdMutex<HashMap<AgentId, Gauge>>,
+    compaction_ids: StdMutex<HashMap<AgentId, (String, String)>>,
 }
 
 /// How full an agent's memory was last seen to be, on the session it was on.
@@ -133,6 +134,7 @@ impl Reminders {
             live,
             reminds,
             gauges: StdMutex::default(),
+            compaction_ids: StdMutex::default(),
         }
     }
 
@@ -205,6 +207,26 @@ impl Reminders {
         }
     }
 
+    /// A first snapshot, including after a restart, only establishes what was already there.
+    pub(crate) fn new_summary(&self, agent: &AgentId, session: &str, id: &str) -> bool {
+        let mut compaction_ids = self
+            .compaction_ids
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let previous = compaction_ids
+            .entry(agent.clone())
+            .or_insert_with(|| (session.to_owned(), id.to_owned()));
+        if previous.0 != session {
+            *previous = (session.to_owned(), id.to_owned());
+            return false;
+        }
+        if id <= previous.1.as_str() {
+            return false;
+        }
+        id.clone_into(&mut previous.1);
+        true
+    }
+
     /// Takes in that `agent`'s memory was shortened, so that it may fill up again.
     pub(crate) fn shortened(&self, agent: &AgentId) {
         if let Some(gauge) = self.gauges().get_mut(agent) {
@@ -215,6 +237,10 @@ impl Reminders {
     /// Forgets `agent`, which has closed.
     pub(crate) fn forget(&self, agent: &AgentId) {
         self.gauges().remove(agent);
+        self.compaction_ids
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(agent);
     }
 }
 
@@ -236,6 +262,7 @@ pub(crate) async fn reading(
         (Some(known), _) => known.shortened_at,
         (None, RemindAt::Tokens(_)) => None,
         (None, RemindAt::Percent(_) | RemindAt::Auto) => match launch(shared, agent).await {
+            Ok(Some(launch)) if !bazhen_harness::takes_compact_window(launch.harness) => None,
             Ok(Some(launch)) => launch.compact_window_tokens.map(u64::from),
             Ok(None) => return Due::Nothing,
             Err(why) => {
@@ -473,6 +500,27 @@ mod tests {
                 "{at:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_new_summary_rearms_nearly_full_once_and_a_replayed_one_does_not() {
+        let r = reminders(RemindAt::Auto);
+        let summary = |session, id| {
+            let new = r.new_summary(&agent(), session, id);
+            if new {
+                r.shortened(&agent());
+            }
+            new
+        };
+        let fill = || nearly_full(&r, "s", [1000, 799_999, 800_000]);
+        assert!(!summary("s", "msg_01"));
+        assert_eq!(fill(), [false, false, true]);
+        assert!(summary("s", "msg_02"));
+        assert!(!summary("s", "msg_02"));
+        assert_eq!(fill(), [false, false, true]);
+        assert!(!summary("s", "msg_02"));
+        assert_eq!(fill(), [false; 3]);
+        assert!(!summary("other", "msg_03"));
     }
 
     #[test]

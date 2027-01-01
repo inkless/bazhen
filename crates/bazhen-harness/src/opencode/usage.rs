@@ -7,8 +7,36 @@ use crate::Observed;
 use crate::js::Js;
 use crate::text::{count, whole};
 
-pub(super) fn observed(state: &Js) -> Option<Observed> {
-    let report = state.field("usage")?;
+pub(super) fn observed(state: &Js) -> Vec<Observed> {
+    let Some(report) = state.field("usage") else {
+        return Vec::new();
+    };
+    let summary = report
+        .field("summary")
+        .and_then(Js::as_str)
+        .filter(|id| id.is_empty() || bazhen_opencode::is_id(id));
+    let mut facts = Vec::new();
+    if let Some(id) = summary {
+        facts.push(Observed::LastSummary {
+            id: id.to_owned(),
+            sign: bazhen_protocol::agent_events::CompactedSign::OpencodeMessage,
+        });
+    }
+    if let Some(usage) = usage(report) {
+        let filled = usage.context_used_tokens.map(|tokens| Observed::Filled {
+            tokens,
+            window: usage.context_window_tokens,
+            share: None,
+        });
+        facts.push(Observed::Usage { usage, spent: None });
+        if summary.is_some() {
+            facts.extend(filled);
+        }
+    }
+    facts
+}
+
+fn usage(report: &Js) -> Option<Usage> {
     let model = report.field("model")?.as_str().filter(|s| !s.is_empty())?;
     let effort = report
         .field("effort")
@@ -20,7 +48,7 @@ pub(super) fn observed(state: &Js) -> Option<Observed> {
     };
     let used = number("used");
     let window = number("window");
-    let usage = Usage {
+    Some(Usage {
         model: Some(whole(model, 200).to_owned()),
         effort,
         context_used_tokens: used.and_then(count),
@@ -29,6 +57,5 @@ pub(super) fn observed(state: &Js) -> Option<Observed> {
             .zip(window)
             .map(|(held, size)| (held / size * 100.0).round().min(100.0)),
         limits: None,
-    };
-    Some(Observed::Usage { usage, spent: None })
+    })
 }

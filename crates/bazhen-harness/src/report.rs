@@ -212,6 +212,11 @@ pub enum Observed {
     Compacted {
         sign: CompactedSign,
     },
+    /// The last completed summary in a session snapshot, empty before the first.
+    LastSummary {
+        id: String,
+        sign: CompactedSign,
+    },
     Activity(HarnessActivity),
     Usage {
         usage: Usage,
@@ -371,6 +376,7 @@ impl std::fmt::Debug for Observed {
                 .field("compacted", compacted)
                 .finish(),
             Self::Compacted { sign } => f.debug_struct("Compacted").field("sign", sign).finish(),
+            Self::LastSummary { .. } => f.write_str("LastSummary"),
             Self::Activity(value) => f.debug_tuple("Activity").field(value).finish(),
             Self::Usage { usage, spent } => f
                 .debug_struct("Usage")

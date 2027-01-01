@@ -902,6 +902,15 @@ pub const fn takes_launcher(harness: HarnessId) -> bool {
     }
 }
 
+/// Whether a launch can tell this harness at what size to shorten a conversation.
+#[must_use]
+pub const fn takes_compact_window(harness: HarnessId) -> bool {
+    match harness {
+        HarnessId::ClaudeCode | HarnessId::Codex => true,
+        HarnessId::Opencode => false,
+    }
+}
+
 /// Whether a model of `harness` is named with its provider, as `provider/model`. Such a harness takes
 /// an effort only beside a model, as its [`Harness::lone_effort`] says of a launch.
 #[must_use]

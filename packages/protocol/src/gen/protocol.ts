@@ -198,7 +198,7 @@ export type CompactWindowTokens = z.infer<typeof CompactWindowTokens>;
 export const CompactedHook = z.object({ pid: z.number().int().min(-9007199254740991).max(9007199254740991), sessionId: z.string().nullable() });
 export type CompactedHook = z.infer<typeof CompactedHook>;
 
-export const CompactedSign = z.enum(["claude_hook", "codex_item"]);
+export const CompactedSign = z.enum(["claude_hook", "codex_item", "opencode_message"]);
 export type CompactedSign = z.infer<typeof CompactedSign>;
 
 export const ComputerName = z.string().regex(new RegExp("^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$"), { message: "a computer's name is 1 to 40 letters, digits, - or _, and starts with a letter or digit" });

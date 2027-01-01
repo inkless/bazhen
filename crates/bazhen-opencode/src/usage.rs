@@ -11,11 +11,24 @@ use crate::plain::is_plain;
 /// Shared by event and mail reads. Keep only the small report and model limits, never message text.
 #[derive(Default)]
 pub(crate) struct UsageCache {
-    last: Option<(String, u64, Option<Value>)>,
+    last: Option<(String, Revision, Option<Value>)>,
+    summary: String,
     windows: Option<(String, HashMap<String, u64>)>,
 }
 
+#[derive(PartialEq)]
+struct Revision {
+    updated: u64,
+    idle: Option<u64>,
+}
+
 impl UsageCache {
+    /// A new connection to the same remote session needs fresh models and messages.
+    pub(crate) fn disconnected(&mut self) {
+        self.last = None;
+        self.windows = None;
+    }
+
     /// A failure costs only this reading. Even then, don't ask again at the same revision.
     pub(crate) fn report(
         &mut self,
@@ -23,7 +36,13 @@ impl UsageCache {
         root: &Value,
         mut get: impl FnMut(&str) -> Option<Value>,
     ) -> Option<Value> {
-        let revision = root.pointer("/time/updated")?.as_u64()?;
+        let revision = Revision {
+            updated: root.pointer("/time/updated")?.as_u64()?,
+            idle: root.pointer("/time/idle").and_then(Value::as_u64),
+        };
+        if self.last.as_ref().is_some_and(|(id, ..)| id != session) {
+            self.summary.clear();
+        }
         if let Some((id, at, report)) = &self.last
             && id == session
             && *at == revision
@@ -43,7 +62,28 @@ impl UsageCache {
     ) -> Option<Value> {
         let path = format!("/api/session/{session}/message?order=desc&limit=16");
         let messages = get(&path);
-        let step = messages.as_ref().and_then(|page| last_step(root, page));
+        let page = messages.as_ref().and_then(|page| visible(root, page));
+        let step = page.and_then(last_step);
+        let summary = page.and_then(|messages| {
+            // opencode assigns ascending message IDs. Keep the last completed boundary
+            // even when it falls off the page. Older steps can still be shown after undo.
+            let completed = messages.iter().find(|m| completed(m));
+            if let Some(done) = completed {
+                let id = done.get("id")?.as_str()?;
+                if !crate::is_id(id) {
+                    return None;
+                }
+                if id > self.summary.as_str() {
+                    id.clone_into(&mut self.summary);
+                }
+            }
+            if let Some(step) = step
+                && step.get("id")?.as_str()? <= self.summary.as_str()
+            {
+                return None;
+            }
+            Some(self.summary.clone())
+        });
         let model = root.get("model").or_else(|| step?.get("model"))?;
         let name = name_of(model)?;
         let effort = model
@@ -59,7 +99,11 @@ impl UsageCache {
             .and_then(Value::as_str)
             .filter(|dir| is_folder(dir))
             .and_then(|dir| self.window(dir, &name, get));
-        Some(json!({"model":name,"effort":effort,"used":used,"window":window}))
+        let mut report = json!({"model":name,"effort":effort,"used":used,"window":window});
+        if let (Some(summary), Some(fields)) = (summary, report.as_object_mut()) {
+            fields.insert("summary".to_owned(), Value::String(summary));
+        }
+        Some(report)
     }
 
     /// Plugins may still be loading at the first reading. Only reuse a listing that
@@ -109,15 +153,24 @@ fn limits(reply: Option<&Value>) -> HashMap<String, u64> {
 
 /// Match opencode's lastAssistantWithUsage, walking backwards from the undo boundary.
 /// If the page doesn't reach that boundary or the measured step, there is no reading.
-fn last_step<'a>(root: &Value, page: &'a Value) -> Option<&'a Value> {
+fn visible<'a>(root: &Value, page: &'a Value) -> Option<&'a [Value]> {
     let mut messages = page.get("data")?.as_array()?.iter();
     if let Some(revert) = root.get("revert").filter(|v| !v.is_null()) {
         let boundary = revert.get("messageID")?.as_str()?;
         messages.find(|m| m.get("id").and_then(Value::as_str) == Some(boundary))?;
     }
+    Some(messages.as_slice())
+}
+
+fn completed(message: &Value) -> bool {
+    message.get("type").and_then(Value::as_str) == Some("compaction")
+        && message.get("status").and_then(Value::as_str) == Some("completed")
+}
+
+fn last_step(messages: &[Value]) -> Option<&Value> {
     for message in messages {
         match message.get("type")?.as_str()? {
-            "compaction" if message.get("status")?.as_str()? == "completed" => return None,
+            "compaction" if completed(message) => return None,
             "assistant" if message.get("tokens").is_some() => return Some(message),
             _ => {}
         }
@@ -165,11 +218,13 @@ mod tests {
         };
         let expected = json!({"model":"fake/one","effort":"high","window":100_000,"used":39});
         let compact = json!({"type":"compaction","status":"completed","id":"m2"});
+        let mut first = expected.clone();
+        first["summary"] = json!("");
         assert_eq!(
-            read(&root, json!([{"type":"assistant"},step,compact])),
-            Some(expected.clone())
+            read(&root, json!([{"type":"assistant"},step])),
+            Some(first.clone())
         );
-        assert_eq!(read(&root, json!([])), Some(expected.clone()));
+        assert_eq!(read(&root, json!([])), Some(first));
         root["time"]["updated"] = json!(2);
         let after = read(&root, json!([compact, step])).unwrap();
         assert!(after["used"].is_null());
@@ -260,5 +315,45 @@ mod tests {
             window_after(Some(models("one", 200_000)), "/other"),
             100_000
         );
+    }
+
+    #[test]
+    fn only_completed_summaries_advance_the_boundary_and_late_steps_cannot_fill_it() {
+        let mut cache = UsageCache::default();
+        let step = |id: &str, input: u64| {
+            json!({"type":"assistant","id":id,
+            "model":{"providerID":"fake","id":"one"},
+            "tokens":{"input":input,"output":5,"reasoning":0,"cache":{"read":0,"write":0}}})
+        };
+        let old = step("msg_01", 90_000);
+        let mut read = |idle: u64, messages: Value| {
+            if idle == 5 {
+                cache.disconnected();
+            }
+            let mut root = session(1, "/app");
+            root["time"]["idle"] = json!(idle);
+            cache
+                .report("ses_one", &root, |path| {
+                    path.contains("/message?").then(|| json!({"data":messages}))
+                })
+                .unwrap()
+        };
+        let summary = |status| json!({"type":"compaction","status":status,"id":"msg_02"});
+        for (idle, status) in [(1, "failed"), (2, "running")] {
+            let before = read(idle, json!([summary(status), old]));
+            assert_eq!(before["used"], 90_005);
+            assert_eq!(before["summary"], "");
+        }
+        let done = summary("completed");
+        let after = read(3, json!([done, old]));
+        assert_eq!(after["summary"], "msg_02");
+        assert!(after["used"].is_null());
+        let low = read(4, json!([step("msg_03", 1000), done]));
+        assert_eq!(low["used"], 1005);
+        let late = read(5, json!([old]));
+        assert!(late["summary"].is_null());
+        let full = read(6, json!([step("msg_04", 90_000)]));
+        assert_eq!(full["summary"], "msg_02");
+        assert_eq!(full["used"], 90_005);
     }
 }

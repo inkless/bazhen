@@ -1139,10 +1139,33 @@ fn says_where_the_server_of_an_agent_elsewhere_is_and_takes_no_address_but_a_loo
 
 #[test]
 fn reports_the_last_measured_step_without_counting_it_as_spending() {
-    let state = json!({"session_id":"ses_one", "active":[], "usage":{
-        "model":"fake/one", "effort":"high", "used": 85_500, "window": 1_000_000
+    let mut state = json!({"session_id":"ses_one", "active":[], "usage":{
+        "model":"fake/one", "effort":"high", "summary":"msg_02", "used": 85_500, "window": 1_000_000
     }});
     let observations = read("State", &state).observed;
+    let memory: Vec<_> = observations
+        .iter()
+        .filter_map(|k| match &k.fact {
+            Observed::LastSummary { .. } | Observed::Usage { .. } | Observed::Filled { .. } => {
+                Some(&k.fact)
+            }
+            _ => None,
+        })
+        .collect();
+    assert!(matches!(memory.as_slice(), [
+        Observed::LastSummary { id, .. }, Observed::Usage { .. }, Observed::Filled {
+            tokens: 85_500,
+            window: Some(1_000_000),
+            share: None
+        }
+    ] if id == "msg_02"));
+    state["usage"].as_object_mut().unwrap().remove("summary");
+    assert!(
+        !read("State", &state)
+            .observed
+            .iter()
+            .any(|k| matches!(k.fact, Observed::Filled { .. }))
+    );
     let found = observations
         .into_iter()
         .find_map(|keyed| match keyed.fact {

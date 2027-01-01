@@ -467,7 +467,7 @@ impl Report {
     fn away(&self, session: &str, on: Option<&str>, why: &str) {
         let _ = self.read(|cache| {
             if let Some(cache) = cache {
-                *cache = UsageCache::default();
+                cache.disconnected();
             }
             Ok(State::away(session, on, why))
         });
