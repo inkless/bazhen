@@ -1756,7 +1756,7 @@ impl Hooks {
     pub async fn restarted(&self, store: &Writer, harnesses: &Harnesses) -> Result<(), String> {
         let live = store
             .run(
-                |store| -> rusqlite::Result<Vec<(AgentId, String, ActivityValue)>> {
+                |store| -> rusqlite::Result<Vec<(AgentId, String, Activity)>> {
                     let reads = store.reads();
                     let mut live = Vec::new();
                     for agent in reads.recoverable_agents()? {
@@ -1770,7 +1770,15 @@ impl Hooks {
                             } else {
                                 ActivityValue::Unknown
                             };
-                            live.push((agent.agent_id, binding.harness, doing));
+                            let mut mark = marked_restarted(doing, jiff::Timestamp::now());
+                            // Waits use the new event ID. The list shows when idle began.
+                            if doing == ActivityValue::Idle
+                                && let Some(last) = turn.activity
+                                && last.value == ActivityValue::Idle
+                            {
+                                mark.observed_at = last.observed_at;
+                            }
+                            live.push((agent.agent_id, binding.harness, mark));
                         }
                     }
                     Ok(live)
@@ -1787,7 +1795,7 @@ impl Hooks {
         let marks: Vec<(AgentId, Activity)> = live
             .into_iter()
             .filter(|(_, harness, _)| hooked(harness))
-            .map(|(agent, _, value)| (agent, marked_restarted(value, jiff::Timestamp::now())))
+            .map(|(agent, _, mark)| (agent, mark))
             .collect();
         let marked = write(store, move |w| {
             for (agent, mark) in &marks {

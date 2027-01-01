@@ -376,6 +376,48 @@ fn marks_each_agent_running_or_starting_on_a_harness_whose_hooks_report_as_the_d
     );
 }
 
+const BEFORE_RESTART: &str = "2026-11-25T10:00:00.000Z";
+
+fn after_restarts(value: ActivityValue, count: usize) -> Vec<Value> {
+    let f = fixture();
+    let agent = f.agent.clone();
+    let prior = Activity {
+        value,
+        source: ActivitySource::Native,
+        confidence: 1.0,
+        observed_at: BEFORE_RESTART.to_owned(),
+        detail: None,
+        resets_at: None,
+    };
+    runtime().block_on(async {
+        write(&f.shared.store, move |w| w.record_activity(&agent, &prior))
+            .await
+            .unwrap();
+        for _ in 0..count {
+            f.shared
+                .hooks
+                .restarted(&f.shared.store, &production_for_test())
+                .await
+                .unwrap();
+        }
+    });
+    f.of("agent.activity")
+}
+
+#[test]
+fn keeps_the_idle_observation_time_across_two_daemon_restarts() {
+    let events = after_restarts(ActivityValue::Idle, 2);
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[1]["observedAt"], BEFORE_RESTART);
+}
+
+#[test]
+fn dates_unknown_from_the_restart_after_work() {
+    let events = after_restarts(ActivityValue::Working, 1);
+    assert_eq!(events[1]["value"], "unknown");
+    assert!(events[1]["observedAt"].as_str().unwrap() > BEFORE_RESTART);
+}
+
 #[test]
 fn marks_an_agent_idle_as_the_daemon_restarted_only_where_it_last_said_so_itself() {
     let last_mark = |said: &[Value], restarts: usize| {
