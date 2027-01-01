@@ -16,6 +16,7 @@ use crate::api::{Api, ApiError};
 use crate::events::{Followed, is_id, watch};
 use crate::report::{Hook, Teller};
 use crate::screen::{active, is_root};
+use crate::usage::UsageCache;
 
 /// The events after which another state may be read.
 pub(crate) const EVENTS: &str = "/api/event?types=session.execution.started\
@@ -39,6 +40,7 @@ pub(crate) struct State {
     pub(crate) session: String,
     /// Every session at work, a subagent's too, and one that waits for an answer.
     active: Vec<String>,
+    usage: Option<Value>,
     /// The permission requests of those that wait, as opencode gives them.
     pub(crate) permissions: Vec<Value>,
     /// The questions of those that wait, as opencode gives them.
@@ -60,6 +62,7 @@ impl State {
         Self {
             session: session.to_owned(),
             active: Vec::new(),
+            usage: None,
             permissions: Vec::new(),
             forms: Vec::new(),
             background: Vec::new(),
@@ -79,13 +82,27 @@ impl State {
     }
 
     /// The state of an agent on `session`, with those of `active` that are its own at work.
-    pub(crate) fn of(api: &Api, session: &str, active: Vec<String>) -> Result<Self, ApiError> {
+    pub(crate) fn of(
+        api: &Api,
+        session: &str,
+        (root, active): (Value, Vec<String>),
+        cache: Option<&mut UsageCache>,
+    ) -> Result<Self, ApiError> {
         let mut state = Self::idle(session);
         state.active = active;
         state.read_waiting(api)?;
         // Others' jobs are on that server too.
         state.background = background(api, &format!("?sessionID={session}&descendants=true"))?;
+        if let Some(cache) = cache {
+            state.measure(api, cache, &root);
+        }
         Ok(state)
+    }
+
+    fn measure(&mut self, api: &Api, cache: &mut UsageCache, root: &Value) {
+        self.usage = root
+            .get("data")
+            .and_then(|data| cache.report(&self.session, data, |path| api.get(path).ok()));
     }
 
     /// This state of an agent whose server was found `on` that computer, and `there`.
@@ -116,7 +133,12 @@ impl State {
 
     /// The state after this one, once the sessions `started` began a turn. The agent goes over to
     /// another session with that, unless a session started it, as a subagent's is.
-    pub(crate) fn next(&self, api: &Api, started: &[String]) -> Result<Self, ApiError> {
+    pub(crate) fn next(
+        &self,
+        api: &Api,
+        started: &[String],
+        cache: &mut UsageCache,
+    ) -> Result<Self, ApiError> {
         let mut next = Self::idle(&self.session);
         next.active = active(api)?;
         // One whose start was missed is at work and wasn't before.
@@ -128,6 +150,9 @@ impl State {
         }
         next.read_waiting(api)?;
         next.background = background(api, "")?;
+        if let Ok(root) = api.get(&format!("/api/session/{}", next.session)) {
+            next.measure(api, cache, &root);
+        }
         Ok(next)
     }
 
@@ -153,6 +178,9 @@ impl State {
             "background": self.background,
             "lacking": lacking,
         });
+        if let (Some(usage), Some(fields)) = (&self.usage, said.as_object_mut()) {
+            fields.insert("usage".to_owned(), usage.clone());
+        }
         for (name, value) in [("away", &self.away), ("box", &self.on)] {
             if let (Some(value), Some(fields)) = (value, said.as_object_mut()) {
                 fields.insert(name.to_owned(), json!(value));

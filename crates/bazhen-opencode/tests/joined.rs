@@ -611,15 +611,18 @@ fn leaves_the_screen_its_connections_while_the_server_can_not_say_what_goes_on()
     Ok(())
 }
 
-/// Waits until both readings of the agent's state that a start brings are over: the second has asked
-/// all that the first did. From there on, until an event comes, only the door asks for `ses_one`.
+/// Waits until both readings of the agent's state that a start brings are over. Only the first
+/// asks for messages, as the revision hasn't changed. From there on, until an event comes, only the door asks for `ses_one`.
 fn is_quiet(server: &Server) -> Res<()> {
     wait_for("second reading", || {
         let asked = server.asked();
         let mut parts = asked.splitn(2, |it| it.starts_with("GET /api/event"));
         let read = parts.nth(1).unwrap_or_default();
-        let (first, second) = read.split_at(read.len() / 2);
-        !first.is_empty() && first == second
+        let [session, active, jobs, messages, second @ ..] = read else {
+            return false;
+        };
+        messages.starts_with("GET /api/session/ses_one/message?")
+            && second.iter().eq([session, active, jobs])
     })
 }
 

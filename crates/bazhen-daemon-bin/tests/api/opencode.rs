@@ -17,6 +17,7 @@ use bazhen_protocol::agents::{
 use bazhen_protocol::mail::{
     Attention, AttentionAction, AttentionCloseReason, AttentionState, MailboxState,
 };
+use bazhen_protocol::names::Effort;
 use bazhen_protocol::stream::AttachmentMode;
 use bazhen_testkit::fake_chat::FakeChat;
 use bazhen_testkit::processes;
@@ -91,6 +92,22 @@ fn say(daemon: &Daemon, model: &FakeChat, to: &LaunchAgentResponse, text: &str) 
     wait_within(&format!("the model asked {text:?}"), UP, || {
         Ok(!asked(model, &[text]).is_empty())
     })
+}
+
+/// Waits for the last step (12,345 prompt and five output tokens) in the agent's Details.
+fn measured(daemon: &Daemon, it: &LaunchAgentResponse, effort: Option<&str>) -> Res<()> {
+    let mut last = None;
+    wait_within("the last step in Details", UP, || {
+        last = daemon.shown_agent(it.agent_id.as_str())?.usage;
+        Ok(last.as_ref().is_some_and(|u| {
+            u.model.as_deref() == Some("fake/one")
+                && u.effort.as_ref().map(Effort::as_str) == effort
+                && u.context_window_tokens == Some(100_000)
+                && u.context_used_tokens == Some(12_000)
+                && u.context_used_percent == Some(12.0)
+        }))
+    })
+    .map_err(|why| format!("{why}, last reported usage {last:?}").into())
 }
 
 /// What heads each message of Bazhen's an agent reads.
@@ -679,10 +696,12 @@ fn thinks_as_hard_as_its_launch_named_also_once_it_is_back_and_takes_no_other_wo
             let effort = request.get("reasoning_effort").and_then(Value::as_str);
             Ok(effort.map(str::to_owned))
         };
-        let first = effort("Say one.")?;
+        let first = effort("Say one. [[fake:input:24000]]")?;
         daemon.doing_becomes(it.agent_id.as_str(), ActivityValue::Idle, UP)?;
         respawn(&daemon, &it, 0)?;
-        Ok((refused, [first, effort("Say two.")?]))
+        let second = effort("Say two. [[fake:input:12345]]")?;
+        measured(&daemon, &it, Some("high"))?;
+        Ok((refused, [first, second]))
     };
     let ((status, why), efforts) = shown(&daemon, run()).unwrap();
     assert_eq!(status, 400, "{why}");

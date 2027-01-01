@@ -16,6 +16,7 @@ use crate::api::{Api, ApiError};
 use crate::children;
 use crate::mail;
 use crate::state::State;
+use crate::usage::UsageCache;
 
 /// How long an answer that says no more is read on before it is seen whether its client has ended.
 const QUIET: Duration = Duration::from_secs(2);
@@ -100,7 +101,7 @@ pub(crate) struct Teller {
     /// Where each state goes that is another than the one before, for its permission requests.
     asks: Sender<State>,
     /// Held while the state is read, so an older one is never kept over a newer one.
-    reading: Mutex<()>,
+    reading: Mutex<UsageCache>,
     /// The messages opencode took that the daemon wasn't told of yet. Held while a state is told,
     /// so an older one never lands after a newer one.
     took: Mutex<Vec<String>>,
@@ -115,7 +116,7 @@ impl Teller {
             latest: Mutex::new(state),
             lacking: Mutex::new(Vec::new()),
             asks,
-            reading: Mutex::new(()),
+            reading: Mutex::default(),
             took: Mutex::new(Vec::new()),
             waiting: Mutex::new(None),
         }
@@ -129,9 +130,9 @@ impl Teller {
     /// Reads the state anew, once the sessions `started` began a turn, and says whether it is
     /// another than the latest was.
     pub(crate) fn look(&self, api: &Api, started: &[String]) -> Result<bool, ApiError> {
-        let _reading = self.reading.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut reading = self.reading.lock().unwrap_or_else(PoisonError::into_inner);
         let latest = self.latest();
-        let next = latest.next(api, started)?;
+        let next = latest.next(api, started, &mut reading)?;
         let changed = next != latest;
         if changed {
             let _ = self.asks.send(next.clone());
@@ -152,10 +153,10 @@ impl Teller {
     /// else is read meanwhile.
     pub(crate) fn put_read(
         &self,
-        read: impl FnOnce() -> Result<State, ApiError>,
+        read: impl FnOnce(&mut UsageCache) -> Result<State, ApiError>,
     ) -> Result<bool, ApiError> {
-        let _reading = self.reading.lock().unwrap_or_else(PoisonError::into_inner);
-        Ok(self.put(read()?))
+        let mut reading = self.reading.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok(self.put(read(&mut reading)?))
     }
 
     /// Sets which sessions lack the agent's mode and instructions.

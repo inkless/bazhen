@@ -31,6 +31,7 @@ use crate::plan::Model;
 use crate::report::{Hook, Teller, opened};
 use crate::server::{given, password};
 use crate::state::{EVENTS, State, tell_each};
+use crate::usage::UsageCache;
 use crate::version::joins;
 
 /// How long to wait before the server is looked for again: twice as long each time.
@@ -450,18 +451,26 @@ impl Report {
     }
 
     /// Has what `read` gives be told of the agent.
-    fn read(&self, read: impl FnOnce() -> Result<State, ApiError>) -> Result<(), ApiError> {
+    fn read(
+        &self,
+        read: impl FnOnce(Option<&mut UsageCache>) -> Result<State, ApiError>,
+    ) -> Result<(), ApiError> {
         let Some((teller, changed)) = &self.0 else {
-            return read().map(drop);
+            return read(None).map(drop);
         };
-        if teller.put_read(read)? {
+        if teller.put_read(|cache| read(Some(cache)))? {
             let _ = changed.send(());
         }
         Ok(())
     }
 
     fn away(&self, session: &str, on: Option<&str>, why: &str) {
-        let _ = self.read(|| Ok(State::away(session, on, why)));
+        let _ = self.read(|cache| {
+            if let Some(cache) = cache {
+                *cache = UsageCache::default();
+            }
+            Ok(State::away(session, on, why))
+        });
         if let Some((teller, _)) = &self.0 {
             teller.let_go();
         }
@@ -483,9 +492,9 @@ impl Report {
                 // opencode counts a session at work before it answers its prompt.
                 while teller.latest().there.is_some()
                     && teller
-                        .put_read(|| {
+                        .put_read(|cache| {
                             let latest = teller.latest();
-                            let state = State::of(&api, &session, kin.active(&api)?)?;
+                            let state = State::of(&api, &session, kin.active(&api)?, Some(cache))?;
                             Ok(state.seen(latest.on, latest.there))
                         })
                         .is_err()
@@ -738,8 +747,8 @@ fn keep(server: &[String], gate: &Arc<Gate>, turn: u64, opened: &Opened, report:
         let began = Instant::now();
         let mut soon = READ_AGAIN[0];
         let ended = watch(&api, &events.path(), Some(SILENCE), &mut |_| {
-            let read = || {
-                let state = State::of(&api, session, kin.active(&api)?)?;
+            let read = |cache: Option<&mut UsageCache>| {
+                let state = State::of(&api, session, kin.active(&api)?, cache)?;
                 Ok(state.seen(on.clone(), Some(there.clone())))
             };
             match report.read(read) {
