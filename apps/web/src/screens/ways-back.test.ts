@@ -60,7 +60,7 @@ const VIEWS: Readonly<Record<string, ReturnType<Serve>>> = {
 const AGENTS: Readonly<Record<string, string>> = { [ID]: "ada", [OTHER]: "bo" };
 /** The page of the agent `id`. */
 function agentView(id: string): ReturnType<Serve> {
-  const labels = { role: "lead" };
+  const labels = { preset: "lead" };
   return { body: agentBody({ card: wireCard({ id, name: AGENTS[id] ?? "", labels }) }) };
 }
 

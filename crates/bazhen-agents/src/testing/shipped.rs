@@ -5,10 +5,10 @@
 /// words it for tells it: the core's own tests can't build the work layer.
 pub fn told() -> crate::promised::Told {
     crate::promised::Told::new(|labels| {
-        let role = labels.iter().find(|(key, _)| key.as_str() == "role");
-        role.map_or_else(
+        let preset = labels.iter().find(|(key, _)| key.as_str() == "preset");
+        preset.map_or_else(
             || "fleet".to_owned(),
-            |(_, role)| format!("fleet, then {}", role.as_str()),
+            |(_, preset)| format!("fleet, then {}", preset.as_str()),
         )
     })
 }

@@ -74,7 +74,8 @@ others. `tasks show` says for certain which project a task is in.
 | `activity` | What it last said it is doing, such as `working`, `idle` or `limited`; `null` at first |
 | `tasks`    | The tasks it is on, each with its `id`                                                 |
 
-With `--on <computer>`, each has its `id` and `name` alone.
+The list omits labels. In the daemon's full agent snapshot, `labels.preset` names the preset
+the agent started with, if any. With `--on <computer>`, each has its `id` and `name` alone.
 
 **`projects list`**: `projectCount`, how many there are, and `projects`, of which one
 answer holds at most 500. Each has:

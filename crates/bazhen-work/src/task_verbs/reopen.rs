@@ -21,8 +21,8 @@ use bazhen_work_config::Snapshot;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    Grant, Granting, Reopening, answer, check_caller, check_preset, given, hearers, name_of,
-    names_no_agent, no_such, once_in, presets, task_of,
+    Grant, Granting, Reopening, answer, check_caller, given, hearers, name_of, names_no_agent,
+    no_such, once_in, presets, task_of,
 };
 use crate::store::task_reads::TaskReads;
 use crate::store::task_verbs::{add_note, reopen_task};
@@ -270,8 +270,7 @@ impl Opening<'_> {
 }
 
 /// The agent `task` goes back to when it is opened again, the last on it, while that one can take
-/// it, and the preset it had: by the name the preset has now, or none when nothing defines it any
-/// more. One on another task can't.
+/// it, with its last preset if still defined. One on another task can't.
 pub(super) fn goes_back(
     gated: &Gated<'_>,
     book: &PresetBook,
@@ -286,9 +285,6 @@ pub(super) fn goes_back(
     }
     let preset = reads
         .last_preset(task, &last)?
-        .and_then(|preset| book.held(&preset).map(|now| now.key.clone()));
-    if let Some(preset) = &preset {
-        check_preset(book, preset)?;
-    }
+        .filter(|preset| book.get(preset).is_some());
     Ok(Some((last, preset)))
 }

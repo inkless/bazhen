@@ -269,7 +269,7 @@ fn says_today_s_text_is_another_once_its_preset_s_own_words_are() {
 }
 
 #[test]
-fn says_today_s_text_is_gone_with_its_preset_but_follows_one_that_was_renamed() {
+fn says_today_s_text_is_gone_for_a_removed_file_or_a_retired_builtin() {
     let f = fixture();
     f.preset_file("scribe", SCRIBE);
     let [scribe, lead] = [("ada", "scribe"), ("bob", "lead")]
@@ -282,7 +282,7 @@ fn says_today_s_text_is_gone_with_its_preset_but_follows_one_that_was_renamed() 
     let (parts, gone) = text(&f, &scribe);
     assert_eq!(
         (Some(joined(&parts)), gone, today(&f, &lead)),
-        (kept(&f, &scribe), TodaysText::Gone, TodaysText::Same)
+        (kept(&f, &scribe), TodaysText::Gone, TodaysText::Gone)
     );
 }
 

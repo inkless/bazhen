@@ -203,12 +203,12 @@ describe("contextTone", () => {
   });
 });
 
-describe("roleNameOf", () => {
-  it("is the role's title, or its key where there is no such role, and null for no role", () => {
+describe("presetNameOf", () => {
+  it("is the preset's title, or its key where there is no such preset, and null for no preset", () => {
     expect([
-      presetNameOf({ labels: { role: "qa" } }, { title: "QA tester" }),
-      presetNameOf({ labels: { role: "worker" } }, { title: "Worker" }),
-      presetNameOf({ labels: { role: "coordinator" } }, undefined),
+      presetNameOf({ labels: { preset: "qa" } }, { title: "QA tester" }),
+      presetNameOf({ labels: { preset: "worker" } }, { title: "Worker" }),
+      presetNameOf({ labels: { preset: "coordinator" } }, undefined),
       presetNameOf({ labels: {} }, undefined),
     ]).toEqual(["QA tester", "Worker", "Coordinator", null]);
   });

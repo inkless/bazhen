@@ -75,7 +75,7 @@ export const Held = () => {
 };
 
 const PINNED = [
-  fleetLine("lark-lead", { labels: { role: "lead" }, pinned: true }),
+  fleetLine("lark-lead", { labels: { preset: "lead" }, pinned: true }),
   fleetLine("lark-2", { pinned: true }),
   fleetLine("lark-3"),
 ];
@@ -120,7 +120,11 @@ const idle = (id: string, left: Partial<Left>, over: Parameters<typeof fleetLine
   });
 
 const LEFT = [
-  idle("lark-lead", { jobs: 1, nextJobAt: ago(-900) }, { labels: { role: "lead" }, pinned: true }),
+  idle(
+    "lark-lead",
+    { jobs: 1, nextJobAt: ago(-900) },
+    { labels: { preset: "lead" }, pinned: true },
+  ),
   idle("lark-2", { running: 1, kind: "shell" }),
   idle("lark-3", { running: 3, jobs: 1 }, { contextUsedPercent: 82, pinned: true }),
   idle("lark-4", { jobs: 2, nextJobAt: ago(-86_400) }),

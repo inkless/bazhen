@@ -22,7 +22,7 @@ export function fleetLine(id: string, over: Partial<FleetRow> = {}): FleetRow {
     pinned: false,
     startPhase: null,
     remote: false,
-    labels: { role: "worker" },
+    labels: { preset: "worker" },
     headline: { text: "Writing the merge step's tests; two of five pass.", at: ago(12) },
     stateChangedAt: ago(240),
     contextUsedPercent: 41,

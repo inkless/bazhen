@@ -6,8 +6,6 @@ use bazhen_core::presets::PresetBook;
 use bazhen_protocol::names::Preset;
 use bazhen_protocol::presets::PresetDefinition;
 
-use crate::builtin;
-
 /// A user's preset file, read and parsed, named from the config directory (`presets/lead.md`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UserPreset {
@@ -31,5 +29,5 @@ pub fn resolve_presets(builtins: &[PresetDefinition], user: &[UserPreset]) -> Pr
                 .filter(|r| !shipped(&r.key)),
         )
         .collect();
-    PresetBook::new(presets).with_renames(builtin::renames())
+    PresetBook::new(presets)
 }

@@ -3407,7 +3407,7 @@ pub(crate) mod tests {
             ..crate::agents::tests::Setup::default()
         });
         let word = |text: &str| bazhen_protocol::names::LabelWord::parse(text).unwrap();
-        let labels = BTreeMap::from([(word("role"), word("worker"))]);
+        let labels = BTreeMap::from([(word("preset"), word("worker"))]);
         let words = crate::agents_testing::told()
             .now(&labels)
             .prompt
@@ -3538,7 +3538,7 @@ pub(crate) mod tests {
             let launch = reader.reads().agent_launch(agent).unwrap().unwrap();
             serde_json::to_string(&launch.labels).unwrap()
         });
-        assert_eq!(labels, [r#"{"role":"worker"}"#, r#"{"role":"lead"}"#]);
+        assert_eq!(labels, [r#"{"preset":"worker"}"#, r#"{"preset":"lead"}"#]);
     }
 
     #[test]

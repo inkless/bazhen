@@ -318,7 +318,7 @@ export const wireCard = (over: Partial<AgentCard> = {}): AgentCard => ({
   permissionMode: null,
   effort: null,
   launcher: null,
-  labels: { role: "worker" },
+  labels: { preset: "worker" },
   promptChanged: false,
   remote: null,
   startRequestedAt: null,

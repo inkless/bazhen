@@ -95,6 +95,16 @@ const REOPENED: &[Reopened] = &[
         by: "2026-12-29-programs-dropped",
         why: "it reads what was confirmed of programs, a table that migration drops",
     },
+    Reopened {
+        test: "labels_each_agent_with_the_role_it_was_launched_in_unless_it_has_that_label",
+        by: "2027-01-01-agent-preset-label",
+        why: "it checks the role label before that migration changes its key to preset",
+    },
+    Reopened {
+        test: "keeps_each_agents_role_as_its_label_and_its_prompt_once_the_core_drops_its_own",
+        by: "2027-01-01-agent-preset-label",
+        why: "it checks the role label before that migration changes its key to preset",
+    },
 ];
 
 /// Where a home's `Migration` is defined, and so what its migrations file may hold.

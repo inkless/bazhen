@@ -22,8 +22,6 @@ use crate::snapshot::Snapshot;
 use crate::template::{Kind, Template};
 
 const PRESETS: &str = "presets";
-/// The folder presets were read from when they were roles, which nothing reads now.
-const ROLES: &str = "roles";
 const PROMPTS: &str = "prompts";
 /// The prompt beside these that the core reads itself: the approver's rules.
 const APPROVER: &str = "approver";
@@ -92,11 +90,8 @@ impl Config {
         let presets = self.listing(PRESETS);
         let prompts = self.listing(PROMPTS);
         let beside = self.listing("");
-        let unmoved = self
-            .listing(ROLES)
-            .is_ok_and(|listing| !listing.files.is_empty());
         let signature = format!(
-            "{}\n\n{}\n\n{}\n\n{unmoved}",
+            "{}\n\n{}\n\n{}",
             signature(&presets),
             signature(&prompts),
             signature(&beside)
@@ -107,7 +102,7 @@ impl Config {
         {
             return Arc::clone(now);
         }
-        let now = Arc::new(self.read(&mut state, &presets, &prompts, &beside, unmoved));
+        let now = Arc::new(self.read(&mut state, &presets, &prompts, &beside));
         state.last = Some((signature, Arc::clone(&now)));
         now
     }
@@ -124,20 +119,9 @@ impl Config {
         presets: &Result<Listing, String>,
         prompts: &Result<Listing, String>,
         beside: &Result<Listing, String>,
-        unmoved: bool,
     ) -> Snapshot {
         let mut found = Vec::new();
         let (book, mut notices) = self.read_presets(state, presets, &mut found);
-        notices.extend(replaced(&book));
-        if unmoved {
-            notices.push(PresetProblem {
-                file: ROLES.to_owned(),
-                problem: format!(
-                    "roles are presets now, and nothing reads this folder: move its files to \
-                     {PRESETS}/"
-                ),
-            });
-        }
         let [bazhen, preset, minimal, agent_mail] =
             Kind::ALL.map(|kind| self.read_prompt(state, kind, prompts, &mut found, &mut notices));
         if let Err(error) = prompts {
@@ -401,20 +385,4 @@ fn listing(dir: &Path) -> Result<Listing, String> {
         .collect::<Vec<_>>()
         .join("\n");
     Ok(Listing { files, signature })
-}
-
-/// A notice of each preset file whose key Bazhen renamed: the file stands, and the preset Bazhen ships
-/// under the new key is another.
-fn replaced(book: &PresetBook) -> Vec<PresetProblem> {
-    builtin::renames()
-        .into_iter()
-        .filter(|(old, _)| book.get(old).is_some())
-        .map(|(old, now)| PresetProblem {
-            file: format!("{PRESETS}/{old}.md"),
-            problem: format!(
-                "Bazhen's own {old} is now {now}; this file is used as written, and changes \
-                 nothing of {now}: to change that, write {PRESETS}/{now}.md"
-            ),
-        })
-        .collect()
 }

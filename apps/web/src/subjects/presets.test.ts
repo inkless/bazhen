@@ -4,7 +4,7 @@ import { presetDefinition } from "./presets.fixture.ts";
 
 const agent = (id: string, preset?: string) => ({
   id,
-  labels: preset === undefined ? {} : { role: preset },
+  labels: preset === undefined ? {} : { preset },
   pinned: false,
 });
 
@@ -16,10 +16,10 @@ const order = (agents: ReturnType<typeof agent>[], presets: PresetBook) =>
     .map(({ id }) => id)
     .join("");
 
-describe("roleOf", () => {
-  it("is the agent's role label, whatever else it is labelled with, and null without one", () => {
+describe("presetOf", () => {
+  it("is the agent's preset label, whatever else it is labelled with, and null without one", () => {
     expect(
-      [{ role: "lead", task: "t-1" }, { task: "t-1" }].map((labels) => presetOf({ labels })),
+      [{ preset: "lead", task: "t-1" }, { task: "t-1" }].map((labels) => presetOf({ labels })),
     ).toEqual(["lead", null]);
   });
 });
@@ -35,7 +35,7 @@ describe("byPriority", () => {
     expect(order([...agents, agent("e", "dev"), agent("f", "boss")], presets)).toBe("dfbcea");
   });
 
-  it("goes by the file and by no role's name, the one the lead had before included", () => {
+  it("goes by the file and by no preset's name, the one the lead had before included", () => {
     const names = ["worker", "reviewer", "lead", "coordinator"];
     const agents = [...names.map((name) => agent(name.charAt(0), name)), agent("-")];
     const unlisted = book(...names.map((name) => presetDefinition(name)));
@@ -65,7 +65,7 @@ describe("byPriority of pinned agents", () => {
 });
 
 describe("definitionOf", () => {
-  it("is none for an agent with no role, nor for one whose role is gone", () => {
+  it("is none for an agent with no preset, nor for one whose preset is gone", () => {
     const presets = book(presetDefinition("dev"));
     expect(
       [agent("a", "dev"), agent("b"), agent("c", "gone")].map((a) => definitionOf(a, presets)?.key),

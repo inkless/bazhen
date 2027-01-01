@@ -50,7 +50,7 @@
             "contextUsedPercent": 41.5,
             "model": "Opus 5.6",
             "labels": {
-              "role": "worker"
+              "preset": "worker"
             },
             "background": null
           },
@@ -103,7 +103,7 @@
             "contextUsedPercent": 41.5,
             "model": "Opus 5.6",
             "labels": {
-              "role": "worker"
+              "preset": "worker"
             },
             "background": null
           },
@@ -156,7 +156,7 @@
             "contextUsedPercent": 41.5,
             "model": "Opus 5.6",
             "labels": {
-              "role": "worker"
+              "preset": "worker"
             },
             "background": null
           },
@@ -209,7 +209,7 @@
             "contextUsedPercent": 41.5,
             "model": "Opus 5.6",
             "labels": {
-              "role": "worker"
+              "preset": "worker"
             },
             "background": null
           },
@@ -262,7 +262,7 @@
             "contextUsedPercent": 41.5,
             "model": "Opus 5.6",
             "labels": {
-              "role": "worker"
+              "preset": "worker"
             },
             "background": null
           }
@@ -321,7 +321,7 @@
             "contextUsedPercent": 41.5,
             "model": "Opus 5.6",
             "labels": {
-              "role": "worker"
+              "preset": "worker"
             },
             "background": null
           }
@@ -392,7 +392,7 @@
             "contextUsedPercent": 41.5,
             "model": "Opus 5.6",
             "labels": {
-              "role": "worker"
+              "preset": "worker"
             },
             "fieldFromANewerDaemon": {
               "any": [1]
@@ -460,7 +460,7 @@
             "contextUsedPercent": 41.5,
             "model": "Opus 5.6",
             "labels": {
-              "role": "worker"
+              "preset": "worker"
             },
             "fieldFromANewerDaemon": {
               "any": [1]
@@ -528,7 +528,7 @@
             "contextUsedPercent": 41.5,
             "model": "Opus 5.6",
             "labels": {
-              "role": "worker"
+              "preset": "worker"
             },
             "fieldFromANewerDaemon": {
               "any": [1]
@@ -596,7 +596,7 @@
             "contextUsedPercent": 41.5,
             "model": "Opus 5.6",
             "labels": {
-              "role": "worker"
+              "preset": "worker"
             },
             "fieldFromANewerDaemon": {
               "any": [1]
@@ -664,7 +664,7 @@
             "contextUsedPercent": 41.5,
             "model": "Opus 5.6",
             "labels": {
-              "role": "worker"
+              "preset": "worker"
             },
             "fieldFromANewerDaemon": {
               "any": [1]
@@ -734,7 +734,7 @@
             "contextUsedPercent": 41.5,
             "model": "Opus 5.6",
             "labels": {
-              "role": "worker"
+              "preset": "worker"
             },
             "background": null
           },
@@ -787,7 +787,7 @@
             "contextUsedPercent": 41.5,
             "model": "Opus 5.6",
             "labels": {
-              "role": "worker"
+              "preset": "worker"
             },
             "background": null
           },
@@ -840,7 +840,7 @@
             "contextUsedPercent": 41.5,
             "model": "Opus 5.6",
             "labels": {
-              "role": "worker"
+              "preset": "worker"
             },
             "background": null
           },
@@ -893,7 +893,7 @@
             "contextUsedPercent": 41.5,
             "model": "Opus 5.6",
             "labels": {
-              "role": "worker"
+              "preset": "worker"
             },
             "background": null
           },
@@ -946,7 +946,7 @@
             "contextUsedPercent": 41.5,
             "model": "Opus 5.6",
             "labels": {
-              "role": "worker"
+              "preset": "worker"
             },
             "background": null
           }
@@ -1005,7 +1005,7 @@
             "contextUsedPercent": 41.5,
             "model": "Opus 5.6",
             "labels": {
-              "role": "worker"
+              "preset": "worker"
             },
             "background": null
           },
@@ -1063,7 +1063,7 @@
             "contextUsedPercent": 41.5,
             "model": "Opus 5.6",
             "labels": {
-              "role": "worker"
+              "preset": "worker"
             },
             "background": {
               "running": 1,
@@ -1126,7 +1126,7 @@
             "contextUsedPercent": 41.5,
             "model": "Opus 5.6",
             "labels": {
-              "role": "worker"
+              "preset": "worker"
             },
             "background": {
               "running": 1,
@@ -1189,7 +1189,7 @@
             "contextUsedPercent": 41.5,
             "model": "Opus 5.6",
             "labels": {
-              "role": "worker"
+              "preset": "worker"
             },
             "background": {
               "running": 0,
@@ -1252,7 +1252,7 @@
             "contextUsedPercent": 41.5,
             "model": "Opus 5.6",
             "labels": {
-              "role": "worker"
+              "preset": "worker"
             },
             "background": {
               "running": 1,

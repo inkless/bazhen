@@ -56,7 +56,7 @@ const agent = (n: number, over: object = {}) => ({
   contextUsedPercent: 41,
   background: null,
   model: null,
-  labels: { role: "worker" },
+  labels: { preset: "worker" },
   ...over,
 });
 

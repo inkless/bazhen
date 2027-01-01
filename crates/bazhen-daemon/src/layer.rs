@@ -5415,7 +5415,7 @@ mod tests {
         let stub = StubHarness::new(pull());
         let (f, core) = launching(&stub);
         let asked = Launch {
-            labels: labelled(&[("role", "dev")]),
+            labels: labelled(&[("preset", "dev")]),
             ..launch("k-1")
         };
         let (launched, _) = runtime()
@@ -5425,7 +5425,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             labels_of(&f, &launched.agent_id),
-            Some(labelled(&[("role", "dev"), ("task", "t-1")]))
+            Some(labelled(&[("preset", "dev"), ("task", "t-1")]))
         );
     }
 
@@ -5434,19 +5434,19 @@ mod tests {
         let stub = StubHarness::new(pull());
         let (f, core) = launching(&stub);
         let asked = Launch {
-            labels: labelled(&[("role", "dev")]),
+            labels: labelled(&[("preset", "dev")]),
             ..launch("k-1")
         };
         // Its write goes on past the refusal, and the key it has comes last of the three.
         let (launched, refused) = runtime()
             .block_on(core.launch(asked, |tx, _| {
-                let given = labelled(&[("area", "web"), ("lane", "a"), ("role", "lead")]);
+                let given = labelled(&[("area", "web"), ("lane", "a"), ("preset", "lead")]);
                 Ok::<_, LabelError>(tx.label_launched(&given).is_err())
             }))
             .unwrap();
         assert_eq!(
             (refused, labels_of(&f, &launched.agent_id)),
-            (Some(true), Some(labelled(&[("role", "dev")])))
+            (Some(true), Some(labelled(&[("preset", "dev")])))
         );
     }
 

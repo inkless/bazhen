@@ -204,7 +204,7 @@ pub(crate) fn whoami(s: &StateSnapshot, agent: &str) -> Result<String, NoSuchAge
     let preset = me
         .labels
         .iter()
-        .find(|(key, _)| key.as_str() == "role")
+        .find(|(key, _)| key.as_str() == "preset")
         .map_or_else(String::new, |(_, preset)| {
             format!(", as a {}", preset.as_str())
         });
