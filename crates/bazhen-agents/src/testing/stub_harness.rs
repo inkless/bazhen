@@ -46,6 +46,8 @@ pub struct StubHarness {
     pub(crate) forks: Arc<Mutex<Vec<(LaunchRequest, String)>>>,
     /// The past sessions it lists for any folder.
     past: Vec<PastSession>,
+    /// Reports when a delayed list starts waiting and how it ends.
+    pub(crate) listing: Option<tokio::sync::mpsc::UnboundedSender<&'static str>>,
     /// Each folder its past sessions were asked for, in order.
     pub(crate) pasts_asked: Arc<Mutex<Vec<String>>>,
     /// What it answers when asked for its models, if it ever does: `opus`, which takes low and high,
@@ -130,6 +132,7 @@ impl StubHarness {
             resumes_asked: Arc::default(),
             forks: Arc::default(),
             past: Vec::new(),
+            listing: None,
             offers: Some(Ok(stub_models(&[("opus", &["low", "high"])]))),
             lone_effort: None,
             finds: Err(LaunchError::Unavailable("nobody answers".to_owned())),
@@ -459,15 +462,30 @@ impl Harness for StubHarness {
         })
     }
 
-    fn past_sessions<'a>(
-        &'a self,
-        cwd: &'a str,
-        _channel: Option<&'a dyn ChannelPort>,
-    ) -> BoxFuture<'a, Result<Vec<PastSession>, LaunchError>> {
+    fn past_sessions(
+        &self,
+        cwd: &str,
+        _channel: Option<Arc<dyn ChannelPort>>,
+    ) -> BoxFuture<'static, Result<Vec<PastSession>, LaunchError>> {
         self.pasts_asked
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push(cwd.to_owned());
+        if let Some(events) = self.listing.clone() {
+            struct Waiting(tokio::sync::mpsc::UnboundedSender<&'static str>);
+            impl Drop for Waiting {
+                fn drop(&mut self) {
+                    let failed = std::thread::panicking();
+                    let _ = self.0.send(if failed { "panic" } else { "dropped" });
+                }
+            }
+            return Box::pin(async move {
+                let waiting = Waiting(events);
+                let _ = waiting.0.send("waiting");
+                tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+                Ok(Vec::new())
+            });
+        }
         ready(Ok(self.past.clone()))
     }
 

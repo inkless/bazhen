@@ -295,11 +295,11 @@ impl Harness for Opencode {
         }))
     }
 
-    fn past_sessions<'a>(
-        &'a self,
-        _cwd: &'a str,
-        _channel: Option<&'a dyn ChannelPort>,
-    ) -> BoxFuture<'a, Result<Vec<PastSession>, LaunchError>> {
+    fn past_sessions(
+        &self,
+        _cwd: &str,
+        _channel: Option<Arc<dyn ChannelPort>>,
+    ) -> BoxFuture<'static, Result<Vec<PastSession>, LaunchError>> {
         now(no_past())
     }
 

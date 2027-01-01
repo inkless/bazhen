@@ -566,12 +566,13 @@ impl Harness for Codex {
         }))
     }
 
-    fn past_sessions<'a>(
-        &'a self,
-        cwd: &'a str,
-        channel: Option<&'a dyn ChannelPort>,
-    ) -> BoxFuture<'a, Result<Vec<PastSession>, LaunchError>> {
-        Box::pin(async move { launch::Starts::past(cwd, connected(channel)?).await })
+    fn past_sessions(
+        &self,
+        cwd: &str,
+        channel: Option<Arc<dyn ChannelPort>>,
+    ) -> BoxFuture<'static, Result<Vec<PastSession>, LaunchError>> {
+        let cwd = cwd.to_owned();
+        Box::pin(async move { launch::Starts::past(&cwd, connected(channel.as_deref())?).await })
     }
 
     fn models<'a>(

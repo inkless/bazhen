@@ -1531,8 +1531,8 @@ impl Agents {
         })
     }
 
-    /// The folder `cwd`'s past sessions on harness `id`, as it lists them. It lists them off the
-    /// runtime, as a harness may read many files to.
+    /// Construct the list off the runtime because a harness may read many files. Await it
+    /// in the request so shutdown can drop a server wait before Tokio shuts down its timers.
     async fn listed(
         &self,
         id: HarnessId,
@@ -1541,16 +1541,15 @@ impl Agents {
         let harnesses = Arc::clone(&self.deps.harnesses);
         let channel = self.channel(&ServerId::own(id))?.cloned();
         let cwd = cwd.to_owned();
-        let runtime = tokio::runtime::Handle::current();
-        let listed = self
+        let list = self
             .deps
             .tracker
             .spawn_blocking(move || {
                 let harness = harnesses.get(id).ok_or_else(|| {
                     LaunchError::Unavailable(format!("this environment cannot run {}", id.as_str()))
                 })?;
-                let port = channel.as_ref().map(|c| c as &dyn ChannelPort);
-                runtime.block_on(harness.past_sessions(&cwd, port))
+                let port = channel.map(|c| Arc::new(c) as Arc<dyn ChannelPort>);
+                Ok(harness.past_sessions(&cwd, port))
             })
             .await
             .map_err(|err| {
@@ -1559,6 +1558,10 @@ impl Agents {
                     crate::joined::ended(&err)
                 ))
             })?;
+        let listed = match list {
+            Ok(pending) => pending.await,
+            Err(err) => Err(err),
+        };
         listed.map_err(|err| match err {
             LaunchError::Refused(why) => AgentError::HarnessRefused(format!(
                 "the folder's past sessions can't be listed: {}",
@@ -3808,6 +3811,26 @@ pub(crate) mod tests {
             assert_eq!(f.launch(on_past("k-1", other)).await, conflict);
             assert_eq!(f.launch(request("k-1")).await, conflict);
         });
+    }
+
+    #[test]
+    fn stopping_drops_a_pending_past_list_without_panicking() {
+        let (send, mut events) = tokio::sync::mpsc::unbounded_channel();
+        let mut stub = StubHarness::new(pull());
+        stub.listing = Some(send);
+        let f = stubbed(&stub);
+        let agents = Arc::clone(&f.agents);
+        let runtime = runtime();
+        runtime.block_on(async {
+            let _list = f
+                .agents
+                .spawn(async move { agents.listed(HarnessId::ClaudeCode, "/repo").await });
+            let started =
+                tokio::time::timeout(std::time::Duration::from_secs(2), events.recv()).await;
+            assert_eq!(started.unwrap(), Some("waiting"));
+        });
+        drop(runtime);
+        assert_eq!(events.try_recv(), Ok("dropped"));
     }
 
     #[test]

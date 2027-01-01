@@ -26,7 +26,7 @@ use bazhen_protocol::agents::{ActivityValue, ExternalRef, ExternalRefKind, Permi
 use bazhen_protocol::shells::TuiTheme;
 use bazhen_protocol::tools::UnaskedVerb;
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 /// Which status line Bazhen's runs inside for a session, or [`StatusLineChoice::Leave`] to set
@@ -605,11 +605,11 @@ impl Harness for ClaudeCode {
         Some(Box::pin(std::future::ready(spec)))
     }
 
-    fn past_sessions<'a>(
-        &'a self,
-        cwd: &'a str,
-        _channel: Option<&'a dyn ChannelPort>,
-    ) -> BoxFuture<'a, Result<Vec<PastSession>, LaunchError>> {
+    fn past_sessions(
+        &self,
+        cwd: &str,
+        _channel: Option<Arc<dyn ChannelPort>>,
+    ) -> BoxFuture<'static, Result<Vec<PastSession>, LaunchError>> {
         Box::pin(std::future::ready(Ok(self.past(cwd))))
     }
 
