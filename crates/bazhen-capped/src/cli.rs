@@ -139,9 +139,7 @@ pub fn run(invocation: &Invocation, say: impl Fn(&str)) -> Result<Status, RunErr
     };
     // Once a run, not once a test process.
     if let Some(note) = note.filter(|_| !test_binary) {
-        say(&format!(
-            "capped: {note}, so a watchdog checks memory instead"
-        ));
+        say(&watchdog_note(&note, cfg!(target_os = "macos")));
     }
     let setpriv = if mode == Mode::Owned && cfg!(target_os = "linux") {
         setpriv_with_pdeathsig()?
@@ -212,4 +210,27 @@ pub fn run(invocation: &Invocation, say: impl Fn(&str)) -> Result<Status, RunErr
         ));
     }
     Ok(status)
+}
+
+fn watchdog_note(note: &str, macos: bool) -> String {
+    let note = if macos { "macOS has no systemd" } else { note };
+    format!("capped: {note}, so a watchdog checks memory instead")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn explains_the_watchdog_on_a_mac_without_reporting_a_failed_probe() {
+        let why = "systemd-run can't say its version";
+        assert_eq!(
+            watchdog_note(why, true),
+            "capped: macOS has no systemd, so a watchdog checks memory instead"
+        );
+        assert_eq!(
+            watchdog_note(why, false),
+            "capped: systemd-run can't say its version, so a watchdog checks memory instead"
+        );
+    }
 }

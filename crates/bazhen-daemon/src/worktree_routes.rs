@@ -86,7 +86,9 @@ async fn listed(
         if let Some(only) = only
             && !matches!(owner_of(&place).await, Ok(owner) if owner.shared == only)
         {
-            others += 1;
+            if !missing(&place.checkout()).await {
+                others += 1;
+            }
             continue;
         }
         let there = who_is_in(store, &place).await?;
@@ -185,6 +187,11 @@ async fn whose(
     Ok((owner, main?))
 }
 
+/// A close can remove a checkout after discovery. Keep errors for folders we cannot inspect.
+async fn missing(folder: &str) -> bool {
+    matches!(tokio::fs::try_exists(folder).await, Ok(false))
+}
+
 /// What git says of each worktree in `asked`, after what holds it already, in their order.
 async fn looked_at(git: &Git, asked: Vec<(Place, Vec<String>, Whose)>) -> Vec<ListedWorktree> {
     let looks = asked.into_iter().map(|(place, held, whose)| async move {
@@ -196,11 +203,11 @@ async fn looked_at(git: &Git, asked: Vec<(Place, Vec<String>, Whose)>) -> Vec<Li
             keeps: held,
         };
         let standing = match whose {
-            Ok((owner, main)) => git.standing(&place, &owner, &main).await,
-            Err(why) => {
-                listed.keeps.push(why);
-                return listed;
-            }
+            Ok((owner, main)) => git
+                .standing(&place, &owner, &main)
+                .await
+                .map_err(|err| err.to_string()),
+            Err(why) => Err(why),
         };
         match standing {
             Ok(standing) => {
@@ -208,11 +215,16 @@ async fn looked_at(git: &Git, asked: Vec<(Place, Vec<String>, Whose)>) -> Vec<Li
                 listed.branch = standing.branch;
                 listed.keeps.extend(standing.keeps);
             }
-            Err(why) => listed.keeps.push(why.to_string()),
+            Err(_) if missing(&listed.folder).await => return None,
+            Err(why) => listed.keeps.push(why),
         }
-        listed
+        Some(listed)
     });
-    stream::iter(looks).buffered(AT_ONCE).collect().await
+    stream::iter(looks)
+        .buffered(AT_ONCE)
+        .filter_map(std::future::ready)
+        .collect()
+        .await
 }
 
 #[cfg(test)]
@@ -569,6 +581,31 @@ pub(crate) mod tests {
         assert_eq!(ran_for(None), [true, true]);
     }
 
+    fn discovered(there: &There, git: &Git) -> Vec<(Place, Vec<String>, Whose)> {
+        runtime().block_on(async {
+            let mut mains = HashMap::new();
+            let mut asked = Vec::new();
+            for place in all(format!("{}/worktrees", there.home())).await {
+                let whose = whose(git, &place, &mut mains).await;
+                asked.push((place, Vec::new(), whose));
+            }
+            asked
+        })
+    }
+
+    #[test]
+    fn leaves_out_a_worktree_removed_while_the_list_is_being_made() {
+        let there = There::new();
+        let other = there.second();
+        let git = there.f.agents.worktrees().git();
+        let asked = discovered(&there, git);
+        let repo = Path::new(&there.home()).join("repo");
+        try_git(&repo, &["worktree", "remove", &there.folder()]).unwrap();
+        let listed = runtime().block_on(looked_at(git, asked));
+        let folders: Vec<_> = listed.into_iter().map(|one| one.folder).collect();
+        assert_eq!(folders, [other]);
+    }
+
     #[test]
     fn looks_at_a_few_worktrees_at_once_and_lists_them_by_name_though_the_first_ends_last() {
         let there = There::new();
@@ -580,15 +617,8 @@ pub(crate) mod tests {
         }
         let slow = Slow::new("LK-1/");
         let git = slow.git(&there.home());
-        let listed = runtime().block_on(async {
-            let mut mains = HashMap::new();
-            let mut asked = Vec::new();
-            for place in all(format!("{}/worktrees", there.home())).await {
-                let whose = whose(&git, &place, &mut mains).await;
-                asked.push((place, Vec::new(), whose));
-            }
-            looked_at(&git, asked).await
-        });
+        let asked = discovered(&there, &git);
+        let listed = runtime().block_on(looked_at(&git, asked));
         let listed: Vec<_> = listed
             .into_iter()
             .map(|one| (one.name, one.keeps))

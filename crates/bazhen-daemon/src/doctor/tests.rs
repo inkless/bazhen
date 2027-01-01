@@ -383,6 +383,23 @@ fn codexed(bound: bool) -> Codexed {
     }
 }
 
+#[test]
+fn says_nothing_of_the_policy_of_an_unused_codex_server() {
+    let unused = codexed(false);
+    let used = codexed(true);
+    let policy =
+        |d: &Codexed, socket| runtime().block_on(command_socket(&d.shared.store, Some(socket)));
+    assert_eq!(policy(&unused, CommandSocket::Unread), Nullable::Null);
+    assert_eq!(
+        policy(&used, CommandSocket::Unread),
+        Nullable::Value(CommandSocket::Unread)
+    );
+    assert_eq!(
+        policy(&unused, CommandSocket::Mdm),
+        Nullable::Value(CommandSocket::Mdm)
+    );
+}
+
 impl Codexed {
     /// The Codex block's `toolCalls`, for a doctor the human asked.
     fn tool_calls(&self) -> Nullable<ToolCalls> {
