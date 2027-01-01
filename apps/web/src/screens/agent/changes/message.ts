@@ -14,12 +14,6 @@ export interface Sent {
   readonly repository: string | null;
 }
 
-/** What the agent is asked, and apart from it the comments. */
-export interface Message {
-  readonly first: string;
-  readonly rest: string;
-}
-
 /** What draws as nothing or acts on a terminal, but for a line's end and a tab. */
 const UNSEEN = /(?![\n\t])[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu;
 
@@ -51,9 +45,8 @@ function said({ lines, at: { path, quote }, text, repository }: Sent): string {
 }
 
 /** Every comment as one message, in the order they were written. */
-export const messageOf = (comments: readonly Sent[]): Message => ({
-  first: "Please act on my comments on your changes.",
-  rest: comments.map(said).join("\n\n"),
-});
-
-export const wholeOf = ({ first, rest }: Message): string => `${first}\n\n${rest}`;
+export const messageOf = (comments: readonly Sent[]): string =>
+  [
+    "The person wrote these comments on your changes, in Bazhen. Please act on them.",
+    comments.map(said).join("\n\n"),
+  ].join("\n\n");

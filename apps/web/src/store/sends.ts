@@ -1,12 +1,10 @@
 /**
- * What came of sending an agent's comments. `occupied` and `unseen` sent nothing, as its prompt held
- * text or wasn't to be seen; `unsure` may have. A `refused` one keeps its key, so that the same words
+ * What came of sending an agent's comments. A `refused` one keeps its key, so that the same words
  * tried again can't arrive twice.
  */
 export type Send =
   | { readonly status: "sending" }
   | { readonly status: "sent"; readonly count: number; readonly at: number }
-  | { readonly status: "occupied" | "unseen" | "unsure" }
   | {
       readonly status: "refused";
       readonly why: string;

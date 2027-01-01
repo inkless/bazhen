@@ -34,21 +34,13 @@ describe("whyOff", () => {
 });
 
 describe("failedWords", () => {
-  it.each<[Send | null, Doing, unknown]>([
-    [null, IDLE, ""],
-    [{ status: "sending" }, IDLE, ""],
-    [{ status: "sent", count: 1, at: 0 }, IDLE, ""],
-    [{ status: "occupied" }, IDLE, saying("agent @LK-214 has text in its prompt.")],
-    [{ status: "unseen" }, IDLE, saying("so nothing was sent")],
-    [{ status: "unsure" }, IDLE, saying("This may not have reached agent @LK-214.")],
-    [
-      { status: "unsure" },
-      ASKS,
-      saying("agent @LK-214 asked something while this was being sent."),
-    ],
-    [{ status: "refused", why: "No.", key: "k", body: "" }, IDLE, saying("No.")],
-  ])("says what came of a send: %#", (send, doing, words) => {
-    expect(read(failedWords("@LK-214", doing, send))).toEqual(words);
+  it.each<[Send | null, unknown]>([
+    [null, ""],
+    [{ status: "sending" }, ""],
+    [{ status: "sent", count: 1, at: 0 }, ""],
+    [{ status: "refused", why: "No.", key: "k", body: "" }, saying("No.")],
+  ])("says what came of a send: %#", (send, words) => {
+    expect(read(failedWords(send))).toEqual(words);
   });
 });
 

@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Comment } from "../../../subjects/comments.ts";
 import { fakeSubjects } from "../../../subjects/subjects.fixture.ts";
-import type { Said } from "../../../terminal/say-to-claude.ts";
 import { type Ways, sendComments } from "./send.ts";
 
-const MESSAGE = { first: "Please.", rest: "a.ts, line 1" };
+const MESSAGE =
+  "The person wrote these comments on your changes, in Bazhen. Please act on them.\n\na.ts, line 1";
 const COMMENTS: readonly Comment[] = [
   {
     id: 1,
@@ -22,8 +22,6 @@ const COMMENTS: readonly Comment[] = [
   },
 ];
 
-const watching = (began: boolean) => ({ began: async () => began, stop: () => undefined });
-
 /** An agent that a message reaches as `over` says, and by default at once. */
 function agent(over: Partial<Ways> = {}) {
   const { sends } = fakeSubjects().stores;
@@ -36,8 +34,6 @@ function agent(over: Partial<Ways> = {}) {
     take: (sent) => taken.push(sent),
     post: async () => undefined,
     newKey: () => keys.shift() ?? "none left",
-    say: async () => "left",
-    watchTurn: () => watching(true),
     whyNot: String,
     now: () => 5,
     ...over,
@@ -46,59 +42,25 @@ function agent(over: Partial<Ways> = {}) {
 }
 
 describe("sendComments", () => {
-  it.each(["mail", "prompt"] as const)(
-    "takes out what was sent once it arrived by %s",
-    async (by) => {
-      const { ways, taken, came } = agent();
-      await sendComments(ways, by, MESSAGE, COMMENTS);
-      expect([taken, came()]).toEqual([[COMMENTS], { status: "sent", count: 1, at: 5 }]);
-    },
-  );
-
-  it.each<Exclude<Said, "left">>(["occupied", "unseen", "unsure"])(
-    "keeps the comments where the prompt is %s",
-    async (said) => {
-      const { ways, taken, came } = agent({ say: async () => said });
-      await sendComments(ways, "prompt", MESSAGE, COMMENTS);
-      expect([taken, came()]).toEqual([[], { status: said }]);
-    },
-  );
-
-  it("isn't sure of a message that left the prompt and began no turn", async () => {
-    const { ways, taken, came } = agent({ watchTurn: () => watching(false) });
-    await sendComments(ways, "prompt", MESSAGE, COMMENTS);
-    expect([taken, came()]).toEqual([[], { status: "unsure" }]);
-  });
-
-  it("watches for the turn from before it says anything", async () => {
-    const order: string[] = [];
-    const { ways } = agent({
-      watchTurn: () => {
-        order.push("watch");
-        return { ...watching(true), stop: () => order.push("stop") };
-      },
-      say: async () => {
-        order.push("say");
-        return "left";
-      },
-    });
-    await sendComments(ways, "prompt", MESSAGE, COMMENTS);
-    expect(order).toEqual(["watch", "say", "stop"]);
+  it("takes out what was sent once it arrived", async () => {
+    const { ways, taken, came } = agent();
+    await sendComments(ways, MESSAGE, COMMENTS);
+    expect([taken, came()]).toEqual([[COMMENTS], { status: "sent", count: 1, at: 5 }]);
   });
 
   it("tries the same words again under the same key, and others under a new one", async () => {
     const post = vi.fn<Ways["post"]>().mockRejectedValue("the daemon can't be reached");
     const { ways, taken, came } = agent({ post });
-    await sendComments(ways, "mail", MESSAGE, COMMENTS);
+    await sendComments(ways, MESSAGE, COMMENTS);
     const refused = came();
-    await sendComments(ways, "mail", MESSAGE, COMMENTS);
-    await sendComments(ways, "mail", { ...MESSAGE, rest: "b.ts, line 1" }, COMMENTS);
+    await sendComments(ways, MESSAGE, COMMENTS);
+    await sendComments(ways, `${MESSAGE} b.ts, line 1`, COMMENTS);
     expect([refused, post.mock.calls.map(([, key]) => key), taken]).toEqual([
       {
         status: "refused",
         why: "the daemon can't be reached",
         key: "k1",
-        body: "Please.\n\na.ts, line 1",
+        body: MESSAGE,
       },
       ["k1", "k1", "k2"],
       [],
@@ -106,26 +68,29 @@ describe("sendComments", () => {
   });
 
   it("sends nothing while another send is on its way", async () => {
-    const say = vi.fn<Ways["say"]>().mockResolvedValue("left");
-    const { ways } = agent({ say });
-    const first = sendComments(ways, "prompt", MESSAGE, COMMENTS);
-    await sendComments(ways, "prompt", MESSAGE, COMMENTS);
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const post = vi.fn<Ways["post"]>().mockReturnValue(promise);
+    const { ways } = agent({ post });
+    const first = sendComments(ways, MESSAGE, COMMENTS);
+    await sendComments(ways, MESSAGE, COMMENTS);
+    resolve();
     await first;
-    expect(say.mock.calls.length).toBe(1);
+    expect(post.mock.calls.length).toBe(1);
   });
 
-  it("is ready for another send after one that broke off, and watches no more", async () => {
-    const stop = vi.fn<() => void>();
+  it("is ready for another send after one the daemon didn't take", async () => {
     const { ways, came } = agent({
-      say: async () => Promise.reject(new Error("gone")),
-      watchTurn: () => ({ ...watching(true), stop }),
+      post: () => Promise.reject(new Error("gone")),
     });
-    const broke = await sendComments(ways, "prompt", MESSAGE, COMMENTS).catch(String);
-    expect([broke, came(), ways.begin(), stop.mock.calls.length]).toEqual([
-      "Error: gone",
-      { status: "unsure" },
+    await sendComments(ways, MESSAGE, COMMENTS);
+    expect([came(), ways.begin()]).toEqual([
+      {
+        status: "refused",
+        why: "Error: gone",
+        key: "k1",
+        body: MESSAGE,
+      },
       true,
-      1,
     ]);
   });
 });

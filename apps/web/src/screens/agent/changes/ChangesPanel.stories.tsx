@@ -176,16 +176,3 @@ const SENT: Came = { status: "sent", count: 3, at: new Date(2026, 6, 14, 10, 5).
 
 /** Comments that have just been sent. */
 export const JustSent = () => <Panel came={SENT} />;
-
-const UNSURE: Came = { status: "unsure" };
-
-/** On a phone, comments that may not have reached an agent with a long name. */
-export const MayNotHaveArrived = () => (
-  <Panel
-    width={390}
-    isTab
-    subjects={both}
-    came={UNSURE}
-    agent={{ ...SENT_TO.agent, label: "@LK-214-merge-reads-the-base-once-and-names-it" }}
-  />
-);

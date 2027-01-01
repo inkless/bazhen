@@ -155,7 +155,6 @@ function useKept(data: AgentChangesResponse | null, files: readonly FileAt[]): r
 export function ChangesPanel({
   agentId,
   agent,
-  terminalId,
   onTerminal,
   data,
   failure,
@@ -169,11 +168,7 @@ export function ChangesPanel({
   ref,
 }: ChangesPanelProps) {
   const { comments, draft, isKept, act } = useComments(agentId);
-  const sending = useSending(
-    { agentId, agent, terminalId, onTerminal },
-    { comments, draft, data },
-    act,
-  );
+  const sending = useSending({ agentId, agent, onTerminal }, { comments, draft, data }, act);
   useLayoutEffect(() => {
     if (data !== null) act.follow((at) => movedTo(data, at));
   }, [data, act]);

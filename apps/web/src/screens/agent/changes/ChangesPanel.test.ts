@@ -3,25 +3,17 @@ import { act, createElement, useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Quoted } from "../../../subjects/comments.ts";
 import { fakeSubjects, wireId } from "../../../subjects/subjects.fixture.ts";
-import { fakeStreams } from "../../../terminal/terminal.fixture.ts";
 import { buttons, clear, draw, press } from "../page.fixture.ts";
 import { ChangesPanel, type ChangesPanelProps } from "./ChangesPanel.tsx";
 import { LARK, LARK_WEB, changedFile, changesOf, repositoryOf } from "./changes.fixture.ts";
-import { AGENT, SENT_TO, type Streams, commented, inApp } from "./comments.fixture.ts";
+import { AGENT, SENT_TO, commented, inApp } from "./comments.fixture.ts";
 
 afterEach(clear);
 
 const nothing = () => undefined;
 
-const shownIn =
-  (subjects: ReturnType<typeof fakeSubjects>, streams?: Streams) => (props: ChangesPanelProps) =>
-    inApp(subjects, createElement(ChangesPanel, props), streams);
-
-/** Streams whose every wait is over at once. */
-const IMPATIENT: Streams = {
-  ...fakeStreams({ screen: "" }),
-  setTimeout: (run) => window.setTimeout(run, 0),
-};
+const shownIn = (subjects: ReturnType<typeof fakeSubjects>) => (props: ChangesPanelProps) =>
+  inApp(subjects, createElement(ChangesPanel, props));
 
 const PANEL: ChangesPanelProps = {
   ...SENT_TO,
@@ -34,11 +26,8 @@ const PANEL: ChangesPanelProps = {
   onHide: nothing,
 };
 
-const panel = (
-  over: Partial<ChangesPanelProps> = {},
-  subjects = fakeSubjects(),
-  streams?: Streams,
-) => draw(shownIn(subjects, streams), { ...PANEL, ...over }).box;
+const panel = (over: Partial<ChangesPanelProps> = {}, subjects = fakeSubjects()) =>
+  draw(shownIn(subjects), { ...PANEL, ...over }).box;
 
 const head = (box: Element) => box.querySelector(".changes-head")?.textContent;
 const named = () =>
@@ -254,13 +243,6 @@ describe("Send", () => {
     ]);
   });
 
-  it("says first that comments may be in the prompt, even while the agent asks", () => {
-    const subjects = withComments(lineOf("gone.md"));
-    subjects.stores.sends.end(AGENT, { status: "unsure" });
-    const agent = { ...SENT_TO.agent, activity: "waiting_input" as const };
-    expect(bar(panel({ agent }, subjects))).toMatch(/look there first\.$/);
-  });
-
   it("is off while the agent waits for an answer, and says so", () => {
     const agent = { ...SENT_TO.agent, activity: "needs_approval" as const };
     const box = panel({ agent }, withComments(lineOf("gone.md")));
@@ -291,16 +273,6 @@ describe("Send", () => {
       [expect.stringMatching(/\nWhy not\?$/), expect.stringMatching(/\nOne$/)],
       "Two",
     ]);
-  });
-
-  it("sends Claude Code nothing where its prompt isn't to be seen, by mail neither", async () => {
-    const subjects = taking(() => TAKEN, lineOf("gone.md"));
-    const agent = { ...SENT_TO.agent, harness: "claude-code" as const };
-    const box = panel({ agent }, subjects, IMPATIENT);
-    press("Send to agent @LK-214");
-    await settled();
-    await expect.poll(() => bar(box)).toContain("isn't at its prompt right now");
-    expect([posts(subjects), subjects.stores.comments.of(AGENT).comments.length]).toEqual([[], 1]);
   });
 
   it("tells of a failure where the panel has gone, as on a phone", async () => {
