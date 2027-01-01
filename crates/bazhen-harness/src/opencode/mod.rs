@@ -10,6 +10,7 @@ mod remote;
 mod rules;
 #[cfg(test)]
 mod tests;
+mod usage;
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -397,7 +398,9 @@ impl Harness for Opencode {
                 let doing = Observed::Activity(doing(&said));
                 // A message is delivered once the work it began is known.
                 let facts = started.into_iter().chain([doing]);
-                let facts = facts.chain(background::left(&said));
+                let facts = facts
+                    .chain(background::left(&said))
+                    .chain(usage::observed(&said));
                 let facts = facts.chain(mail::taken(&said));
                 let facts = facts
                     .chain(asks_on_screen(&said, context.elsewhere))

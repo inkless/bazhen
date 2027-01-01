@@ -30,6 +30,7 @@ mod server;
 mod session;
 mod skills;
 mod state;
+mod usage;
 mod version;
 
 use std::fmt;

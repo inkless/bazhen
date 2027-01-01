@@ -168,6 +168,11 @@ needs some to act on the reminder. With a small size, such as 100k, set a lower 
 - Claude Code may write an answer to that file just after the turn's end. Then the size is one
   answer old, and after a first turn without a tool call there is none until the next turn ends.
 
+For opencode, the percentage in Details is of the model's full context window. The count is from
+the last measured assistant step since the conversation was shortened. It includes input, cached
+tokens read and written, output and reasoning. Opencode may shorten the conversation before the
+window fills. Bazhen doesn't yet send these reminders to opencode agents.
+
 **To change a text,** write `nearly-full.md` or `shortened.md` in `~/.config/bazhen/reminders/`, up to
 8,000 characters. An empty file turns that reminder off. Claude Code gets a reminder as a message from
 Bazhen; Codex gets it as an instruction, which its own screen doesn't show. The daemon's log says who was

@@ -26,17 +26,17 @@ impl Kin {
     }
 
     /// The agent's sessions that are at work now.
-    pub(crate) fn active(&mut self, api: &Api) -> Result<Vec<String>, ApiError> {
+    pub(crate) fn active(&mut self, api: &Api) -> Result<(Value, Vec<String>), ApiError> {
         // It is asked for each time: one that was deleted is at work no more, and nothing else
         // would say so.
-        api.get(&format!("/api/session/{}", self.session))?;
+        let root = api.get(&format!("/api/session/{}", self.session))?;
         let mut own = Vec::new();
         for id in active(api)? {
             if is_id(&id) && self.is_own(api, &id)? {
                 own.push(id);
             }
         }
-        Ok(own)
+        Ok((root, own))
     }
 
     fn is_own(&mut self, api: &Api, id: &str) -> Result<bool, ApiError> {

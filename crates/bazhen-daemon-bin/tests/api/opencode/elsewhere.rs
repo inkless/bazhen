@@ -265,7 +265,13 @@ fn begins_one_on_the_launchers_model_or_the_one_it_is_told_and_on_none_that_isnt
         )?;
         let told = there.asks(&folder, json!({ "model": "fake/one" }))?;
         let told = there.up("one", told, ITS_OWN)?;
-        say(&there.daemon, &there.far.model, &told, "on the one told")?;
+        say(
+            &there.daemon,
+            &there.far.model,
+            &told,
+            "on the one told [[fake:input:12345]]",
+        )?;
+        super::measured(&there.daemon, &told, None)?;
         let refused = there.answers("three", &folder, json!({ "model": "fake/three" }))?;
         let sessions = there.far.sessions()?.len();
         let offered = there

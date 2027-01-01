@@ -93,6 +93,20 @@ fn say(daemon: &Daemon, model: &FakeChat, to: &LaunchAgentResponse, text: &str) 
     })
 }
 
+/// Waits for the last step (12,345 prompt and five output tokens) in the agent's Details.
+fn measured(daemon: &Daemon, it: &LaunchAgentResponse, effort: Option<&str>) -> Res<()> {
+    wait_within("the last step in Details", UP, || {
+        let usage = daemon.shown_agent(it.agent_id.as_str())?.usage;
+        Ok(usage.is_some_and(|u| {
+            u.model.as_deref() == Some("fake/one")
+                && u.effort.as_ref().map(|e| e.as_str()) == effort
+                && u.context_window_tokens == Some(100_000)
+                && u.context_used_tokens == Some(12_000)
+                && u.context_used_percent == Some(12.0)
+        }))
+    })
+}
+
 /// What heads each message of Bazhen's an agent reads.
 const LABEL: &str = "Message for you from Bazhen (";
 
@@ -679,10 +693,12 @@ fn thinks_as_hard_as_its_launch_named_also_once_it_is_back_and_takes_no_other_wo
             let effort = request.get("reasoning_effort").and_then(Value::as_str);
             Ok(effort.map(str::to_owned))
         };
-        let first = effort("Say one.")?;
+        let first = effort("Say one. [[fake:input:24000]]")?;
         daemon.doing_becomes(it.agent_id.as_str(), ActivityValue::Idle, UP)?;
         respawn(&daemon, &it, 0)?;
-        Ok((refused, [first, effort("Say two.")?]))
+        let second = effort("Say two. [[fake:input:12345]]")?;
+        measured(&daemon, &it, Some("high"))?;
+        Ok((refused, [first, second]))
     };
     let ((status, why), efforts) = shown(&daemon, run()).unwrap();
     assert_eq!(status, 400, "{why}");

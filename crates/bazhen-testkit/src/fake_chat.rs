@@ -8,6 +8,7 @@
 //! - `[[fake:execute:<code>]]`: the same, of its `execute` tool running the JavaScript `<code>`.
 //! - `[[fake:subagent:<code>]]`: the same, of a subagent, which runs `<code>` in its `execute` tool.
 //! - `[[fake:slow:<ms>]]`: the reply, sent `<ms>` milliseconds late.
+//! - `[[fake:input:<tokens>]]`: report that many prompt tokens in place of ten.
 //! - opencode's own request for a summary, as it compacts a conversation: `SUMMARY`.
 //! - Anything else: a short text reply.
 //!
@@ -145,12 +146,16 @@ fn reply_to(path: &str, body: &[u8], requests: &Mutex<Vec<String>>) -> Reply {
         _ if user.starts_with(SUMMARIZE) => (says(SUMMARY), "stop"),
         _ => (says("ok"), "stop"),
     };
+    let input = markers(&user, "input")
+        .last()
+        .and_then(|tokens| tokens.parse::<u32>().ok())
+        .unwrap_or(10);
     stream(&[
         json!({ "choices": [{ "index": 0, "delta": delta, "finish_reason": null }] }),
         json!({ "choices": [{ "index": 0, "delta": {}, "finish_reason": finish }] }),
         json!({
             "choices": [],
-            "usage": { "prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15 },
+            "usage": { "prompt_tokens": input, "completion_tokens": 5, "total_tokens": u64::from(input) + 5 },
         }),
     ])
     .slowed_by(&user)
