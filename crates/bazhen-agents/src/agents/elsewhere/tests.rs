@@ -512,43 +512,31 @@ fn started_in(f: &Fixture, mode: Option<PermissionMode>) -> AgentId {
 }
 
 #[test]
-fn only_an_agent_in_auto_lists_and_starts_sessions_there() {
+fn any_agent_lists_and_starts_sessions_there_whatever_its_mode() {
     let unshown = |key: &str| LaunchAgentRequest {
         launcher_digest: None,
         ..through_devbox(key)
     };
-    for (mode, words) in [
-        (None, "was started in no permission mode"),
-        (Some(PermissionMode::Ask), "runs in permission mode ask"),
-        (
-            Some(PermissionMode::AcceptEdits),
-            "runs in permission mode acceptEdits",
-        ),
+    for mode in [
+        None,
+        Some(PermissionMode::Ask),
+        Some(PermissionMode::AcceptEdits),
+        Some(PermissionMode::Auto),
     ] {
         let stub = finding(found_there());
         let f = beside_devbox(&stub);
         let by = started_in(&f, mode);
         let started = runtime().block_on(f.agents.launch_by(&unshown("k-1"), &by));
         let seen = listed(&f, Some(&by), Listing::default());
-        let words = AgentError::Invalid(format!(
-            "{by} {words}, and only an agent in auto may list or start sessions on another computer"
-        ));
+        assert!(seen.is_ok(), "{mode:?}: {seen:?}");
+        let recorded = launch_of(&f, &started.unwrap());
         assert_eq!(
-            (started.err(), seen.err()),
-            (Some(words.clone()), Some(words))
+            (recorded.permission_mode, recorded.remote.is_some()),
+            (None, true),
+            "{mode:?}"
         );
-        assert!(stub.looks.lock().unwrap().is_empty(), "nothing has run");
+        assert!(!stub.looks.lock().unwrap().is_empty(), "{mode:?}");
     }
-    let f = beside_devbox(&finding(found_there()));
-    let by = started_in(&f, Some(PermissionMode::Auto));
-    let started = runtime().block_on(f.agents.launch_by(&unshown("k-2"), &by));
-    let seen = listed(&f, Some(&by), Listing::default());
-    assert!(seen.is_ok(), "{seen:?}");
-    let recorded = launch_of(&f, &started.unwrap());
-    assert_eq!(
-        (recorded.permission_mode, recorded.remote.is_some()),
-        (None, true)
-    );
 }
 
 #[test]

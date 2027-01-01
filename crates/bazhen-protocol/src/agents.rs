@@ -166,17 +166,6 @@ impl PermissionMode {
         }
     }
 
-    /// Whether an agent in this mode may start one in `other`, which lets it do no more unasked.
-    pub fn allows(self, other: Self) -> bool {
-        let unasked = |mode| match mode {
-            Self::Plan | Self::ReadOnly => 0,
-            Self::Ask => 1,
-            Self::AcceptEdits => 2,
-            Self::Auto => 3,
-        };
-        unasked(other) <= unasked(self)
-    }
-
     /// The mode an agent in this one starts another in on `harness` unless it picks one: this mode,
     /// or the nearest the harness has that lets an agent do no more unasked. None, the person's own
     /// settings, stands for `auto` where the harness has none, though they may allow more.
@@ -1765,36 +1754,9 @@ mod tests {
     }
 
     #[test]
-    fn an_agent_may_start_others_in_its_mode_and_the_stricter_ones_alone() {
-        let may = PermissionMode::ALL.map(|own| {
-            let allowed = PermissionMode::ALL.into_iter().filter(|m| own.allows(*m));
-            (own.as_str(), allowed.map(PermissionMode::as_str).collect())
-        });
-        let strictest = || vec!["plan", "readOnly"];
-        assert_eq!(
-            may,
-            [
-                ("ask", vec!["ask", "plan", "readOnly"]),
-                (
-                    "acceptEdits",
-                    vec!["ask", "acceptEdits", "plan", "readOnly"]
-                ),
-                ("plan", strictest()),
-                (
-                    "auto",
-                    vec!["ask", "acceptEdits", "plan", "auto", "readOnly"]
-                ),
-                ("readOnly", strictest()),
-            ]
-        );
-    }
-
-    #[test]
-    fn a_mode_a_harness_lacks_is_the_nearest_it_has_and_never_a_looser_one_or_none_for_auto() {
+    fn a_mode_a_harness_lacks_is_the_nearest_it_has_or_none_for_auto() {
         let on = PermissionMode::ALL.map(|mode| {
             let on = HarnessId::ALL.map(|harness| mode.on(harness));
-            let looser = on.iter().flatten().find(|on| !mode.allows(**on));
-            assert_eq!(looser, None, "{mode:?}: {on:?}");
             (
                 mode.as_str(),
                 on.map(|on| on.map_or("none", PermissionMode::as_str)),

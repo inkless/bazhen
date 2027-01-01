@@ -30,7 +30,6 @@ use bazhen_protocol::record::Record;
 use bazhen_protocol::shells::TuiTheme;
 use bazhen_store::{AgentChange, AgentLaunch, AgentTerminal, Drawn, Writer as StoreWriter};
 
-use super::elsewhere::{held_here, may_go};
 use super::lifecycle::{Begun, append_as, asked, asker, from_runtime, offers, recorded};
 use super::prompts::Composed;
 use super::{
@@ -836,7 +835,7 @@ impl Agents {
     }
 
     /// The launcher the agent was launched through, as `config.toml` has it now. Where a
-    /// person asks, not the agent `by`, also its digest, and refused unless it is as they were
+    /// person asks, not an agent `by`, also its digest, and refused unless it is as they were
     /// `shown` it, or they have started it so.
     async fn launched_through(
         &self,
@@ -853,13 +852,7 @@ impl Agents {
         let Some(found) = found else {
             return Ok((None, None));
         };
-        if let Some(by) = by {
-            if launch.remote.is_some() {
-                let own = self.mode_of(by).await?;
-                if !may_go(own) {
-                    return Err(held_here(by, own));
-                }
-            }
+        if by.is_some() {
             return Ok((Some(found.launcher), None));
         }
         let through = Through::of(&found, shown);
@@ -1553,22 +1546,54 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn only_an_agent_in_auto_starts_one_on_another_computer_again() {
+    fn an_agent_in_ask_restarts_one_on_another_computer_nobody_was_shown() {
         let stub = finding(found_there());
-        let (f, agent, generation) = elsewhere(&stub, Some("ses_1"), None);
+        let f = beside_devbox(&stub);
+        let digest = through_devbox("k-0").launcher_digest.unwrap();
         let by = LaunchAgentRequest {
             permission_mode: Some(PermissionMode::Ask),
             ..request("by")
         };
         let by = runtime().block_on(f.launch(by)).unwrap().agent_id;
+        let asked = LaunchAgentRequest {
+            remote: Some(RemoteStart {
+                folder: None,
+                session: Some("ses_1".to_owned()),
+            }),
+            launcher_digest: None,
+            ..through_devbox("k-1")
+        };
+        let agent = runtime()
+            .block_on(f.agents.launch_by(&asked, &by))
+            .unwrap()
+            .agent_id;
+        let (f, agent, generation) = running((f, agent), None);
+        let started = f
+            .store
+            .reader()
+            .unwrap()
+            .reads()
+            .person_started_launcher(&digest);
+        assert!(!started.unwrap(), "nobody was shown the launcher");
         let req = restarting("r-1", generation);
-        let calls = Calls::default();
-        let restart = f
-            .agents
-            .restart(agent.as_str(), &req, Some(&by), recording(&f, &calls));
-        let refused = runtime().block_on(restart).unwrap_err();
-        assert_eq!(refused, held_here(&by, Some(PermissionMode::Ask)));
-        assert_eq!(f.fake_signalled(), [], "it runs on");
+        let (calls, before) = (Calls::default(), f.fake_signalled().len());
+        let restarted = runtime().block_on(async {
+            let restart = f
+                .agents
+                .restart(agent.as_str(), &req, Some(&by), recording(&f, &calls));
+            let ending = async {
+                asked_to_end(&f, before).await;
+                ends(&f, &agent, unknown_exit()).await;
+            };
+            let mut restart = std::pin::pin!(restart);
+            tokio::select! {
+                answer = &mut restart => return answer,
+                () = ending => {}
+            }
+            restart.await
+        });
+        assert!(restarted.is_ok(), "{restarted:?}");
+        assert_eq!(stub.resumes_asked.lock().unwrap().len(), 1);
     }
 
     #[test]

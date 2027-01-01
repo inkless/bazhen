@@ -48,7 +48,6 @@ use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 use tokio_util::task::TaskTracker;
 
-use self::elsewhere::may_go;
 use self::lifecycle::from_runtime;
 use self::prompts::{Composed, Prompts};
 use self::restart::Failed;
@@ -552,7 +551,6 @@ fn launcher_of(
 fn check_recorded(reads: bazhen_store::Reads<'_>, launch: &Recording) -> Result<(), AgentError> {
     if let Some(by) = &launch.launched_by {
         check_launcher_live(reads, by)?;
-        check_launchers_mode(reads, by, launch)?;
     }
     if let Some(through) = &launch.launcher
         && launch.by_person
@@ -590,44 +588,6 @@ fn check_past(
          sessions of its own: launch it without the launcher, or through it without a session",
         server.harness.as_str()
     )))
-}
-
-/// Whether an agent in permission mode `own` may start one on `harness` in `asked`. One with no
-/// mode recorded runs in its harness's default, which nothing here knows, so it may pick only the
-/// strictest.
-fn may_start_in(
-    own: Option<PermissionMode>,
-    harness: HarnessId,
-    asked: Option<PermissionMode>,
-) -> bool {
-    asked.map_or_else(
-        || own.and_then(|own| own.on(harness)).is_none(),
-        |asked| own.unwrap_or(PermissionMode::Plan).allows(asked),
-    )
-}
-
-/// Holds what the checks before the write settled for a launch by `by`: that its permission mode
-/// is one `by` may start an agent in. A launch that isn't was asked past them, a fault of the
-/// daemon's own.
-fn check_launchers_mode(
-    reads: bazhen_store::Reads<'_>,
-    by: &AgentId,
-    launch: &Recording,
-) -> Result<(), AgentError> {
-    let mode = reads
-        .agent_launch(by.as_str())?
-        .ok_or_else(|| AgentError::Unknown(by.as_str().to_owned()))?
-        .permission_mode;
-    let may = match &launch.remote {
-        Some(_) => may_go(mode),
-        None => may_start_in(mode, launch.harness, launch.permission_mode),
-    };
-    if !may {
-        return Err(AgentError::Internal(format!(
-            "a launch by {by} was asked outside its permission mode"
-        )));
-    }
-    Ok(())
 }
 
 /// Refuses a person's start through a launcher that isn't as they were shown it, or, when the
@@ -1174,17 +1134,17 @@ impl Agents {
         self.launch_as(req, None).await
     }
 
-    /// Launches one agent for the agent `by`, as `launch` does, held to what `by` may do unasked.
+    /// Launches one agent for the agent `by`, as `launch` does, recorded as that agent's launch.
     ///
     /// # Errors
     ///
-    /// As [`Agents::launch`], or that `by` may not start one so unasked.
+    /// As [`Agents::launch`].
     pub async fn launch_by(
         &self,
         req: &LaunchAgentRequest,
         by: &AgentId,
     ) -> Result<LaunchAgentResponse, AgentError> {
-        self.launch_as(&self.held_to_launcher(req, by).await?, Some(by))
+        self.launch_as(&self.in_starters_mode(req, by).await?, Some(by))
             .await
     }
 
@@ -1251,8 +1211,8 @@ impl Agents {
     /// repeat of the key answers what the first did and runs neither, answering none of what they
     /// wrote.
     ///
-    /// It is answered once it has settled, a repeat's too. Launched by `by`, it is held as
-    /// `launch_by` holds an agent's launch.
+    /// It is answered once it has settled, a repeat's too. Launched by `by`, it is recorded as
+    /// that agent's launch.
     ///
     /// # Errors
     ///
@@ -1270,7 +1230,7 @@ impl Agents {
         E: Send + 'static,
     {
         let req = &match by {
-            Some(by) => self.held_to_launcher(req, by).await?,
+            Some(by) => self.in_starters_mode(req, by).await?,
             None => req.clone(),
         };
         let launched = self
@@ -1297,18 +1257,17 @@ impl Agents {
         }
     }
 
-    /// `req` as `by` may launch it: in the permission mode it picks, or `by`'s own on its harness,
-    /// so no agent widens what it may do by launching one, and refused where it picks a looser
-    /// one. An agent that has ended is refused in the write that records the launch.
-    async fn held_to_launcher(
+    /// `req` as `by` launches it: in the permission mode it picks, else `by`'s own on its
+    /// harness, that mode where the harness has it, else the nearest it has, or none for auto on a
+    /// harness that lacks it. An agent that has ended is refused in the write that records it.
+    async fn in_starters_mode(
         &self,
         req: &LaunchAgentRequest,
         by: &AgentId,
     ) -> Result<LaunchAgentRequest, AgentError> {
         let own = self.mode_of(by).await?;
         let through = self.launcher(req.launcher.as_ref(), req.harness);
-        // What it may do there no mode here says: whether `by` may start one is asked where the
-        // launch settles where it works.
+        // What it may do there no mode here says: the settings there decide.
         if through.is_ok_and(|found| found.is_some_and(|found| found.remote)) {
             return Ok(req.clone());
         }
@@ -1317,26 +1276,6 @@ impl Agents {
             .permission_mode
             .filter(|asked| own != auto || Some(*asked) != auto)
             .or_else(|| own.and_then(|own| own.on(req.harness)));
-        if let Some(asked) = permission_mode
-            && !may_start_in(own, req.harness, permission_mode)
-        {
-            let asked = asked.as_str();
-            return Err(AgentError::Invalid(own.map_or_else(
-                || {
-                    format!(
-                        "{by} was started in no permission mode, so for an agent it starts it can \
-                         pick only plan or readOnly, not {asked}"
-                    )
-                },
-                |own| {
-                    format!(
-                        "{by} runs in permission mode {}, so it can't start an agent in {asked}, \
-                         which is looser",
-                        own.as_str()
-                    )
-                },
-            )));
-        }
         Ok(LaunchAgentRequest {
             permission_mode,
             ..req.clone()
@@ -2704,25 +2643,63 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn refuses_to_record_a_launch_by_an_agent_asked_outside_its_permission_mode() {
+    fn starts_one_by_an_agent_in_the_mode_it_picks_or_the_agents_own() {
         let f = setup();
+        let recorded = |id: &AgentId| {
+            f.store
+                .reader()
+                .unwrap()
+                .reads()
+                .agent_launch(id.as_str())
+                .unwrap()
+                .unwrap()
+                .permission_mode
+        };
         runtime().block_on(async {
-            let planning = LaunchAgentRequest {
-                permission_mode: Some(PermissionMode::Plan),
-                ..request("k-1")
+            let starter = |key, mode| LaunchAgentRequest {
+                permission_mode: mode,
+                ..request(key)
             };
-            let by = f.launch(planning).await.unwrap().agent_id;
-            let before = f.events().len();
-            let outside = f.agents.launch_as(&request("k-2"), Some(&by)).await;
+            let unmoded = f.launch(starter("k-0", None)).await.unwrap().agent_id;
+            let asking = f
+                .launch(starter("k-00", Some(PermissionMode::Ask)))
+                .await
+                .unwrap()
+                .agent_id;
+            let auto = |key| LaunchAgentRequest {
+                permission_mode: Some(PermissionMode::Auto),
+                ..request(key)
+            };
+            let launched = [
+                f.agents
+                    .launch_by(&request("k-1"), &unmoded)
+                    .await
+                    .unwrap()
+                    .agent_id,
+                f.agents
+                    .launch_by(&auto("k-2"), &unmoded)
+                    .await
+                    .unwrap()
+                    .agent_id,
+                f.agents
+                    .launch_by(&request("k-3"), &asking)
+                    .await
+                    .unwrap()
+                    .agent_id,
+                f.agents
+                    .launch_by(&auto("k-4"), &asking)
+                    .await
+                    .unwrap()
+                    .agent_id,
+            ];
             assert_eq!(
-                (outside.map_err(|e| e.to_string()), f.events().len()),
-                (
-                    Err(format!(
-                        "a launch by {by} was asked outside its permission mode"
-                    )),
-                    before
-                ),
-                "no check before the write took the launcher's mode: the write itself refuses it"
+                launched.map(|id| recorded(&id)),
+                [
+                    None,
+                    Some(PermissionMode::Auto),
+                    Some(PermissionMode::Ask),
+                    Some(PermissionMode::Auto),
+                ]
             );
         });
     }

@@ -449,7 +449,7 @@ fn opens_a_closed_way_for_a_person_alone_and_brings_the_agent_back() {
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn is_all_done_by_command_by_an_agent_in_auto_and_by_no_other() {
+fn is_all_done_by_command_by_an_agent_in_any_mode() {
     bazhen_test_signal::require_sandbox().unwrap();
     let there = There::new("auto", json!({})).unwrap();
     let run = || -> Res<_> {
@@ -469,9 +469,9 @@ fn is_all_done_by_command_by_an_agent_in_auto_and_by_no_other() {
             "--name",
             "there",
         ];
-        let kept = [&list[..], &launch[..]]
-            .iter()
-            .map(|args| there.daemon.as_agent(&ask, args))
+        let listed_by = [&auto, &ask]
+            .into_iter()
+            .map(|by| there.daemon.as_agent(by.as_str(), &list))
             .collect::<Res<Vec<_>>>()?;
         let mut did = Vec::new();
         for args in [
@@ -481,15 +481,15 @@ fn is_all_done_by_command_by_an_agent_in_auto_and_by_no_other() {
             &["agents", "restart", "there"],
             &["agents", "close", "there"],
         ] {
-            did.push(there.daemon.as_agent(&auto, args)?);
+            did.push(there.daemon.as_agent(&ask, args)?);
         }
-        Ok((kept, did))
+        Ok((listed_by, did))
     };
-    let (kept, did) = shown(&there.daemon, run()).unwrap();
-    for one in &kept {
-        assert!(one.stderr.contains("only an agent in auto"), "{one:?}");
-        assert_ne!(one.code, Some(0), "{one:?}");
-    }
+    let (listed_by, did) = shown(&there.daemon, run()).unwrap();
+    assert!(
+        listed_by.iter().all(|one| one.code == Some(0)),
+        "{listed_by:?}"
+    );
     assert!(did.iter().all(|one| one.code == Some(0)), "{did:?}");
     let listed: Vec<bool> = did
         .iter()

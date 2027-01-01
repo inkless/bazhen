@@ -272,8 +272,7 @@ struct Given {
     made: Option<u64>,
 }
 
-/// Where the agent is launched. The core holds an agent's start to a permission mode no looser than
-/// that agent's.
+/// Where the agent is launched.
 struct Place {
     cwd: String,
     /// The task's project, where nothing asked for `cwd` itself: the agent starts in its folder
