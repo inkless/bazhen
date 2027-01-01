@@ -98,9 +98,9 @@ export function TaskPage({
   const result = card.state !== "open" && <Result {...shown} />;
   const links = <Links {...shown} />;
   const on = <Agents {...shown} />;
-  const asked = <Asked card={card} />;
+  const asked = <Asked {...shown} />;
   const notes = <Notes {...shown} />;
-  const subtasks = <Subtasks task={task} />;
+  const subtasks = <Subtasks {...shown} />;
   const folder = files && <FilesSection read={files} now={now} isSought={at === "files"} />;
   return (
     <article className="task-page" aria-labelledby={id} {...focus}>

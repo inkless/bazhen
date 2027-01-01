@@ -5,7 +5,7 @@ import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
 import { LAMP_TONES } from "@bazhen/web-ui/tone.ts";
 import type { ReactNode } from "react";
 import { RouteLink } from "../../shell/router.tsx";
-import { taskRoute } from "../../shell/routes.ts";
+import { type RouteOf, taskRoute } from "../../shell/routes.ts";
 import { AgentLabel, saidAgent } from "../../subjects/agent-name.tsx";
 import type {
   SubtaskRow,
@@ -16,6 +16,7 @@ import type {
   TaskWait,
 } from "../../subjects/task.ts";
 import { taskName } from "../../subjects/tasks.ts";
+import { Peek, useCuts } from "../agent/Peek.tsx";
 import { ago, lampOf, since } from "../fleet/line.ts";
 import { Fold } from "./Fold.tsx";
 import { type Known, agentOf, endOf } from "./known.ts";
@@ -25,7 +26,30 @@ import { STANDS, Word, chipOf } from "./stands.tsx";
 import type { ReadTask } from "./TaskPage.tsx";
 import { Text } from "./Texts.tsx";
 
-type Shown = { task: ReadTask; agents: Known; now: number };
+type Shown = {
+  task: ReadTask;
+  agents: Known;
+  now: number;
+  /** The task's page, where only the start of each part is shown and the rest is there. */
+  to?: RouteOf<"task"> | undefined;
+};
+
+/** The most of each that is listed where the rest is on the task's page. */
+const SHORT = { links: 5, subtasks: 5, notes: 2 };
+
+const levelOf = (to: Shown["to"]) => (to === undefined ? 2 : 4);
+
+/** The way to all `count` of a part's rows, where not all are shown. */
+const wayToAll = (to: Shown["to"], count: number, what: keyof typeof SHORT) =>
+  to !== undefined && count > SHORT[what] ? (
+    <More to={to}>{`All ${count} ${what}`}</More>
+  ) : undefined;
+
+const More = ({ to, children }: { to: RouteOf<"task">; children: string }) => (
+  <RouteLink to={to} className="task-link">
+    {children}
+  </RouteLink>
+);
 
 /** Why an agent is no longer on a task. */
 const LEFT: Readonly<Record<AssignmentEndReason, string>> = {
@@ -36,14 +60,16 @@ const LEFT: Readonly<Record<AssignmentEndReason, string>> = {
   parent_ended: "ended with its parent",
 };
 
-/** How an ended task ended: who finished or cancelled it, when, and the note it ended with, as `text`. */
-export function Result({
-  task: { card },
-  agents,
-  now,
-  text = <ResultText card={card} />,
-}: Shown & { text?: ReactNode }) {
-  const { finishedAt, finishedBy: by } = card;
+/** How an ended task ended: who finished or cancelled it, when, and the note it ended with. */
+export function Result({ task: { card }, agents, now, to }: Shown) {
+  const { isCut, onCut } = useCuts();
+  const { finishedAt, finishedBy: by, note } = card;
+  const text = note !== null && (
+    <>
+      <Text>{note}</Text>
+      {card.noteCut && <Cut what="note" />}
+    </>
+  );
   const ended = card.state === "cancelled" ? "Cancelled" : "Finished";
   const end = by?.agentId ? endOf(by.agentId, agents) : null;
   const when = finishedAt === null ? "" : ` ${ago(finishedAt, now)}`.trimEnd();
@@ -57,18 +83,17 @@ export function Result({
         )}
         {end !== null && `, ${end}`}
       </p>
-      {text}
+      {text && to ? (
+        <Peek lines={3} name="result" onCut={onCut}>
+          {text}
+        </Peek>
+      ) : (
+        text
+      )}
+      {to && isCut && <More to={to}>Show all</More>}
     </section>
   );
 }
-
-/** The note a task ended with, if any. */
-export const ResultText = ({ card }: { card: ReadTask["card"] }) => (
-  <>
-    {card.note !== null && <Text>{card.note}</Text>}
-    {card.noteCut && <Cut what="note" />}
-  </>
-);
 
 /** What the page says of the task beside its text: its project, its age, and what it waits for. */
 export function About({ task, now }: { task: ReadTask; now: number }) {
@@ -143,13 +168,15 @@ function WaitedFor({ row }: { row: TaskWait }) {
   );
 }
 
-export function Links({ task: { links, linkCount }, now }: Shown) {
+/** The last added or changed first. */
+export function Links({ task: { links, linkCount }, now, to }: Shown) {
   if (links.length === 0) return null;
   return (
     <section aria-label="Links">
-      <Rows rows={links} count={linkCount} cut={["first", "links"]}>
-        {(row) => <OutsideLink row={row} now={now} />}
+      <Rows rows={links} count={linkCount} cut={["first", "links"]} most={to && SHORT.links}>
+        {(row) => <OutsideLink row={row} now={now} folds={to !== undefined} />}
       </Rows>
+      {wayToAll(to, linkCount ?? links.length, "links")}
     </section>
   );
 }
@@ -161,15 +188,15 @@ const PULL = /\/(?:pull|pulls|pull-requests|merge_requests)\/\d+/;
  * An address outside Bazhen: the row opens it in a new tab. One the person's script no longer
  * answers for says when it last did, as what it shows may be old.
  */
-export function OutsideLink({
+function OutsideLink({
   row,
   now,
-  folds = false,
+  folds,
 }: {
   row: TaskLinkRow;
   now: number;
   /** Whether it shows but the first lines of its labels, and the rest at a press. */
-  folds?: boolean;
+  folds: boolean;
 }) {
   const { address, name, labels, notReadSince } = row;
   const short = address.replace(/^https:\/\//, "");
@@ -194,22 +221,30 @@ export function OutsideLink({
   );
 }
 
-export function Asked({ card }: { card: ReadTask["card"] }) {
+export function Asked({ task: { card }, to }: Shown) {
+  const { isCut, onCut } = useCuts();
+  const brief = (
+    <>
+      <Text>{card.brief}</Text>
+      {card.briefCut && <Cut what="brief" />}
+    </>
+  );
   return (
-    <PageSection title="What was asked for">
-      <Fold key={card.id}>
-        <Brief card={card} />
-      </Fold>
+    <PageSection
+      title="What was asked for"
+      more={to && isCut && <More to={to}>Show all</More>}
+      level={levelOf(to)}
+    >
+      {to ? (
+        <Peek lines={3} name="brief" onCut={onCut}>
+          {brief}
+        </Peek>
+      ) : (
+        <Fold key={card.id}>{brief}</Fold>
+      )}
     </PageSection>
   );
 }
-
-export const Brief = ({ card }: { card: ReadTask["card"] }) => (
-  <>
-    <Text>{card.brief}</Text>
-    {card.briefCut && <Cut what="brief" />}
-  </>
-);
 
 /** Who is on it and who was. */
 export function Agents({ task, agents, now }: Shown) {
@@ -291,24 +326,36 @@ function nameOf(id: string, agents: Known): string {
 }
 
 /** How far its subtasks are, those not shown among them; undefined where that can't be read. */
-export const subtasksDone = ({ subtaskCount, subtaskDoneCount }: ReadTask) =>
+const doneOf = ({ subtaskCount, subtaskDoneCount }: ReadTask) =>
   subtaskCount === null || subtaskDoneCount === null
     ? undefined
     : `${subtaskDoneCount} of ${subtaskCount} done`;
 
-export function Subtasks({ task }: { task: ReadTask }) {
+/** The open ones first, as the daemon has them. */
+export function Subtasks({ task, to }: Shown) {
   const { subtasks, subtaskCount } = task;
-  if ((subtaskCount ?? subtasks.length) === 0) return null;
+  const count = subtaskCount ?? subtasks.length;
+  if (count === 0) return null;
   return (
-    <PageSection title="Subtasks" count={subtasksDone(task)}>
-      <Rows rows={subtasks} count={subtaskCount} cut={["first", "subtasks"]}>
+    <PageSection
+      title="Subtasks"
+      count={doneOf(task)}
+      more={wayToAll(to, count, "subtasks")}
+      level={levelOf(to)}
+    >
+      <Rows
+        rows={subtasks}
+        count={subtaskCount}
+        cut={["first", "subtasks"]}
+        most={to && SHORT.subtasks}
+      >
         {(row) => <Subtask row={row} />}
       </Rows>
     </PageSection>
   );
 }
 
-export function Subtask({ row }: { row: SubtaskRow }) {
+function Subtask({ row }: { row: SubtaskRow }) {
   const chip = chipOf(row);
   return (
     <div className="task-row task-line">
@@ -325,34 +372,55 @@ export function Subtask({ row }: { row: SubtaskRow }) {
   );
 }
 
-/** Its notes, the newest first. An ended task without any says nothing of them. */
-export function Notes({ task: { card, notes, noteCount }, agents, now }: Shown) {
+/** Its notes, the newest first. Only the page of an open task says that there are none. */
+export function Notes({ task: { card, notes, noteCount }, agents, now, to }: Shown) {
+  const { isCut, onCut } = useCuts();
   const count = noteCount ?? notes.length;
-  if (card.state !== "open" && count === 0) return null;
+  if (count === 0 && (to || card.state !== "open")) return null;
+  const all = wayToAll(to, count, "notes");
   return (
-    <PageSection title="Notes" count={count === 0 ? undefined : count}>
-      <Rows rows={notes} count={noteCount} cut={["newest", "notes"]} empty="No notes yet." plain>
-        {(row) => (
-          <Note row={row} agents={agents} now={now}>
-            <NoteText row={row} />
-          </Note>
-        )}
+    <PageSection
+      title="Notes"
+      count={count === 0 || all ? undefined : count}
+      more={all ?? (to && isCut && <More to={to}>Show all</More>)}
+      level={levelOf(to)}
+    >
+      <Rows
+        rows={notes}
+        count={noteCount}
+        cut={["newest", "notes"]}
+        most={to && SHORT.notes}
+        empty="No notes yet."
+        plain
+      >
+        {(row) => {
+          const text = (
+            <>
+              <Text>{row.text}</Text>
+              {row.textCut && <Cut what="note" />}
+            </>
+          );
+          return (
+            <Note row={row} agents={agents} now={now}>
+              {to ? (
+                <Peek lines={2} name={row.id} onCut={onCut}>
+                  {text}
+                </Peek>
+              ) : (
+                text
+              )}
+            </Note>
+          );
+        }}
       </Rows>
     </PageSection>
   );
 }
 
-export const NoteText = ({ row: { text, textCut } }: { row: TaskNoteRow }) => (
-  <>
-    <Text>{text}</Text>
-    {textCut && <Cut what="note" />}
-  </>
-);
-
 type NoteProps = { row: TaskNoteRow; agents: Known; now: number; children: ReactNode };
 
 /** A note's age and who wrote it, over its text. */
-export function Note({ row, agents, now, children }: NoteProps) {
+function Note({ row, agents, now, children }: NoteProps) {
   const { agentId, preset, at } = row;
   const end = agentId === null ? null : endOf(agentId, agents);
   const says = [preset, end].filter(Boolean).join(", ");

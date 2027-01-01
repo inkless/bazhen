@@ -1,9 +1,9 @@
-import { useId, useLayoutEffect, useRef } from "react";
+import { type ReactNode, useId, useLayoutEffect, useRef } from "react";
 import { RouteLink, useGoTo } from "../../shell/router.tsx";
-import type { FolderFile, FolderFiles, Read } from "../../subjects/task-files.ts";
+import type { Folder, FolderFile, FolderFiles, Read } from "../../subjects/task-files.ts";
 import { since } from "../fleet/line.ts";
 import { PinMark } from "../PinMark.tsx";
-import { PageSection } from "../tasks/PageSection.tsx";
+import { PageSection, type PageSectionProps } from "../tasks/PageSection.tsx";
 import { kindOf, sizeOf } from "./files.ts";
 import { fileRoute } from "./folder.ts";
 import "./files.css";
@@ -28,18 +28,48 @@ export function FilesSection({ read, now, isSought = false }: FilesSectionProps)
   }, [isSought, isDrawn]);
   if (!isDrawn) return null;
   return (
-    <PageSection title="Files" count={more ? undefined : files?.length} ref={section}>
-      {read.status === "failed" && <p>{`Couldn't list the task's files: ${read.message}`}</p>}
-      {files !== undefined && files.length > 0 && (
+    <FileList
+      title="Files"
+      count={more ? undefined : files?.length}
+      ref={section}
+      of="task"
+      read={read}
+      files={files ?? []}
+      now={now}
+    >
+      {more && <p>{MORE}</p>}
+    </FileList>
+  );
+}
+
+export type FileListProps = Omit<PageSectionProps, "children"> & {
+  /** Whose folder it is. */
+  of: Folder["of"];
+  read: Read<FolderFiles>;
+  /** Those of them to list. */
+  files: readonly FolderFile[];
+  now: number;
+  /** What unpins one; undefined for one that isn't pinned. */
+  unpinOf?: (file: FolderFile) => (() => void) | undefined;
+  /** Said under them. */
+  children?: ReactNode;
+};
+
+/** Files of a folder under their heading, and why they couldn't be listed anew. */
+export function FileList({ of, read, files, now, unpinOf, children, ...section }: FileListProps) {
+  return (
+    <PageSection {...section}>
+      {read.status === "failed" && <p>{`Couldn't list the ${of}'s files: ${read.message}`}</p>}
+      {files.length > 0 && (
         <ul className="task-rows">
           {files.map((file) => (
             <li key={file.path}>
-              <FileRow file={file} now={now} />
+              <FileRow file={file} now={now} onUnpin={unpinOf?.(file)} />
             </li>
           ))}
         </ul>
       )}
-      {more && <p>{MORE}</p>}
+      {children}
     </PageSection>
   );
 }
@@ -47,14 +77,14 @@ export function FilesSection({ read, now, isSought = false }: FilesSectionProps)
 /** Said under a list that may not be whole. */
 export const MORE = "There may be more files than these.";
 
-export type FileRowProps = {
+type FileRowProps = {
   file: FolderFile;
   now: number;
   /** Unpins it; left out for one that isn't pinned. */
   onUnpin?: (() => void) | undefined;
 };
 
-export function FileRow({ file, now, onUnpin }: FileRowProps) {
+function FileRow({ file, now, onUnpin }: FileRowProps) {
   const id = useId();
   const goTo = useGoTo();
   const to = fileRoute(file);

@@ -138,8 +138,8 @@ describe("AgentTask", () => {
       linkCount: 24,
       notes: [1, 2, 3].map((n) => noteRow(n)),
       subtasks: [
-        subtaskRow(2, { state: "done", stands: null }),
         ...[3, 4, 5, 6, 7].map((n) => subtaskRow(n)),
+        subtaskRow(2, { state: "done", stands: null }),
       ],
     });
     expect(texted(".task-note .md")).toEqual(["Note 1", "Note 2"]);

@@ -8,8 +8,8 @@ import {
   type Read,
 } from "../../subjects/task-files.ts";
 import { FolderLink } from "../notebook/FolderLink.tsx";
-import { FileRow } from "../task-files/FilesSection.tsx";
-import { PageSection, type PageSectionProps } from "../tasks/PageSection.tsx";
+import { FileList } from "../task-files/FilesSection.tsx";
+import type { PageSectionProps } from "../tasks/PageSection.tsx";
 import "../tasks/tasks.css";
 import "../tasks/task-page.css";
 import "./agent-task.css";
@@ -41,7 +41,7 @@ export function LatestFiles({ title, level, folder, read, readAgain, now }: Late
   const first = opensAt(files, now);
   const isLong = more || files.length > latest.length;
   return (
-    <PageSection
+    <FileList
       title={title}
       count={!isLong && files.length > 0 ? files.length : undefined}
       more={
@@ -54,24 +54,12 @@ export function LatestFiles({ title, level, folder, read, readAgain, now }: Late
         )
       }
       level={level}
-    >
-      {read.status === "failed" && (
-        <p>{`Couldn't list the ${folder.of}'s files: ${read.message}`}</p>
-      )}
-      {latest.length > 0 && (
-        <ul className="task-rows">
-          {latest.map((file) => (
-            <li key={file.path}>
-              <FileRow
-                file={file}
-                now={now}
-                onUnpin={isPinned(file) ? () => pin(file, false) : undefined}
-              />
-            </li>
-          ))}
-        </ul>
-      )}
-    </PageSection>
+      of={folder.of}
+      read={read}
+      files={latest}
+      now={now}
+      unpinOf={(file) => (isPinned(file) ? () => pin(file, false) : undefined)}
+    />
   );
 }
 
