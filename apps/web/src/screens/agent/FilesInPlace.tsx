@@ -30,6 +30,7 @@ import {
 import { usePageLayout } from "../../subjects/page-layout.ts";
 import { inTerminal } from "../../terminal/focus.ts";
 import { fileName } from "../page-name.ts";
+import { topOf } from "../task-files/folder.ts";
 import { isMissing } from "./agent.ts";
 import { useStanding } from "../notebook/Beside.tsx";
 import { InFolder } from "../notebook/InFolder.tsx";
@@ -235,9 +236,6 @@ function NoFile({ agent, path, folders, isLookedFor, isGone }: NoFileProps) {
     </>
   );
 }
-
-/** The path in the notebook of the folder that `file` is listed in. */
-const topOf = (file: FolderFile) => placeOf(file).slice(0, -(file.path.length + 1));
 
 const listOf = ({ files }: ShownFolder) => ("data" in files ? files.data : undefined);
 

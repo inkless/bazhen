@@ -88,7 +88,7 @@ export function TaskPage({
     agents: { fleet, names },
     now,
     title: <Title card={card} id={id} />,
-    files: files && <FilesSection read={files} now={now} isSought={at === "files"} />,
+    files: files && <FilesSection read={files} size={size} now={now} isSought={at === "files"} />,
   };
   return (
     <article className="task-page" aria-labelledby={id} {...focus}>

@@ -1,3 +1,11 @@
+/* The task's Files section holds the shared tree as the notebook's own page does. */
+.task-files-tree {
+  padding: var(--space-4);
+  border: var(--stroke-hairline) solid var(--color-border);
+  border-radius: var(--radius-l);
+  background: var(--color-surface-raised);
+}
+
 /* As quiet as a subtask's id, and as wide for each kind, so the names after it start on one line. */
 .file-kind {
   flex: none;

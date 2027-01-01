@@ -1,11 +1,14 @@
 // @vitest-environment happy-dom
+import { treeRoom } from "@bazhen/web-ui/page-tree.fixture.ts";
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import { NOW, ago } from "../fleet/fleet.fixture.ts";
-import { mounted } from "../needs-you/needs.fixture.ts";
-import { fileAt } from "../task-files/task-files.fixture.ts";
-import { press } from "./forms.fixture.ts";
+import { answered, mounted } from "../needs-you/needs.fixture.ts";
+import { fileAt, shelving } from "../task-files/task-files.fixture.ts";
+import { asksLevel } from "../../subjects/notebook-level.fixture.ts";
+import { press, settle } from "./forms.fixture.ts";
+import type { FolderFiles, Read } from "../../subjects/task-files.ts";
 import { TaskPage, type TaskPageProps } from "./TaskPage.tsx";
 import {
   endedAgent,
@@ -35,8 +38,15 @@ type Around = Partial<Pick<TaskPageProps, "agents" | "names" | "files" | "size">
 /** The first agent in the fleet, and the second one Bazhen has no agent for. */
 const AROUND: Around = { agents: [LARK], names: namesOf([], 2, 3) };
 
+/** Answers level reads from the task's files as `shelving` does, and all else as `answered`. */
+function levelsOfFiles(files: Read<FolderFiles> | undefined) {
+  const list = files !== undefined && "data" in files ? (files.data?.files ?? []) : [];
+  const shelves = shelving(list);
+  return (path: string) => (asksLevel(path) ? shelves(path) : answered(path));
+}
+
 function page(task: TaskPageProps["task"], { size = "large", ...around }: Around = AROUND) {
-  const { element, render, host, fake } = mount();
+  const { element, render, host, fake } = mount(levelsOfFiles(around.files));
   render(createElement(TaskPage, { task, size, ...around, now: NOW }));
   const texts = (selector: string) =>
     [...element.querySelectorAll(selector)].map((e) => e.textContent ?? "");
@@ -193,22 +203,31 @@ describe("TaskPage", () => {
       }),
       { files },
     );
-    await act(async () => {});
+    await settle();
     expect(filesRead(fake)).toEqual(["/v1/files/tasks/LK-214/files/page.png"]);
   });
 
-  it("lists the files in its folder, each opening in the reader, and says there may be more", () => {
-    const list = [fileAt("plan.md"), fileAt("files/a b.png", { bytes: 217_000 })];
-    const files = { status: "ready", data: { files: list, more: true } } as const;
-    const { section, texts } = page(readTask({ card: { shortId: "LK-214" } }), { files });
-    expect(section("Files")).toEqual({
-      says: ["There may be more files than these."],
-      links: [
-        ["plan.md", "/notebook/tasks/LK-214/plan.md"],
-        ["files/a b.png", "/notebook/tasks/LK-214/files/a%20b.png"],
-      ],
-    });
-    expect(texts(".task-age")).toEqual(["2.1 KB · 1h", "212 KB · 1h"]);
+  it("lists its folder's own files and folders closed, opens in the reader, and leaves the count out where there may be more", async () => {
+    const takeRoom = treeRoom();
+    try {
+      const list = [fileAt("plan.md"), fileAt("files/a b.png", { bytes: 217_000 })];
+      const files = { status: "ready", data: { files: list, more: true } } as const;
+      const { section, texts, element } = page(readTask({ card: { shortId: "LK-214" } }), {
+        files,
+      });
+      await settle();
+      expect(section("Files")).toEqual({
+        says: [],
+        links: [["plan.md2.1 KB · 1h", "/notebook/tasks/LK-214/plan.md"]],
+      });
+      expect(texts(".task-part-head").at(-1)).toBe("Files");
+      expect(
+        [...element.querySelectorAll(".page-tree-name")].map((one) => one.textContent),
+      ).toEqual(["files", "plan.md"]);
+      expect(texts(".page-tree-aside")).toEqual(["2.1 KB · 1h"]);
+    } finally {
+      takeRoom();
+    }
   });
 
   it("leaves out links, subtasks, files, a project and waits where there are none", () => {
@@ -248,24 +267,27 @@ describe("TaskPage", () => {
     }
   });
 
-  it("goes to its files once they are drawn, where it was opened at them, and only the once", () => {
+  it("goes to its files once they are drawn, where it was opened at them, and only the once", async () => {
     const went = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => undefined);
-    const { element, render } = mount();
+    const initial = listed("plan.md");
+    const { element, render } = mount(levelsOfFiles(initial));
     const files = listed("plan.md");
-    const draw = (over: Partial<TaskPageProps>) =>
+    const draw = async (over: Partial<TaskPageProps>) => {
       render(createElement(TaskPage, { task: readTask(), size: "large", now: NOW, ...over }));
+      await settle();
+    };
     const seen = () => [
       went.mock.calls.length,
       document.activeElement?.closest("section")?.querySelector("h2")?.textContent,
     ];
-    draw({ files });
+    await draw({ files });
     const unasked = seen();
-    draw({ at: "files", files: { status: "reading" } });
+    await draw({ at: "files", files: { status: "reading" } });
     const reading = seen();
-    draw({ at: "files", files });
+    await draw({ at: "files", files });
     const drawn = seen();
     element.querySelector("a")?.focus();
-    draw({ at: "files", files: listed("plan.md", "notes.md") });
+    await draw({ at: "files", files: listed("plan.md", "notes.md") });
     expect([unasked, reading, drawn, seen()]).toEqual([
       [0, undefined],
       [0, undefined],
@@ -274,11 +296,20 @@ describe("TaskPage", () => {
     ]);
   });
 
-  it("says why its files can't be listed, over those listed before", () => {
-    const data = { files: [fileAt("plan.md")], more: false };
-    const files = { status: "failed", message: "no answer", data } as const;
-    const { says, links } = page(readTask(), { files }).section("Files");
-    expect([says, links.length]).toEqual([["Couldn't list the task's files: no answer"], 1]);
+  it("says why its files can't be listed, over those listed before", async () => {
+    const takeRoom = treeRoom();
+    try {
+      const data = { files: [fileAt("plan.md")], more: false };
+      const files = { status: "failed", message: "no answer", data } as const;
+      const { section } = page(readTask(), { files });
+      await settle();
+      expect(section("Files")).toEqual({
+        says: ["Couldn't list the task's files: no answer"],
+        links: [["plan.md2.1 KB · 1h", "/notebook/tasks/LK-214/plan.md"]],
+      });
+    } finally {
+      takeRoom();
+    }
   });
 
   it("says where a brief, a finish note or a listed note is cut", () => {

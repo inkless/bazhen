@@ -93,7 +93,12 @@ test("opens a task's file from its page, goes about in it, and back", async ({ p
   });
   await page.goto(appPage(`/tasks/${taskId}`));
   const listed = page.getByRole("article", { name: title }).getByRole("region", { name: "Files" });
-  await expect(listed.getByRole("link")).toHaveText(["plan.md", "notes.md", odd, "files/a.bin"]);
+  await expect(listed.getByRole("link", { name: "notes.md" })).toBeVisible();
+  await expect(listed.getByRole("link", { name: "plan.md" })).toBeVisible();
+  await expect(listed.getByRole("link", { name: "a b#c%2e?.txt" })).toHaveCount(0);
+  await listed.getByRole("row", { name: "files" }).click();
+  await expect(listed.getByRole("link", { name: "a b#c%2e?.txt" })).toBeVisible();
+  await expect(listed.getByRole("link", { name: "a.bin" })).toBeVisible();
   await listed.getByRole("link", { name: "plan.md" }).click();
 
   const plan = page.getByRole("article", { name: "plan.md" });
