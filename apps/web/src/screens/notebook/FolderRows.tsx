@@ -14,7 +14,7 @@ export type FolderRowsProps = {
   /** Goes into the folder at a path; without it each has a page of its own. */
   onInto?: ((path: string) => void) | undefined;
   /** The page that is open, by its path in the notebook. */
-  place?: string;
+  place?: string | undefined;
 };
 
 /** What is directly in one folder, for a room too narrow for a tree: a folder is gone into. */

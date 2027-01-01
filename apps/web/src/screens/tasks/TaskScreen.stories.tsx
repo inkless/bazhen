@@ -3,7 +3,8 @@ import { useSizeClass } from "../../shell/size.ts";
 import { type Serve, wireId } from "../../subjects/subjects.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { NOW, ago, fleetBody, wireAgent } from "../fleet/fleet.fixture.ts";
-import { PICTURE, fileAt, holding } from "../task-files/task-files.fixture.ts";
+import { asksLevel } from "../../subjects/notebook-level.fixture.ts";
+import { PICTURE, fileAt, holding, shelving } from "../task-files/task-files.fixture.ts";
 import { taken } from "./forms.fixture.ts";
 import { TaskScreen } from "./TaskScreen.tsx";
 import {
@@ -26,6 +27,17 @@ const FLEET = fleetBody([
   wireAgent(1, { name: "lark-lead" }),
   wireAgent(2, { name: "LK-214", needsYou: true, activity: "needs_approval" }),
 ]);
+
+/** Answers a task's files and their notebook levels, as a task's page reads both. */
+const withLevels = (
+  files: Parameters<typeof holding>[0],
+  texts: Parameters<typeof holding>[1] = {},
+  more = false,
+) => {
+  const shelves = shelving(files, texts);
+  const rest = holding(files, texts, more);
+  return (path: string) => (asksLevel(path) ? shelves(path) : rest(path));
+};
 
 /** Agents that have ended; Bazhen has no agent for any other the fleet doesn't list. */
 const NAMES = namesBody(endedAgent(7), { ...endedAgent(8), label: "@LK-198 (000008)" });
@@ -116,7 +128,47 @@ const FILES = [
 
 /** An open task with everything a task can have, and more files than are listed. */
 export const Open = () => (
-  <Shown task={{ body: taskBody(FULL) }} id="LK-214" answer={holding(FILES, {}, true)} />
+  <Shown task={{ body: taskBody(FULL) }} id="LK-214" answer={withLevels(FILES, {}, true)} />
+);
+
+/** A task whose folder holds a few of its own files and a trial folder of many more. */
+const OWN_FILES = [
+  "plan.md",
+  "brief.md",
+  "notes.md",
+  "checklist.md",
+  "summary.md",
+  ...Array.from({ length: 54 }, (_, n) => `draft-${String(n + 1).padStart(2, "0")}.md`),
+];
+const TRIAL_FILES = Array.from(
+  { length: 187 },
+  (_, n) => `trial-run/sample-${String(n + 1).padStart(3, "0")}.md`,
+);
+const MANY_FILES = [...OWN_FILES, ...TRIAL_FILES].map((path) =>
+  fileAt(path, { bytes: 1_200 + path.length * 37, modifiedAt: ago(300 + path.length * 17) }),
+);
+
+/** Files over a page: its own files, and the trial folder closed rather than listed. */
+export const ManyFiles = () => (
+  <Shown
+    task={{
+      body: taskBody(
+        readTask({
+          card: {
+            shortId: "LK-214",
+            title: "Check the trial run's files",
+            brief: "Keep the few files this task needs, and leave the trial folder for later.",
+            stands: "held",
+            createdBy: wireId("agent", 1),
+            project: "lark",
+          },
+          holders: [holderRow(2)],
+        }),
+      ),
+    }}
+    id="LK-214"
+    answer={withLevels(MANY_FILES)}
+  />
 );
 
 const FEW = readTask({
@@ -128,7 +180,7 @@ const FEW = readTask({
 
 /** One nobody is on yet, with one of each thing, that waits for another task. */
 export const Few = () => (
-  <Shown task={{ body: taskBody(FEW) }} id="LK-219" answer={holding(FILES.slice(0, 1), {})} />
+  <Shown task={{ body: taskBody(FEW) }} id="LK-219" answer={withLevels(FILES.slice(0, 1), {})} />
 );
 
 const PARTS = [
@@ -163,7 +215,7 @@ export const ManySubtasks = () => (
       ),
     }}
     id="LK-214"
-    answer={holding(FILES, {})}
+    answer={withLevels(FILES, {})}
   />
 );
 
@@ -216,7 +268,7 @@ export const LongBrief = () => (
       ),
     }}
     id="LK-214"
-    answer={holding(FILES.slice(0, 4), { [PAGE_BEFORE]: PICTURE })}
+    answer={withLevels(FILES.slice(0, 4), { [PAGE_BEFORE]: PICTURE })}
   />
 );
 
@@ -244,7 +296,7 @@ export const Finished = () => (
       ),
     }}
     id="LK-198"
-    answer={holding(FILES.slice(0, 2), {})}
+    answer={withLevels(FILES.slice(0, 2), {})}
   />
 );
 

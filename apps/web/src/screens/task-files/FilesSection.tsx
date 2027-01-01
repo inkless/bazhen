@@ -1,22 +1,28 @@
-import { type ReactNode, useId, useLayoutEffect, useRef } from "react";
+import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import { RouteLink, useGoTo } from "../../shell/router.tsx";
+import type { SizeClass } from "../../shell/Shell.tsx";
 import type { Folder, FolderFile, FolderFiles, Read } from "../../subjects/task-files.ts";
 import { since } from "../fleet/line.ts";
+import { OneFolder } from "../notebook/Beside.tsx";
+import { NotebookTree } from "../notebook/NotebookTree.tsx";
+import { useTree } from "../notebook/use-tree.ts";
 import { PinMark } from "../PinMark.tsx";
 import { PageSection, type PageSectionProps } from "../tasks/PageSection.tsx";
 import { kindOf, sizeOf } from "./files.ts";
-import { fileRoute } from "./folder.ts";
+import { fileRoute, topOf } from "./folder.ts";
 import "./files.css";
 
 export type FilesSectionProps = {
   read: Read<FolderFiles>;
+  /** The window's: a compact one goes into a folder at a time. */
+  size: SizeClass;
   now: number;
   /** The person asked for the page at its files, so it goes there once they are drawn. */
   isSought?: boolean;
 };
 
-/** The files in a task's folder, each opening in the reader; nothing where there are none. */
-export function FilesSection({ read, now, isSought = false }: FilesSectionProps) {
+/** The files in a task's folder as a tree, folders closed until opened; nothing where there are none. */
+export function FilesSection({ read, size, now, isSought = false }: FilesSectionProps) {
   const section = useRef<HTMLElement>(null);
   const { files, more = false } = ("data" in read && read.data) || {};
   const isNone = files !== undefined && files.length === 0 && !more && read.status === "ready";
@@ -27,18 +33,46 @@ export function FilesSection({ read, now, isSought = false }: FilesSectionProps)
     section.current?.scrollIntoView();
   }, [isSought, isDrawn]);
   if (!isDrawn) return null;
+  const first = files?.[0];
+  const top = first === undefined ? undefined : topOf(first);
   return (
-    <FileList
-      title="Files"
-      count={more ? undefined : files?.length}
-      ref={section}
-      of="task"
-      read={read}
-      files={files ?? []}
-      now={now}
-    >
-      {more && <p>{MORE}</p>}
-    </FileList>
+    <PageSection title="Files" count={more ? undefined : files?.length} ref={section}>
+      {read.status === "failed" && <p>{`Couldn't list the task's files: ${read.message}`}</p>}
+      {top !== undefined ? (
+        <FilesTree key={top} top={top} size={size} now={now} />
+      ) : (
+        more && <p>{MORE}</p>
+      )}
+    </PageSection>
+  );
+}
+
+type FilesTreeProps = { top: string; size: SizeClass; now: number };
+
+/** One folder of the task's files at a time on a phone, and the whole tree where there is room. */
+function FilesTree({ top, size, now }: FilesTreeProps) {
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
+  const [into, setInto] = useState(top);
+  if (size === "compact") {
+    return <OneFolder top={top} into={into} onInto={setInto} now={now} />;
+  }
+  return <WideTree top={top} open={open} onOpenChange={setOpen} now={now} />;
+}
+
+type WideTreeProps = {
+  top: string;
+  open: ReadonlySet<string>;
+  onOpenChange: (open: ReadonlySet<string>) => void;
+  now: number;
+};
+
+/** The task folder's whole tree, where there is room for one. */
+function WideTree({ top, open, onOpenChange, now }: WideTreeProps) {
+  const tree = useTree({ top: { at: top }, open, now });
+  return (
+    <div className="task-files-tree">
+      <NotebookTree tree={tree} label="Files" open={open} onOpenChange={onOpenChange} />
+    </div>
   );
 }
 
