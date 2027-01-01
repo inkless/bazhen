@@ -12,14 +12,12 @@ import { ASKS, type FakeModel, fakeModel } from "./fake-model.ts";
 import { expect, screen, test, uniqueName } from "./page.ts";
 import { pair, thenStopped } from "./restartable.ts";
 
-// Comments on an agent's changes, sent to a real Claude Code through its prompt: what its model is
-// told, and that whatever else the agent asks is left to the person.
+// Comments on an agent's changes, sent to a real Claude Code as a Bazhen message through its hook:
+// what its model is told, and that whatever else the agent asks is left to the person.
 
 test.use({ viewport: { width: 1600, height: 900 } });
 test.beforeEach(() => test.setTimeout(120_000));
 
-const PASTE = "\u001B[200~";
-const SEND = "\u0018\u0013";
 /** What Claude Code draws under its prompt, or in its place. */
 const SOON = { timeout: 20_000 };
 
@@ -75,18 +73,12 @@ async function withAgent(page: Page, body: (model: FakeModel) => Promise<void>) 
   }).finally(model.stop);
 }
 
-/** Has `before` happen as the page is about to send its terminal what starts with `keys`. */
-const beforeKeys = (page: Page, keys: string, before: () => Promise<void>) =>
-  page.routeWebSocket(/\/v1\/terminals\//, (ws) => {
-    const server = ws.connectToServer();
-    ws.onMessage((message) => {
-      if (typeof message === "string" || !message.toString().startsWith(keys)) {
-        server.send(message);
-        return;
-      }
-      void before().then(() => server.send(message));
-    });
-    server.onMessage((message) => ws.send(message));
+/** Has `before` happen as the page's comments are about to be posted. */
+const beforePost = (page: Page, before: () => Promise<void>) =>
+  page.route("**/v1/agents/*/messages", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    await before();
+    await route.continue();
   });
 
 /** The comment as the model is told of it. */
@@ -96,9 +88,7 @@ const TOLD = `count.ts, line 1
 \`\`\`
 Why two?`;
 
-test("comments kept through a reload reach an idle agent as the person's words", async ({
-  page,
-}) => {
+test("comments kept through a reload reach an idle agent as a Bazhen message", async ({ page }) => {
   await withAgent(page, async (model) => {
     await openChanges(page);
     await comment(page, "Why two?");
@@ -108,8 +98,12 @@ test("comments kept through a reload reach an idle agent as the person's words",
     await expect(bar(page)).toContainText("1 comment sent at ", SOON);
     await expect(terminal(page)).toBeFocused();
     await expect.poll(() => model.told.length, SOON).toBe(1);
-    expect(model.told).toEqual([expect.stringContaining(TOLD)]);
-    expect(model.told[0]?.trimStart()).toMatch(/^Please act on my comments on your changes\./m);
+    const [told] = model.told;
+    expect(told).toContain("Message for you from Bazhen (msg_");
+    expect(told).toContain(
+      "The person wrote these comments on your changes, in Bazhen. Please act on them.",
+    );
+    expect(told).toContain(TOLD);
   });
 });
 
@@ -128,7 +122,9 @@ test("comments sent to an agent at work reach it once, after what it does", asyn
   });
 });
 
-test("comments aren't sent along with what is half typed in the prompt", async ({ page }) => {
+test("comments reach the agent while text is half typed in its prompt, and leave it there", async ({
+  page,
+}) => {
   await withAgent(page, async (model) => {
     await terminal(page).focus();
     await page.keyboard.type("half a thought");
@@ -136,64 +132,52 @@ test("comments aren't sent along with what is half typed in the prompt", async (
     await openChanges(page);
     await comment(page, "Why two?");
     await sendButton(page).click();
-    await expect(bar(page)).toContainText(" has text in its prompt.", SOON);
-    await expect(bar(page)).toContainText("1 comment");
-    expect(await screen(page)).not.toContain("Please act");
-    expect(model.told).toEqual([]);
+    await expect(bar(page)).toContainText("1 comment sent at ", SOON);
+    await expect(terminal(page)).toBeFocused();
+    await expect.poll(() => model.told.length, SOON).toBe(1);
+    expect(model.told[0]).toContain(TOLD);
+    expect(await screen(page)).toContain("half a thought");
   });
 });
 
-for (const [what, keys] of [
-  ["pasted", PASTE],
-  ["sent", SEND],
-] as const) {
-  test(`a permission asked for as comments are ${what} waits for the person`, async ({ page }) => {
-    await withAgent(page, async (model) => {
-      const reply = model.holdNext();
-      await say(page, "Make a file");
-      await expect.poll(() => model.told.length, SOON).toBe(1);
-      await beforeKeys(page, keys, async () => {
-        reply({ name: "Bash", input: { command: "touch made", description: "Make it" } });
-        await expect.poll(() => screen(page), SOON).toContain("Do you want to proceed?");
-      });
-      await page.reload();
-      await openChanges(page);
-      await comment(page, "Why two?");
-      await sendButton(page).click();
-      await expect(bar(page)).toContainText(" asked something while this was being sent.", {
-        timeout: 30_000,
-      });
-      await expect(bar(page)).toContainText("1 comment");
-      expect(await screen(page)).toContain("Do you want to proceed?");
-      expect(model.told.length).toBe(1);
+test("a permission asked as comments are sent stays with the person", async ({ page }) => {
+  await withAgent(page, async (model) => {
+    const reply = model.holdNext();
+    await say(page, "Make a file");
+    await expect.poll(() => model.told.length, SOON).toBe(1);
+    await beforePost(page, async () => {
+      reply({ name: "Bash", input: { command: "touch made", description: "Make it" } });
+      await expect.poll(() => screen(page), SOON).toContain("Do you want to proceed?");
     });
+    await openChanges(page);
+    await comment(page, "Why two?");
+    await sendButton(page).click();
+    await expect(bar(page)).toContainText("1 comment sent at ", SOON);
+    expect(await screen(page)).toContain("Do you want to proceed?");
+    expect(model.told.length).toBe(1);
   });
+});
 
-  test(`a question asked as comments are ${what} waits for the person`, async ({ page }) => {
-    await withAgent(page, async (model) => {
-      const reply = model.holdNext();
-      await say(page, "Ask me");
-      await expect.poll(() => model.told.length, SOON).toBe(1);
-      await beforeKeys(page, keys, async () => {
-        reply(ASKS);
-        await expect.poll(() => screen(page), SOON).toContain("Which database");
-        await page.keyboard.press("ArrowDown");
-        await page.keyboard.press("ArrowDown");
-        await expect.poll(() => screen(page), SOON).toMatch(/❯ 3\./);
-      });
-      await page.reload();
-      await openChanges(page);
-      await comment(page, "Why two?");
-      await sendButton(page).click();
-      await expect(bar(page)).toContainText(" asked something while this was being sent.", {
-        timeout: 30_000,
-      });
-      await expect(bar(page)).toContainText("1 comment");
-      expect(await screen(page)).toContain("Which database");
-      expect(model.told.length).toBe(1);
+test("a question asked as comments are sent stays with the person", async ({ page }) => {
+  await withAgent(page, async (model) => {
+    const reply = model.holdNext();
+    await say(page, "Ask me");
+    await expect.poll(() => model.told.length, SOON).toBe(1);
+    await beforePost(page, async () => {
+      reply(ASKS);
+      await expect.poll(() => screen(page), SOON).toContain("Which database");
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("ArrowDown");
+      await expect.poll(() => screen(page), SOON).toMatch(/❯ 3\./);
     });
+    await openChanges(page);
+    await comment(page, "Why two?");
+    await sendButton(page).click();
+    await expect(bar(page)).toContainText("1 comment sent at ", SOON);
+    expect(await screen(page)).toContain("Which database");
+    expect(model.told.length).toBe(1);
   });
-}
+});
 
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });

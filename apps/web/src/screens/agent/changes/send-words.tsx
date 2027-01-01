@@ -29,27 +29,9 @@ export function whyOff(label: string, doing: Doing, length: number): ReactNode {
   return null;
 }
 
-/** What to say of a send that wasn't known to arrive, or null for any other. */
-export function failedWords(label: string, doing: Doing, send: Send | null): ReactNode {
-  if (send === null || send.status === "sending" || send.status === "sent") return null;
-  if (send.status === "refused") return send.why;
-  const name = <AgentLabel label={label} />;
-  if (send.status === "occupied") {
-    return <>{name} has text in its prompt. Send or clear it first.</>;
-  }
-  if (send.status === "unseen") {
-    return <>{name} isn't at its prompt right now, so nothing was sent. Look in its terminal.</>;
-  }
-  return (
-    <>
-      {waits(doing) ? (
-        <>{name} asked something while this was being sent.</>
-      ) : (
-        <>This may not have reached {name}.</>
-      )}{" "}
-      Your comments may still be in its prompt: look there first.
-    </>
-  );
+/** Why the daemon didn't take the send, or null for any other. */
+export function failedWords(send: Send | null): ReactNode {
+  return send?.status === "refused" ? send.why : null;
 }
 
 export const commentsWord = (count: number): string =>

@@ -5,7 +5,7 @@ describe("createSends", () => {
   it("takes one send of an agent at a time, and another agent's beside it", () => {
     const sends = createSends();
     const begun = [sends.begin("a"), sends.begin("a"), sends.begin("b")];
-    sends.end("a", { status: "unsure" });
+    sends.end("a", { status: "refused", why: "No.", key: "k", body: "" });
     expect([begun, sends.begin("a")]).toEqual([[true, false, true], true]);
   });
 
@@ -32,7 +32,7 @@ describe("createSends", () => {
     sends.clear("a");
     sends.begin("a");
     sends.begin("a");
-    sends.end("a", { status: "unseen" });
+    sends.end("a", { status: "refused", why: "No.", key: "k", body: "" });
     stop();
     sends.clear("a");
     expect(wake.mock.calls.length).toBe(2);

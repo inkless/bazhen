@@ -990,35 +990,6 @@ it("opens a copy at a press only for a mouse, a program that has it, and Safari"
   expect([t.held, plain.held, copy.mock.calls]).toEqual([[], [], []]);
 });
 
-const EDGE = "─".repeat(100);
-
-it("reads Claude Code's prompt, and tells of each change of its screen", async () => {
-  const { host } = box(100, 30);
-  const { claude } = open(fakeStreams({ screen: `${EDGE}\r\n❯ \r\n${EDGE}\u001B[2;3H` }), host);
-  await expect.poll(() => claude.prompt()).toBe("");
-  const seen: (string | null)[] = [];
-  const stop = claude.onDrawn(() => seen.push(claude.prompt()));
-  const isSent = claude.type("Look");
-  await expect.poll(() => seen).toEqual(["Look"]);
-  stop();
-  claude.type(" twice");
-  await expect.poll(() => claude.prompt()).toBe("Look twice");
-  expect([isSent, seen]).toEqual([true, ["Look"]]);
-});
-
-it("pastes only where the program takes a paste as one", async () => {
-  const { host } = box(100, 30);
-  const { claude } = open(fakeStreams({ screen: "$ " }), host);
-  await expect.poll(() => claude.type("a")).toBe(true);
-  const before = claude.paste("b\nc");
-  Reflect.apply(Reflect.get(globalThis, "storyPrints"), undefined, ["\u001B[?2004h"]);
-  await expect.poll(() => claude.paste("b\nc")).toBe(true);
-  expect([before, sent().filter((data) => data !== "<engage>")]).toEqual([
-    false,
-    ["a", "\u001B[200~b\nc\u001B[201~"],
-  ]);
-});
-
 /** A shell whose daemon answers once `attach` is called, with what is typed in it meanwhile. */
 function openSlowly(
   scene: Partial<Parameters<typeof fakeStreams>[0]> = {},
@@ -1059,7 +1030,18 @@ function openSlowly(
     session,
     input,
     notices,
-    type: (text: string) => session.claude.type(text),
+    type: (text: string) => {
+      for (const key of text) {
+        input.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key,
+            keyCode: key === " " ? 32 : key.toUpperCase().charCodeAt(0),
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      }
+    },
     paste(text: string, type = "text/plain", file: File | null = null) {
       const clipboardData = new DataTransfer();
       clipboardData.setData(type, text);
@@ -1114,7 +1096,7 @@ it("takes a shell another view drives over once, with this window's size, as wha
   await pass(FOCUS_SETTLES_MS * 4);
   const all = [...sent()];
   shell.close();
-  expect([all, lastAsked()]).toEqual([["<engage>", "\x1b[I", "ls"], "132x43"]);
+  expect([all, lastAsked()]).toEqual([["<engage>", "\x1b[I", "l", "s"], "132x43"]);
 });
 
 it("sends a paste as the shell asks for one by the time it is attached", async () => {

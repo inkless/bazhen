@@ -1,6 +1,6 @@
 import { SendMessageRequest } from "@bazhen/protocol/web";
 import { describe, expect, it } from "vitest";
-import { type Sent, messageOf, wholeOf } from "./message.ts";
+import { type Sent, messageOf } from "./message.ts";
 
 const lines = (first: number, last = first): Sent["lines"] => ({
   first: { side: "additions", line: first },
@@ -21,8 +21,8 @@ describe("messageOf", () => {
       at: { path: "docs/merging.md", quote: ["-It goes on.", "+It stops."] },
       text: " Then what?\nTell them.\n",
     });
-    expect(wholeOf(messageOf([sent(), other]))).toBe(
-      `Please act on my comments on your changes.
+    expect(messageOf([sent(), other])).toBe(
+      `The person wrote these comments on your changes, in Bazhen. Please act on them.
 
 src/step.rs, line 43
 \`\`\`diff
@@ -41,19 +41,19 @@ Tell them.`,
   });
 
   it("names the repository where there are several", () => {
-    const { rest } = messageOf([sent({ repository: "lark" })]);
-    expect(rest).toContain("lark: src/step.rs, line 43\n");
+    expect(messageOf([sent({ repository: "lark" })])).toContain("lark: src/step.rs, line 43\n");
   });
 
   it("spells out what nobody sees, and so holds what mail may", () => {
     const quote = ["+a\u001B[201~\rb", "+\u200Bb\u{E0041}\t\uD800", "+c\r"];
-    const message = messageOf([sent({ at: { path: "a\u202E.ts", quote }, text: "Why\u0003?" })]);
-    const body = wholeOf(message);
+    const body = messageOf([sent({ at: { path: "a\u202E.ts", quote }, text: "Why\u0003?" })]);
     expect([
-      message.rest,
+      body,
       SendMessageRequest.safeParse({ body, idempotencyKey: "a-key-of-a-send" }).success,
     ]).toEqual([
-      `a\\u{202e}.ts, line 43
+      `The person wrote these comments on your changes, in Bazhen. Please act on them.
+
+a\\u{202e}.ts, line 43
 \`\`\`diff
 +a\\u{1b}[201~\\u{d}b
 +\\u{200b}b\\u{e0041}\t\\u{d800}
@@ -66,7 +66,8 @@ Why\\u{3}?`,
 
   it("quotes a fence in a longer one", () => {
     const quote = ["+```ts", "+````", " text"];
-    const { rest } = messageOf([sent({ at: { path: "a.md", quote } })]);
-    expect(rest).toContain("\n`````diff\n+```ts\n+````\n text\n`````\nSay");
+    expect(messageOf([sent({ at: { path: "a.md", quote } })])).toContain(
+      "\n`````diff\n+```ts\n+````\n text\n`````\nSay",
+    );
   });
 });

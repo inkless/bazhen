@@ -325,7 +325,6 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
     <ChangesPanel
       agentId={card.id}
       agent={summary}
-      terminalId={terminal?.id ?? null}
       onTerminal={() => {
         uncover();
         if (compact) pick(null);

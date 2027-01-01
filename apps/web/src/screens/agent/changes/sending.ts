@@ -1,7 +1,3 @@
-import type { ClaudeTerminal } from "../../../terminal/say-to-claude.ts";
-import { promptDrawn, sayToClaude } from "../../../terminal/say-to-claude.ts";
-import { useStreams } from "../../../terminal/streams.ts";
-import { shownSession } from "../../../terminal/view.ts";
 import { type ReactNode, useEffect, useMemo, useRef } from "react";
 import { useToast } from "../../../shell/toasts.tsx";
 import type { AgentChangesResponse } from "../../../subjects/changes.ts";
@@ -10,16 +6,14 @@ import { refusalOf } from "../../../subjects/refusal.ts";
 import { type Send, useSend } from "../../../subjects/sends.ts";
 import type { AgentSummary } from "../agent.ts";
 import { diffLines, found } from "./diff-lines.ts";
-import { type Sent, messageOf, wholeOf } from "./message.ts";
+import { type Sent, messageOf } from "./message.ts";
 import { failedWords, whyOff } from "./send-words.tsx";
 import { sendComments } from "./send.ts";
 
-/** The agent that is sent to, and how it is reached. */
+/** The agent that is sent to. */
 export interface SentTo {
   readonly agentId: string;
-  readonly agent: Pick<AgentSummary, "label" | "harness" | "state" | "activity">;
-  /** Its terminal, or null where there is none to open. */
-  readonly terminalId: string | null;
+  readonly agent: Pick<AgentSummary, "label" | "state" | "activity">;
   /** Brings its terminal forward and gives it the keyboard. */
   readonly onTerminal: () => void;
 }
@@ -84,11 +78,10 @@ export interface Sending {
 
 /** Sends the comments that are gathered, and says what came of it. */
 export function useSending(
-  { agentId, agent, terminalId, onTerminal }: SentTo,
+  { agentId, agent, onTerminal }: SentTo,
   gathered: Gathered,
   { add, take }: Pick<CommentActions, "add" | "take">,
 ): Sending {
-  const streams = useStreams();
   const toast = useToast();
   const { send, act } = useSend(agentId);
   const { comments, draft, data } = gathered;
@@ -113,39 +106,21 @@ export function useSending(
   }, [isOver, act]);
 
   const { label } = agent;
-  const off = whyOff(label, agent, wholeOf(message).length);
-  const failed = failedWords(label, agent, send);
-  const findTerminal = (): ClaudeTerminal | null =>
-    terminalId === null ? null : (shownSession(streams, terminalId)?.claude ?? null);
+  const off = whyOff(label, agent, message.length);
+  const failed = failedWords(send);
   const onSend = async () => {
     if (draft !== null && draft.editing !== null) add();
     onTerminal();
-    await sendComments(
-      {
-        ...act,
-        take,
-        whyNot,
-        now: Date.now,
-        watchTurn: () => act.watchTurn(streams),
-        async say(words) {
-          const terminal = await promptDrawn(findTerminal, streams);
-          return terminal === null ? "unseen" : sayToClaude(terminal, streams, words);
-        },
-      },
-      agent.harness === "claude-code" ? "prompt" : "mail",
-      message,
-      all,
-    );
+    await sendComments({ ...act, take, whyNot, now: Date.now }, message, all);
     // On a phone the terminal is in its place by now, so the bar isn't there to say it.
-    const unsaid = shown.current === agentId ? null : failedWords(label, agent, act.last());
+    const unsaid = shown.current === agentId ? null : failedWords(act.last());
     if (unsaid !== null) toast.show(unsaid, { failure: true });
   };
   return {
     label,
     send,
     isOff: off !== null,
-    // What may be in its prompt still is to be looked for before all else.
-    why: send?.status === "unsure" ? failed : (off ?? failed),
+    why: off ?? failed,
     onSend: () => void onSend(),
   };
 }
