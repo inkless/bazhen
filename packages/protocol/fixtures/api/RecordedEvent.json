@@ -785,13 +785,13 @@
     "wire": {
       "type": "agent.compacted",
       "payload": {
-        "sign": "codex_item"
+        "sign": "opencode_message"
       }
     },
     "parsed": {
       "type": "agent.compacted",
       "payload": {
-        "sign": "codex_item"
+        "sign": "opencode_message"
       }
     }
   },

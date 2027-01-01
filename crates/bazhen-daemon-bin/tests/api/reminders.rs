@@ -10,15 +10,15 @@ use serde_json::{Value, json};
 
 use crate::support::{BANNER, Daemon, Res, UP, requests_on, terminal, wait_within};
 
-const NEARLY_FULL: &str = "Leave a handoff, says the owner.";
-const SHORTENED: &str = "Read the brief again, says the owner.";
+pub(super) const NEARLY_FULL: &str = "Leave a handoff, says the owner.";
+pub(super) const SHORTENED: &str = "Read the brief again, says the owner.";
 
 /// The size an agent is reminded at, which a turn that says `[[fake:holds:40000]]` passes.
 const REMIND_AT: &str = "[memory]\nremind_at = \"30k\"\n";
 const FILL: &str = "fill up [[fake:holds:40000]]";
 
 /// Writes the owner's two reminders.
-fn write_reminders(daemon: &Daemon) -> Res<()> {
+pub(super) fn write_reminders(daemon: &Daemon) -> Res<()> {
     let folder = daemon.home.join("config/reminders");
     fs::create_dir_all(&folder)?;
     fs::write(folder.join("nearly-full.md"), NEARLY_FULL)?;
@@ -56,7 +56,7 @@ const LOGGED: [&str; 2] = [
 ];
 
 /// The bodies mailed to `agent`, oldest first.
-fn mailed(daemon: &Daemon, agent: &str) -> Res<Vec<String>> {
+pub(super) fn mailed(daemon: &Daemon, agent: &str) -> Res<Vec<String>> {
     let mail: Vec<(String, String)> =
         daemon.store_rows("SELECT agent_session_id, body FROM mailbox ORDER BY rowid")?;
     let its = mail.into_iter().filter(|(to, _)| to == agent);

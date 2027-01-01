@@ -306,16 +306,50 @@ fn comes_back_in_the_folder_it_moved_its_session_to() {
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn is_told_who_it_is_once_still_after_its_conversation_is_compacted() {
     bazhen_test_signal::require_sandbox().unwrap();
+    use crate::reminders::{NEARLY_FULL, SHORTENED, mailed, write_reminders};
+
     let model = FakeChat::start().unwrap();
     let daemon = daemon(&model).unwrap();
     let run = || -> Res<_> {
+        write_reminders(&daemon)?;
         let launched = launch(&daemon, "compacted", json!({ "preset": "reviewer" }))?;
-        say(&daemon, &model, &launched, "the first words")?;
+        let agent = launched.agent_id.as_str();
+        let idle = || daemon.doing_becomes(agent, ActivityValue::Idle, UP);
+        say(
+            &daemon,
+            &model,
+            &launched,
+            "the first words [[fake:input:12345]]",
+        )?;
+        measured(&daemon, &launched, None)?;
+        idle()?;
+        say(&daemon, &model, &launched, "fill [[fake:input:60000]]")?;
+        reads(&model, NEARLY_FULL)?;
+        idle()?;
         daemon.prompt(&launched, "/compact")?;
         daemon.agent_shows(&launched, "a summary by the fake")?;
-        say(&daemon, &model, &launched, "the second words")
+        reads(&model, SHORTENED)?;
+        idle()?;
+        say(
+            &daemon,
+            &model,
+            &launched,
+            "the second words [[fake:input:12345]]",
+        )?;
+        measured(&daemon, &launched, None)?;
+        idle()?;
+        say(&daemon, &model, &launched, "refill [[fake:input:60000]]")?;
+        wait_within("the next nearly full reminder", UP, || {
+            Ok(mailed(&daemon, agent)?.len() >= 3)
+        })?;
+        let signs = daemon.store_rows::<String, String>(
+            "SELECT entity_id, json_extract(payload, '$.sign') FROM events WHERE type = 'agent.compacted'",
+        )?;
+        Ok((mailed(&daemon, agent)?, signs, agent.to_owned()))
     };
-    shown(&daemon, run()).unwrap();
+    let (mail, signs, agent) = shown(&daemon, run()).unwrap();
+    assert_eq!(mail, [NEARLY_FULL, SHORTENED, NEARLY_FULL]);
+    assert_eq!(signs, [(agent, "opencode_message".to_owned())]);
     let after = asked(&model, &["the second words"]);
     let is_whole = |r: &String| {
         r.contains("a summary by the fake")

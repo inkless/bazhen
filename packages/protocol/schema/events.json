@@ -150,7 +150,8 @@
         "sign": {
           "enum": [
             "claude_hook",
-            "codex_item"
+            "codex_item",
+            "opencode_message"
           ],
           "type": "string"
         }

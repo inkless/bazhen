@@ -179,8 +179,8 @@ room between the two sizes: a harness may shorten some tens of thousands of toke
 needs some to act on the reminder.
 
 Unless set, `remind_at` comes at 80%, and earlier where the memory is under 300k so that 60,000 tokens
-remain, but never before it is half full. It is a share of the size the memory is shortened at, not of
-the model's window: 80% of 400k is 320k, also where the window is a million.
+remain, but never before it is half full. For example, if the harness shortens at 400k, the reminder comes
+at 320k even when the model's window is a million.
 
 - A share is of `shorten_at`, or of the model's window where that is smaller. With no size set, it is of
   the size the harness shortens at by itself where that is known, and else of the window. Claude Code says
@@ -197,13 +197,14 @@ the model's window: 80% of 400k is 320k, also where the window is a million.
 - Claude Code may write an answer to that file just after the turn's end. Then the size is one
   answer old, and after a first turn without a tool call there is none until the next turn ends.
 
-For opencode, `shorten_at` has no effect. Opencode decides when to shorten the conversation.
-The percentage in Details is of the model's full context window. The count is from
+Opencode decides when to shorten the conversation. Both `shorten_at` and `--compact-window` have
+no effect on it. A share, the default and the percentage in Details all use the model's full context
+window. On a window of a million tokens the default reminder comes at 800k. The count is from
 the last measured assistant step since the conversation was shortened. It includes input, cached
-tokens read and written, output and reasoning. Bazhen doesn't yet send these reminders to opencode
-agents.
+tokens read and written, output and reasoning. Bazhen sends the second reminder when it sees a new completed
+summary in the session's last 16 messages. It may miss one during a restart or a long disconnection.
 
 **To change a text,** write `nearly-full.md` or `shortened.md` in `~/.config/bazhen/reminders/`, up to
-8,000 characters. An empty file turns that reminder off. Claude Code gets a reminder as a message from
-Bazhen; Codex gets it as an instruction, which its own screen doesn't show. The daemon's log says who was
-sent which.
+8,000 characters. An empty file turns that reminder off. Claude Code and opencode get reminders as
+messages from Bazhen. Codex gets an instruction, which its own screen doesn't show. The daemon's log
+says who was sent which.

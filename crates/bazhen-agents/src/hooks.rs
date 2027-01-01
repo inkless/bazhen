@@ -864,18 +864,17 @@ async fn filled_by(shared: &AgentsShared, agent: &AgentId, session: Option<&str>
     }
 }
 
-/// Records that `agent`'s memory was shortened, and reminds the agent if a `hook` reported it: one
-/// a server told of is answered on its connection (`channels`).
+/// Claude hooks and opencode summaries get mail. A server is answered on its connection.
 async fn compacted_by(
     shared: &AgentsShared,
     agent: &AgentId,
     sign: CompactedSign,
     hook: Option<CompactedHook>,
 ) -> Result<(), String> {
-    let hooked = hook.is_some();
+    let by_mail = hook.is_some() || sign == CompactedSign::OpencodeMessage;
     let id = agent.clone();
     let recorded = write(&shared.store, move |w| w.record_compaction(&id, sign, hook)).await?;
-    if hooked && recorded.is_some() {
+    if by_mail && recorded.is_some() {
         shared.reminders.shortened(agent);
         reminders::remind(shared, agent, MemoryMoment::Shortened, Over::Mail).await;
     }
@@ -1157,6 +1156,14 @@ impl Hooks {
                 }
                 Observed::MessageObserved { use_id, sent } => {
                     observed::observe(shared, agent, use_id, sent).await?;
+                    continue;
+                }
+                Observed::LastSummary(id) => {
+                    if let Some(session) = session
+                        && shared.reminders.new_summary(agent, session, id)
+                    {
+                        compacted_by(shared, agent, CompactedSign::OpencodeMessage, None).await?;
+                    }
                     continue;
                 }
                 Observed::Compacted { sign } => {
