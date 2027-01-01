@@ -184,23 +184,20 @@ const BASE: Readonly<Record<RouteName, string>> = {
   presets: "/presets",
 };
 
-/** The path of a page of what agents start with, below its list's. */
-function startsPath(show: Exclude<StartsPage, { of: "agent" }>): string {
-  if (show.of === "preset") return encodeURIComponent(show.key);
-  if (show.of === "skill") return `skills/${encodeURIComponent(show.name)}`;
-  return show.of === "tools" ? `tools/${encodeURIComponent(show.harness)}` : `all/${show.of}`;
+/** The path of a page of what agents start with. */
+function startsPath(show: StartsPage): string {
+  if (show.of === "agent") return `${BASE.agent}/${encodeURIComponent(show.id)}/told`;
+  if (show.of === "preset") return `${BASE.presets}/${encodeURIComponent(show.key)}`;
+  if (show.of === "skill") return `${BASE.presets}/skills/${encodeURIComponent(show.name)}`;
+  if (show.of === "tools") return `${BASE.presets}/tools/${encodeURIComponent(show.harness)}`;
+  return `${BASE.presets}/all/${show.of}`;
 }
 
 /** The path of `route`, which `parseRoute` reads back as the same route. */
 export function pathOf(route: Route): string {
   if (route.name === "notebook-file") return `${BASE[route.name]}/${escaped(route.path)}`;
   if (route.name === "notebook-folder") return `${BASE[route.name]}/${escaped(route.path)}/`;
-  if (route.name === "presets" && route.show !== undefined) {
-    if (route.show.of === "agent") {
-      return `${BASE.agent}/${encodeURIComponent(route.show.id)}/told`;
-    }
-    return `${BASE.presets}/${startsPath(route.show)}`;
-  }
+  if (route.name === "presets" && route.show !== undefined) return startsPath(route.show);
   if (route.name === "settings" && route.at !== undefined) return `${BASE.settings}/${route.at}`;
   if (!("id" in route)) return BASE[route.name];
   const own = `${BASE[route.name]}/${encodeURIComponent(route.id)}`;
