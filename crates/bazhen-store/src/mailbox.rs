@@ -1384,7 +1384,7 @@ mod tests {
         store
             .db
             .execute(
-                r#"UPDATE agent_sessions SET remote = '{}' WHERE id = ?"#,
+                r"UPDATE agent_sessions SET remote = '{}' WHERE id = ?",
                 [PEER],
             )
             .unwrap();
