@@ -14,7 +14,8 @@ test("what a preset tells its agents is read from Settings", async ({ page }) =>
   await expect(main.getByRole("heading", { name: "You were started as: Worker" })).toBeVisible();
   await expect(main.getByText(WORKER)).toBeVisible();
   const shared = main.getByRole("group").filter({ hasText: "Bazhen's text" });
-  const folder = shared.locator("mark").first();
+  // Not the mark beside its title, which a closed part shows.
+  const folder = shared.locator(".starts-fold-body mark").first();
   await expect(folder).toBeHidden();
   await shared.getByText("Bazhen's text").click();
   await expect(folder).toBeVisible();
