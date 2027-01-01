@@ -96,9 +96,10 @@ fn say(daemon: &Daemon, model: &FakeChat, to: &LaunchAgentResponse, text: &str) 
 
 /// Waits for the last step (12,345 prompt and five output tokens) in the agent's Details.
 fn measured(daemon: &Daemon, it: &LaunchAgentResponse, effort: Option<&str>) -> Res<()> {
+    let mut last = None;
     wait_within("the last step in Details", UP, || {
-        let usage = daemon.shown_agent(it.agent_id.as_str())?.usage;
-        Ok(usage.is_some_and(|u| {
+        last = daemon.shown_agent(it.agent_id.as_str())?.usage;
+        Ok(last.as_ref().is_some_and(|u| {
             u.model.as_deref() == Some("fake/one")
                 && u.effort.as_ref().map(Effort::as_str) == effort
                 && u.context_window_tokens == Some(100_000)
@@ -106,6 +107,7 @@ fn measured(daemon: &Daemon, it: &LaunchAgentResponse, effort: Option<&str>) -> 
                 && u.context_used_percent == Some(12.0)
         }))
     })
+    .map_err(|why| format!("{why}, last reported usage {last:?}").into())
 }
 
 /// What heads each message of Bazhen's an agent reads.

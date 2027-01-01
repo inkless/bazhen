@@ -49,7 +49,8 @@ impl UsageCache {
         let effort = model
             .get("variant")
             .and_then(Value::as_str)
-            .filter(|e| is_plain(e, 200));
+            // opencode's session API supplies "default" when no effort was selected.
+            .filter(|e| *e != "default" && is_plain(e, 200));
         let used = step
             .filter(|s| s.get("model").and_then(name_of).as_ref() == Some(&name))
             .and_then(tokens);
@@ -57,18 +58,29 @@ impl UsageCache {
             .pointer("/location/directory")
             .and_then(Value::as_str)
             .filter(|dir| is_folder(dir))
-            .and_then(|dir| {
-                let (folder, windows) = self.windows.get_or_insert_with(|| {
-                    let path = format!("/api/model?location[directory]={}", encoded(dir));
-                    (dir.to_owned(), limits(get(&path).as_ref()))
-                });
-                if folder == dir {
-                    windows.get(&name).copied()
-                } else {
-                    None
-                }
-            });
+            .and_then(|dir| self.window(dir, &name, get));
         Some(json!({"model":name,"effort":effort,"used":used,"window":window}))
+    }
+
+    /// Plugins may still be loading at the first reading. Only reuse a listing that
+    /// answers this session's question in its current folder.
+    fn window(
+        &mut self,
+        dir: &str,
+        name: &str,
+        get: &mut impl FnMut(&str) -> Option<Value>,
+    ) -> Option<u64> {
+        if let Some((folder, windows)) = &self.windows
+            && folder == dir
+            && let Some(limit) = windows.get(name)
+        {
+            return Some(*limit);
+        }
+        let path = format!("/api/model?location[directory]={}", encoded(dir));
+        let windows = limits(get(&path).as_ref());
+        let limit = windows.get(name).copied();
+        self.windows = (!windows.is_empty()).then(|| (dir.to_owned(), windows));
+        limit
     }
 }
 
@@ -86,7 +98,10 @@ fn limits(reply: Option<&Value>) -> HashMap<String, u64> {
         .into_iter()
         .flatten()
         .filter_map(|model| {
-            let limit = model.pointer("/limit/context")?.as_u64()?;
+            let limit = model
+                .pointer("/limit/context")?
+                .as_u64()
+                .filter(|n| *n > 0)?;
             Some((name_of(model)?, limit))
         })
         .collect()
@@ -169,7 +184,7 @@ mod tests {
         let switched = read(&root, json!([step])).unwrap();
         assert_eq!(switched["model"], "fake/two");
         assert!(switched["used"].is_null() && switched["window"].is_null());
-        assert_eq!(paths.len(), 6);
+        assert_eq!(paths.len(), 7);
 
         let mut fresh = UsageCache::default();
         let partial = fresh.report("ses_one", &root, |_| None).unwrap();
@@ -177,6 +192,73 @@ mod tests {
         assert_eq!(
             fresh.report("ses_one", &root, |_| panic!("asked again")),
             Some(partial)
+        );
+    }
+
+    fn session(at: u64, folder: &str) -> Value {
+        json!({"time":{"updated":at},"location":{"directory":folder},
+            "model":{"providerID":"fake","id":"one","variant":"default"}})
+    }
+
+    fn models(id: &str, window: u64) -> Value {
+        json!({"data":[{"providerID":"fake","id":id,"limit":{"context":window}}]})
+    }
+
+    #[test]
+    fn the_session_default_is_no_effort_in_details() {
+        let mut cache = UsageCache::default();
+        let reading = cache
+            .report("ses_one", &session(1, "/app"), |_| None)
+            .unwrap();
+        assert_eq!(reading["effort"], Value::Null);
+    }
+
+    fn window_after(mut first: Option<Value>, next: &str) -> Value {
+        let mut cache = UsageCache::default();
+        let root = session(1, "/app");
+        let report = cache.report("ses_one", &root, |path| {
+            if path.starts_with("/api/model?") {
+                first.take()
+            } else {
+                None
+            }
+        });
+        assert_eq!(
+            cache.report("ses_one", &root, |_| panic!("same revision")),
+            report
+        );
+        let mut asked = Vec::new();
+        let reading = cache
+            .report("ses_one", &session(2, next), |path| {
+                asked.push(path.to_owned());
+                (path == format!("/api/model?location[directory]={next}"))
+                    .then(|| models("one", 100_000))
+            })
+            .unwrap();
+        assert!(asked.len() <= 2);
+        reading["window"].clone()
+    }
+
+    #[test]
+    fn recovers_the_window_after_a_failed_listing() {
+        assert_eq!(window_after(None, "/app"), 100_000);
+    }
+
+    #[test]
+    fn recovers_the_window_after_an_empty_listing() {
+        assert_eq!(window_after(Some(json!({"data":[]})), "/app"), 100_000);
+    }
+
+    #[test]
+    fn recovers_the_window_after_a_listing_without_the_model() {
+        assert_eq!(window_after(Some(models("two", 200_000)), "/app"), 100_000);
+    }
+
+    #[test]
+    fn recovers_the_window_after_a_move_to_another_folder() {
+        assert_eq!(
+            window_after(Some(models("one", 200_000)), "/other"),
+            100_000
         );
     }
 }
