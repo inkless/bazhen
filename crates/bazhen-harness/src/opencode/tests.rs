@@ -1140,7 +1140,7 @@ fn says_where_the_server_of_an_agent_elsewhere_is_and_takes_no_address_but_a_loo
 #[test]
 fn reports_the_last_measured_step_without_counting_it_as_spending() {
     let state = json!({"session_id":"ses_one", "active":[], "usage":{
-        "model":"fake/one", "effort":"high", "used": 85500, "window": 1000000
+        "model":"fake/one", "effort":"high", "used": 85_500, "window": 1_000_000
     }});
     let observations = read("State", &state).observed;
     let found = observations
@@ -1152,7 +1152,7 @@ fn reports_the_last_measured_step_without_counting_it_as_spending() {
         .unwrap();
     assert_eq!(found.model.as_deref(), Some("fake/one"));
     assert_eq!(found.effort.unwrap().as_str(), "high");
-    assert_eq!(found.context_used_tokens, Some(85500));
-    assert_eq!(found.context_window_tokens, Some(1000000));
+    assert_eq!(found.context_used_tokens, Some(85_500));
+    assert_eq!(found.context_window_tokens, Some(1_000_000));
     assert_eq!(found.context_used_percent, Some(9.0));
 }

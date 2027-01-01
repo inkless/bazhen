@@ -136,7 +136,7 @@ mod tests {
         let step = json!({"type":"assistant","id":"m1","model":model,"content":"private",
             "tokens":{"input":10,"output":5,"reasoning":1,"cache":{"read":20,"write":3}}});
         let mut cache = UsageCache::default();
-        let offered = json!({"providerID":"fake","id":"one","limit":{"context":100000}});
+        let offered = json!({"providerID":"fake","id":"one","limit":{"context":100_000}});
         let mut paths = Vec::new();
         let mut read = |root: &Value, messages: Value| {
             cache.report("ses_one", root, |path| {
@@ -148,7 +148,7 @@ mod tests {
                 Some(json!({"data":messages}))
             })
         };
-        let expected = json!({"model":"fake/one","effort":"high","window":100000,"used":39});
+        let expected = json!({"model":"fake/one","effort":"high","window":100_000,"used":39});
         let compact = json!({"type":"compaction","status":"completed","id":"m2"});
         assert_eq!(
             read(&root, json!([{"type":"assistant"},step,compact])),
