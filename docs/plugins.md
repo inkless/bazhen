@@ -297,7 +297,7 @@ It gets one line of JSON on its stdin:
 {"project":"website","page":"/home/ann/.local/share/bazhen/notebook/projects/website/status.html"}
 ```
 
-- `project` is the project's name, and `page` the whole path of the file.
+- `project` is the project's name, and `page` the whole path of the file, with links on the way resolved.
 - It prints the whole page, as HTML in UTF-8, of up to 10 MiB. It doesn't write the file itself.
 - A page runs no scripts of its own.
 - A plugin with more pages runs once for each, one after the other.

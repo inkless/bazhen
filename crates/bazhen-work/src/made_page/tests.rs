@@ -454,9 +454,14 @@ fn a_page_whose_folder_isn_t_there_fails_and_only_the_button_asks_again() {
 fn a_script_is_given_its_project_and_the_whole_path_of_its_page() {
     let f = Fixture::new();
     let wanted = f.status();
+    // Behind a link, as a Mac's temporary folder is: the path is the one that is written to.
+    let notebook = f.daemon.config().with_file_name("notebook");
+    let kept = notebook.with_file_name("kept");
+    fs::rename(&notebook, &kept).unwrap();
+    symlink(&kept, &notebook).unwrap();
     let begun = f.daemon.runtime.block_on(begin(&f.core, &wanted));
     let given = begun.unwrap().unwrap();
-    let whole = f.path(STATUS).display().to_string();
+    let whole = fs::canonicalize(&kept).unwrap().join(STATUS);
     let expected = serde_json::json!({ "project": "website", "page": whole });
     assert!(
         given.ends_with('\n') && given.lines().count() == 1,
