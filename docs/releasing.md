@@ -79,3 +79,8 @@ certificate made in the run, and keeps only a list of them. By hand:
 ```sh
 gh workflow run release.yml --ref <branch>
 ```
+
+Started by hand on a tag `vet-<anything>` on main, it also signs the Mac's files with the real certificate
+and has Apple check them, once the reviewer lets it. That has to be within a day of the build, as its files
+are kept no longer. It makes no draft, and deletes every file at its end, also where Apple is slow: a later
+start then builds and asks anew.

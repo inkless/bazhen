@@ -9,6 +9,8 @@ name: Release
 # On a tag `v<version>` it goes on: the Mac's files are signed and checked by Apple, all of them become a
 # draft of the release, and then the release. The signing and the release each wait until their reviewer
 # lets them, which the environment `release` sees to. docs/releasing.md.
+#
+# By hand on a tag `vet-<anything>` it is a trial: it signs and has Apple check, and ends before the draft.
 on:
   workflow_dispatch:
   push:
@@ -57,6 +59,8 @@ permissions:
 
 env:
   HUSKY: 0
+  # A trial's files go at its end. The day is for where that fails.
+  KEPT: ${{ startsWith(github.ref_name, 'vet-') && 1 || 7 }}
 
 jobs:
   checked:
@@ -76,9 +80,13 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-      - run: node scripts/release-check.ts
+      - if: ${{ !startsWith(github.ref_name, 'vet-') }}
+        run: node scripts/release-check.ts
         env:
           GH_TOKEN: ${{ github.token }}
+      - name: See that a trial's commit is on main
+        if: startsWith(github.ref_name, 'vet-')
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
 
   files:
     name: files (${{ matrix.os }})
@@ -157,7 +165,7 @@ jobs:
         with:
           name: list-${{ matrix.os }}
           path: ${{ matrix.os }}.json
-          retention-days: 7
+          retention-days: ${{ env.KEPT }}
           if-no-files-found: error
           # In a job made again, in place of what it handed on before.
           overwrite: true
@@ -171,7 +179,7 @@ jobs:
           # They are packed already.
           compression-level: 0
           # A week for a run made again, or for a press that comes late.
-          retention-days: 7
+          retention-days: ${{ env.KEPT }}
           if-no-files-found: error
           overwrite: true
 
@@ -254,13 +262,13 @@ jobs:
       - name: Leave no key
         if: always()
         run: rm -rf "$RUNNER_TEMP"/sign-mac.*
-      - if: ${{ !success() }}
+      - if: ${{ !success() && !startsWith(github.ref_name, 'vet-') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: waiting-for-apple
           path: target/waiting
           compression-level: 0
-          retention-days: 7
+          retention-days: ${{ env.KEPT }}
           if-no-files-found: ignore
           overwrite: true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -268,7 +276,7 @@ jobs:
           name: signed-dmg
           path: target/signed
           compression-level: 0
-          retention-days: 7
+          retention-days: ${{ env.KEPT }}
           if-no-files-found: error
           overwrite: true
 
@@ -314,7 +322,7 @@ jobs:
         with:
           name: list-macos-26
           path: macos-26.json
-          retention-days: 7
+          retention-days: ${{ env.KEPT }}
           if-no-files-found: error
           overwrite: true
       - uses: actions/upload-artifact@v7
@@ -322,7 +330,7 @@ jobs:
           name: signed-macos-26
           path: target/mac
           compression-level: 0
-          retention-days: 7
+          retention-days: ${{ env.KEPT }}
           if-no-files-found: error
           overwrite: true
 
@@ -379,14 +387,36 @@ jobs:
         with:
           name: said
           path: target/said
-          retention-days: 7
+          retention-days: ${{ env.KEPT }}
           if-no-files-found: error
           overwrite: true
+
+  # Nobody gets a trial's files, however it ended.
+  cleared:
+    name: clear
+    needs: [files, restricted, signed, tried, gathered]
+    if: ${{ always() && github.ref_type == 'tag' && startsWith(github.ref_name, 'vet-') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+    steps:
+      - run: |
+          files() { gh api --paginate "$RUN/artifacts" --jq '.artifacts[].id'; }
+          ids=$(files)
+          for id in $ids; do gh api --method DELETE "$ALL/$id"; done
+          left=$(files)
+          [ -z "$left" ]
+          echo "No file is left. A later start builds and asks Apple anew."
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ALL: repos/${{ github.repository }}/actions/artifacts
 
   drafted:
     name: draft
     needs: gathered
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' && !startsWith(github.ref_name, 'vet-')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -422,7 +452,7 @@ jobs:
   published:
     name: publish
     needs: [gathered, drafted]
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' && !startsWith(github.ref_name, 'vet-')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: release
